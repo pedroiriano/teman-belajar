@@ -60,7 +60,7 @@ func (r *CommunityRepository) ListTopics(ctx context.Context, f community.ListFi
 
 	offset := (f.Page - 1) * f.PageSize
 	args = append(args, f.PageSize, offset)
-	// #nosec G202 -- whereSQL and orderSQL are strictly allowlisted/static clauses with $N placeholders
+	// #nosec G201 -- whereSQL and orderSQL are strictly allowlisted/static clauses with $N placeholders
 	listQuery := fmt.Sprintf(`
 		SELECT id, slug, title, body, category, author_subject, author_name, author_opd,
 		       status, reply_count, helpful_count, last_activity_at, moderated_by, moderation_note,
