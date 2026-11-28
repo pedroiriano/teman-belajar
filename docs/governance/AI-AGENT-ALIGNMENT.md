@@ -57,11 +57,14 @@ a new convention.
   ports/adapters separation. Business logic does not move into handlers.
 - Do not add a microservice, duplicate Go module, generic proxy, new global UI
   theme, or arbitrary top-level folder without accepted authority.
-- Portal UI uses Techwind-derived product components only; Admin uses
-  Cuba-derived product components only. Vendor `ORIGINAL/` is read-only/local.
-- Cuba Admin uses bright sky/light blue in both themes and forbids orange/amber
-  across all application-controlled states. Agents must run the canonical
-  theme and no-orange guards; warning uses yellow, not an orange substitute.
+- Under **ADR-023**, **Native UI** (`services/portal-api/internal/presentation/nativeui/`)
+  is the primary UI foundation for both Portal and Admin; Techwind (`apps/portal-web/`)
+  and Cuba (`apps/admin-web/`) are in legacy maintenance-only transition until Phase 4
+  cutover. Vendor `ORIGINAL/` remains read-only/local.
+- While legacy Cuba Admin remains active during transition, it keeps bright sky/light
+  blue in both themes and forbids orange/amber across all application-controlled states.
+  Native UI uses its Tema Suasana tokens (Pagi, Teduh, Senja) with strict CSP and
+  WCAG 2.2 AA contrast.
 - Application-controlled Portal/Admin copy follows
   `docs/governance/UI-LANGUAGE-TERMINOLOGY.md`. Agents update that single
   glossary and run the one root language guard; never translate routes, schema

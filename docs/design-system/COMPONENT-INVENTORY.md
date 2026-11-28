@@ -47,8 +47,8 @@ Belajar; bukan berarti seluruh halaman demo atau plugin vendor disalin.
 | Topbar utilities | Search, active Notification Center, theme, authentication | Search, active Notification Center, theme, profile menu | application shell plus subject-owned BFF/API |
 | Hero and landing sections | Implemented | Not applicable | Portal home |
 | Cards and dashboard widgets | Content/path/stat cards | Welcome/stat/module/workflow cards | semantic app content only |
-| Tables and toolbars | Not required yet | Implemented | reusable Cuba-derived `AdminDataTable` for content, media, users, and bounded statistics |
-| Pagination | Techwind-derived Notification inbox | Implemented | reusable `AdminPagination`/`AdminClientPagination`; server-side where API supports it |
+| Tables and toolbars | Interactive transcript search/status/sort/selection/CSV, with complete SSR print table | Implemented | reusable Cuba-derived `AdminDataTable` for content, media, users, statistics and attendance; search/status/sort, page-only bulk selection and CSV; partial server-page scope explicit |
+| Pagination | SSR lists/source catalogue and bounded `PagedCards` learner collections | Implemented | reusable `AdminPagination`/`AdminClientPagination`; server-side where API supports it; real API totals, no second pagination of one server page |
 | Forms | Search and public controls | Implemented | admin create/detail/metadata forms |
 | Authoring recovery | Not applicable | Implemented | shared auto-save status, conflict recovery, and IndexedDB fallback |
 | Modal/dialog | Not required by current public feature | Implemented | authenticated Media Picker |

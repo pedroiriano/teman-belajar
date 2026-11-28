@@ -41,3 +41,15 @@ If PII leaks into analytics:
 
 Never query or mutate the Moodle database from this runbook. Moodle analytics
 remediation uses the versioned Web Service/plugin boundary.
+
+### Admin inventory and refresh
+
+Current content inventory comes from Portal source tables, not analytics view
+counts. Visible Moodle course inventory uses the existing approved course-list
+adapter and remains separate from eligible learner activity. Admin overview
+refreshes every 30 seconds in active tabs; editing forms/dialogs pause refresh.
+Statistics reporting dates use the same Jakarta calendar as the worker/plugin.
+A successful live period query reports its actual observed_at; the daily chart
+still uses persisted worker snapshots. Never synthesize participants or publish
+events to fill a chart. API/session failure must be rendered as an error instead
+of a zero inventory. See docs/handoffs/ADMIN-DATA-SYNC-20261014.md.

@@ -280,3 +280,7 @@ indexes allow at most one current draft and one published revision. Publish and
 rollback are serialized transactionally; rollback inserts a new published
 version linked by `based_on_version`. No secret or operational configuration is
 permitted in this table.
+
+## Bukti baca Pengetahuan persisten (migrasi039)
+
+Portal memiliki engagement_knowledge_reads: user_subject VARCHAR(255), article_id VARCHAR(255), first_read_at TIMESTAMPTZ, primary key gabungan (user_subject, article_id). Record disimpan atomik dengan recent view tervalidasi, tidak mengikuti retensi recent views. Relasi ke knowledge_articles adalah logis; bukti dipertahankan saat sumber tidak tersedia, sedangkan akses tetap diverifikasi adapter. Tabel tidak menerima subject/completion dari browser. Backfill hanya memakai recent view tersimpan dan timestamp aslinya. Lihat runbook LEARNING-PATHS-OPERATIONS.md untuk kebijakan identitas sumber, versi jalur dan rollback.

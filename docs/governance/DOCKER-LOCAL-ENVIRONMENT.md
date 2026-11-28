@@ -25,6 +25,8 @@ Dokumen ini adalah source of truth untuk nama service, port, environment, networ
 | `migrate` | job migrasi Portal | `teman-belajar-migrate-1` | tidak membuka port |
 | `portal-db` | PostgreSQL Portal + server DB Keycloak | `teman-belajar-portal-db-1` | `portal-db:5432` |
 | `moodle-db` | PostgreSQL milik Moodle | `teman-belajar-moodle-db-1` | `moodle-db:5432` |
+| `ai-db` | PostgreSQL + `pgvector` khusus indeks RAG AI (`ADR-024`) | `teman-belajar-ai-db-1` | `ai-db:5432` |
+| `ollama` | Mesin inferensi LLM & embedding CPU-Only lokal (`ADR-024`) | `teman-belajar-ollama-1` | `ollama:11434` (tanpa port host) |
 | `redis` | cache/message dependency | `teman-belajar-redis-1` | `redis:6379` |
 | `keycloak` | central identity | `teman-belajar-keycloak-1` | `keycloak:8080` |
 | `minio` | object storage lokal | `teman-belajar-minio-1` | `minio:9000` |
@@ -41,6 +43,8 @@ Dokumen ini adalah source of truth untuk nama service, port, environment, networ
 
 Nama lama `portal-web`, `admin-web`, `portal-api`, `portal-migrate`, `postgres-portal`, dan `postgres-moodle` tidak boleh dipakai pada perintah baru. Jangan menambahkan `container_name`; project + service key sudah menghasilkan nama kanonis dan tetap mendukung recreate/scale.
 
+`native-ui-image-verify` pada wrapper membangun kandidat image UI native dan menguji HTTP fixture melalui namespace jaringan Docker yang terisolasi. Pemeriksaan ini berlangsung tanpa published port, tanpa volume proyek, dan tanpa menjalankan layanan baru di Compose.
+
 ## 3. Registry Port Host
 
 | Service | Variabel | Default host | Port internal | Tujuan |
@@ -52,6 +56,7 @@ Nama lama `portal-web`, `admin-web`, `portal-api`, `portal-migrate`, `postgres-p
 | Moodle | `TB_MOODLE_PORT` | `8182` | `80` | browser |
 | Portal PostgreSQL | `TB_PORTAL_DB_PORT` | `25432` | `5432` | client DB host |
 | Moodle PostgreSQL | `TB_MOODLE_DB_PORT` | `25433` | `5432` | client DB host |
+| AI Vector PostgreSQL | `TB_AI_DB_PORT` | `25434` | `5432` | debug `pgvector` lokal (`ADR-024`) |
 | Redis | `TB_REDIS_PORT` | `26379` | `6379` | debug lokal |
 | MinIO API | `TB_MINIO_API_PORT` | `19100` | `9000` | S3 API |
 | MinIO Console | `TB_MINIO_CONSOLE_PORT` | `19101` | `9001` | browser |
@@ -95,6 +100,8 @@ Satu-satunya network proyek adalah `teman-belajar-network`. Service berkomunikas
 |---|---|
 | `teman-belajar-portal-db-data` | Portal PostgreSQL dan database Keycloak yang terpisah |
 | `teman-belajar-moodle-db-data` | Moodle PostgreSQL |
+| `teman-belajar-ai-db-data` | AI RAG `pgvector` PostgreSQL (`ADR-024`); dapat dibangun ulang dari source data |
+| `teman-belajar-ollama-data` | Cache model lokal Ollama (`ADR-024`) |
 | `teman-belajar-redis-data` | Redis AOF |
 | `teman-belajar-minio-data` | MinIO objects |
 | `teman-belajar-meili-data` | Meilisearch indexes; dapat dibangun ulang dari source data |

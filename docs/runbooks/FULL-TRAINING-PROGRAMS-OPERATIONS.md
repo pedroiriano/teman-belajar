@@ -52,7 +52,27 @@ not replace API authorization. Write and transition actions emit audit events.
   eligibility. UI copy must not convert that state into an access promise.
 - Aggregate progress is the sum of composed-course Moodle progress divided by
   all composed courses. Completed courses count as 100; non-enrolled courses
-  count as zero. `checked_at` is the freshness timestamp.
+  count as zero. Unknown enrolled-course progress and its aggregate are omitted
+  with degraded provenance; never substitute a fresh 0%. `checked_at` is the
+  read timestamp. Activity progress 100% does not imply formal completion:
+  Moodle course completion criteria remain authoritative.
+- The restricted service reads active enrolments and progress via
+  `local_temanbelajar_get_user_courses` (plugin v0.4.4), guarded by the existing
+  `local/temanbelajar:readanalytics` capability. It uses Moodle enrolment and
+  completion APIs without changing roles or course criteria. Core
+  `core_enrol_get_users_courses` can silently exclude another learner's courses
+  based on the integration caller's participant/profile access.
+- Admin → Pendaftaran → Lihat progres Moodle reads one stored participant
+  through the same aggregator. Registration and formal completion are separate.
+  Archived/unpublished programs return 404.
+- Portal detail and Pembelajaran Saya refresh on returning to the tab, with a
+  manual refresh button. Reads remain no-store and learner-bound.
+- Failed Moodle mapping/enrolment returns 503 without saving a false
+  confirmation. Partial upstream enrolment is not rolled back destructively;
+  retry the pending request (manual enrolment is idempotent). Existing confirmed
+  records are not rewritten; use live progress reads to diagnose old drift.
+- The event inbox is not the live progress source. The Moodle event publisher
+  remains outside this repair; dispatch is not required for live reads.
 - Monitor `training_program_aggregations_total{operation,state}` and generic
   HTTP duration/status metrics. Alert on sustained degraded results, not on a
   single transient request.

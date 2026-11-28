@@ -459,3 +459,34 @@ erDiagram
   ANALYTICS_WORKER_STATE ||--o{ ANALYTICS_PAGE_DAILY : records_success
   ANALYTICS_WORKER_STATE ||--o{ ANALYTICS_LEARNING_DAILY : records_sync
 
+
+  CONTENT_CHANGE_REQUEST {
+    uuid id PK
+    text entity_type
+    text entity_id
+    text requester_subject
+    text requested_fields
+    text proposed_change
+    text reason
+    text status
+    int version
+    datetime created_at
+    datetime updated_at
+  }
+  CONTENT_CHANGE_REQUEST_EVENT {
+    uuid id PK
+    uuid request_id FK
+    text action
+    text actor_subject
+    text actor_name
+    text note
+    int request_version
+    datetime created_at
+  }
+  CONTENT_CHANGE_REQUEST ||--|{ CONTENT_CHANGE_REQUEST_EVENT : records_history
+  ENGAGEMENT_KNOWLEDGE_READ {
+    varchar user_subject PK
+    varchar article_id PK
+    timestamptz first_read_at
+  }
+  KNOWLEDGE_ARTICLE ||..o{ ENGAGEMENT_KNOWLEDGE_READ : logical_source_preserved

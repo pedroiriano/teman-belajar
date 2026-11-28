@@ -1,0 +1,39 @@
+# Audit dan penyempurnaan Jadwal Publikasi — 17 Oktober 2026
+
+## Alur bisnis yang benar
+
+Jadwal Publikasi adalah kalender editorial Admin. Konten harus melalui Draf → Peninjauan → Disetujui. Penjadwalan menyimpan tanggal/jam WIB dan referensi konten; bukan langsung menerbitkan atau mengubah status konten menjadi nilai scheduled yang tidak dikenal modul. Worker berjalan setiap 60 detik. Pada waktunya, transisi publikasi resmi modul memvalidasi konten dan menyimpan tanggal/revisi/versi yang diperlukan. Setelah berhasil barulah jadwal dicatat Terbit. Visibilitas Publik tetap mengikuti status sumber, published_at, periode pengumuman, status kategori, dan validasi modul. Konten batal/gagal tidak boleh dilaporkan sebagai publikasi sukses.
+
+Tanggal mulai Webinar dan cohort pelatihan adalah agenda kegiatan. Kalender tidak boleh mengubah webinar menjadi live lebih awal atau menandai cohort selesai untuk menyatakan publikasi. Agenda manual lama ber-ID auto-* adalah agenda internal; tidak pernah menerbitkan konten. Form baru meminta konten Disetujui yang nyata. Webinar tetap dikelola melalui modul Webinar.
+
+## Temuan dan perbaikan
+
+1. Bulan/tanggal dikunci ke September 2026; tombol Hari ini juga tetap. Sekarang memakai tanggal Asia/Jakarta aktual, parameter URL month, navigasi lintas bulan/tahun dan pemuatan server untuk setiap bulan. Pemilih tanggal juga menavigasi ke bulan yang tepat.
+2. API mengirim target_date/target_time/entity_id/status_label/has_conflict, sementara UI membaca camelCase tanpa adapter. Adapter teruji kini memetakan seluruh field, termasuk executed_at dan failure_reason, untuk daftar, hasil buat, dan publikasi instan.
+3. Kalender memakai asumsi 35 hari sehingga beberapa bulan tidak lengkap; kini jumlah sel selalu kelipatan tujuh (28/35/42), Senin–Minggu, termasuk tahun kabisat. Label tanggal luar bulan diperbaiki.
+4. UI menelan kegagalan menjadi data kosong dan tidak mengikuti refresh server. Error ditampilkan terpisah; state mengikuti data baru saat tidak sedang menyimpan/dialog. Navigasi memuat indikator; agenda diurutkan jamnya.
+5. Konflik memakai tanggal/jam hardcode dan turut menghitung histori batal/terbit. Kini hanya entri pending yang dibandingkan; pesan serta tombol tinjau memakai tanggal konflik sebenarnya. Konflik adalah peringatan jadwal bersamaan, bukan larangan menerbitkan.
+6. Form mengizinkan ID kosong/agenda umum tetapi memberi kesan menerbitkan konten. Form baru mewajibkan pilihan konten Disetujui, menolak waktu lampau melalui BFF, dan menjelaskan kandidat maksimal 20 terbaru per modul. Kandidat archived/draft/in_review, konten yang sudah terjadwal, dan aktivitas webinar tidak ditawarkan untuk publikasi otomatis. FAQ dan Jalur Belajar ikut didukung.
+7. Publisher lama menulis SQL langsung, mengabaikan jumlah baris, melewati validasi modul, tidak mengisi beberapa tanggal terbit, dan mengubah cohort menjadi completed. Publisher kini membaca status sumber lalu memanggil transisi domain canonical CMS/Pengetahuan/FAQ/Pelatihan/Microlearning/Jalur Belajar. Hanya Disetujui yang boleh dijadwalkan; status terbit mendukung retry idempotent. Tidak ada konfigurasi/perubahan role pengguna atau SSO.
+8. Pembatalan, publish-now dan worker diserialkan per ID memakai advisory transaction lock PostgreSQL. Worker membaca ulang status setelah lock sehingga jadwal yang sudah dibatalkan tidak dieksekusi dari daftar pending lama. Pembuatan jadwal dikunci per sumber dan menolak duplikat pending. Tidak ada migrasi/schema baru. Error pencatatan eksekusi dipropagasikan; tidak lagi ditelan.
+9. Adapter publikasi hilang, sumber tidak ditemukan/tidak Disetujui dan jadwal batal tidak dapat melaporkan sukses. Failed reason ditampilkan; retry manual lewat transisi yang sama. Error toast memakai jalur error, bukan hijau sukses. Tautan Publik diberi label daftar, bukan klaim detail konten pasti tersedia.
+10. News publik list/detail dan pengumuman list memeriksa published_at <= sekarang. Detail pengumuman sudah memeriksa periode mulai/akhir. Cache di beranda, pengumuman, daftar Pelatihan dan Microlearning diganti no-store agar permintaan baru membaca status/periode aktual. FAQ/Jalur Belajar dan detail Pelatihan sudah no-store.
+11. Pencocokan browser menemukan daftar/detail Webinar Publik memberi label WIB tetapi memformat tanggal/jam dalam timezone server (UTC): 19 September 17.31 ditampilkan untuk kegiatan 20 September 00.31 WIB. Semua formatter tanggal/jam pada kedua halaman kini eksplisit Asia/Jakarta. Tanggal native webinar/cohort/pengumuman tetap dibaca walaupun sumber juga memiliki entri publication_schedules; keduanya berbeda tujuan.
+
+## Batas dan verifikasi
+
+Tidak menjadikan kalender Admin sebagai kalender Publik atau daftar semua konten yang pernah diterbitkan. Data kalender bersumber dari publication_schedules serta tanggal native webinar/cohort/pengumuman; konten yang diterbitkan manual tanpa jadwal memang bukan event jadwal. Halaman Publik yang sudah terbuka tidak dijanjikan mendapat push otomatis; permintaan baru/reload membaca data segar. Worker maksimal satu siklus menit setelah jatuh tempo, ditambah waktu proses modul. Ketersediaan sumber pada modul tetap otoritatif.
+
+Source dan hasil akhir: `.tmp/schedule-release-20261017/`. Snapshot frontend berasal dari rilis Banner aktif. API berasal dari snapshot ulasan/rating yang sudah berjalan; main.go hanya diberi satu binding scheduler ke layanan domain yang sudah ada. Pekerjaan identity/lifecycle tertunda tidak ikut dibangun/diaktifkan. Perbaikan tabel/workflow/Banner dipertahankan. Tidak menjalankan Git, migrasi, audit online, atau tes luas yang tidak relevan.
+
+## Verifikasi terarah
+
+- PASS: regresi model/action JavaScript (pemetaan respons API nyata, request bulan, error API, waktu lampau, tanggal WIB, kalender 28/35/42 hari, lintas tahun dan kabisat); kontrak Schedule.
+- PASS: regresi Go Schedule/Publication/Workflow/BlocksPublish pada domain schedule, CMS, training, microlearning, learningpath dan adapter cmd/api. Regresi handler, knowledge dan FAQ juga PASS pada pemeriksaan awal. Pengujian Go berjalan di builder 1.26.6 dengan network none.
+- PASS: dukungan advisory transaction lock pada PostgreSQL lokal, melalui transaksi yang di-ROLLBACK tanpa menulis tabel. Tidak melakukan migrasi atau query database Moodle.
+- PASS: lint, typecheck dan production build Web/Admin di Docker; API build; guard foundation, tema Admin dan no-orange. OpenAPI berhasil diparse menggunakan js-yaml yang sudah tersedia.
+- QA browser terautentikasi: Oktober/tanggal hari ini WIB; navigasi September menampilkan empat cohort dan satu webinar; pilih tanggal lintas bulan bekerja; Januari 2027 menampilkan Gelombang 2. Cohort tidak menawarkan publish-now/cancel publikasi. Kandidat kosong menjelaskan syarat Disetujui dan tautan Alur Kerja.
+- PASS QA Publik: tanggal cohort Gelombang 1 (15 September 2026 00.00) dan Gelombang 2 (1 Januari 2027 00.00) cocok dengan kalender; berita Tes Berita 001 terbuka dengan ketiga gambar. Daftar Webinar menampilkan 20 September 2026 00.31 WIB; detail menampilkan Minggu, 20 September 2026, 00.31–02.31 WIB, sesuai kalender Admin. Form final menampilkan label Disetujui, tombol Simpan nonaktif tanpa kandidat, dan tombol tutup memiliki nama aksesibel.
+- PASS runtime akhir: API/Web/Admin healthy. Enam belas container lain tetap sama ID/image; container migrate tetap exited 0 sejak 18 September dan tidak dijalankan ulang. Source manifest 28 file cocok dengan snapshot dan file workspace terkait; pengecualian main.go baseline tercatat eksplisit.
+
+Tidak membuat/menerbitkan/membatalkan konten nyata untuk QA. Eksekusi publikasi lintas modul dibuktikan dengan regresi domain/adapter; perjalanan klik simpan sampai worker menerbitkan konten baru tidak dijalankan pada data pengguna. Hasil akhir runtime dan batas verifikasi dicatat di `.tmp/schedule-release-20261017/qa-runtime.json`. Rollback image: teman-belajar-web/admin/api:schedule-rollback-20261017.

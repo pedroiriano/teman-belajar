@@ -45,7 +45,7 @@ Semua berada di `docs/canonical/`.
 - `docs/governance/THIRD-PARTY-ASSET-REGISTER.md`
 - `docs/governance/DOCKER-LOCAL-ENVIRONMENT.md`
 - `docs/governance/AI-AGENT-ALIGNMENT.md`
-- `docs/adr/ADR-001...ADR-012`
+- `docs/adr/ADR-001...ADR-024` (termasuk `ADR-021` Native UI Pilot, `ADR-022` Knowledge Passport & KIP/PDP Shield, `ADR-023` Penggantian Penuh Techwind & Cuba ke Native UI, dan `ADR-024` Native RAG AI Learning Assistant CPU-Only)
 - `docs/diagrams/erd.mmd`
 - `openapi/openapi.yaml`
 - `tasks/`

@@ -8,8 +8,10 @@ Keycloak, MinIO or search data store.
 
 - Approved RPO and RTO. Provisional recommendation: RPO 24 hours, RTO 4 hours.
 - Authoritative asset inventory: Portal PostgreSQL (including Keycloak logical
-  database), Moodle PostgreSQL, Moodle application/data, MinIO objects and
-  required configuration manifests.
+  database and `ai_assistant_settings` / `ai_custom_knowledge`), Moodle
+  PostgreSQL, AI Vector PostgreSQL (`ai-db` / `pgvector`, `ai_document_chunks`),
+  Moodle application/data, MinIO objects, Ollama installed model manifest
+  (`ollama-models.txt`), and required configuration manifests.
 - Encrypted destination, key owner, retention period and restore-test target.
 - Operators for Portal DB, Moodle DB/application, object store and validation.
 - Explicit authorization for creating and later deleting the isolated target.
