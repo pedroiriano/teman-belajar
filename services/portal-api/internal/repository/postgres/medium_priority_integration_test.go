@@ -32,7 +32,7 @@ func mediumDB(t *testing.T) *sql.DB {
 	if _, e = db.Exec(`CREATE SCHEMA ` + pq.QuoteIdentifier(schema)); e != nil {
 		t.Fatal(e)
 	}
-	isolated, e := sql.Open("postgres", dsn+" search_path="+schema)
+	isolated, e := sql.Open("postgres", dsnWithSearchPath(dsn, schema))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -41,7 +41,7 @@ func mediumDB(t *testing.T) *sql.DB {
 		db.Exec(`DROP SCHEMA ` + pq.QuoteIdentifier(schema) + ` CASCADE`)
 		db.Close()
 	})
-	for _, name := range []string{"003_create_knowledge_tables.sql", "004_create_media_tables.sql", "005_create_engagement_tables.sql", "020_create_microlearning.sql", "024_create_learning_paths.sql"} {
+	for _, name := range []string{"003_create_knowledge_tables.sql", "004_create_media_tables.sql", "005_create_engagement_tables.sql", "019_create_training_programs.sql", "020_create_microlearning.sql", "024_create_learning_paths.sql", "032_create_webinars_table.sql", "041_create_asn_jp_tracking.sql"} {
 		applyMediumMigration(t, isolated, name)
 	}
 	return isolated

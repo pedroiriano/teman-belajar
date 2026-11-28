@@ -28,9 +28,9 @@ jobs:
       - name: Run Gosec Security Scanner
         working-directory: services/portal-api
         run: |
-            wget -q https://github.com/securego/gosec/releases/download/v2.21.4/gosec_2.21.4_linux_amd64.tar.gz
-            echo '9229dbfdc092b176e628b9ea6e4210757373b819f47365cedd9f9e12d3b2c173  gosec_2.21.4_linux_amd64.tar.gz' | sha256sum -c -
-            tar -xzf gosec_2.21.4_linux_amd64.tar.gz gosec
+            wget -q https://github.com/securego/gosec/releases/download/v2.30.0/gosec_2.30.0_linux_amd64.tar.gz
+            echo '3fcce2c4e802ff4169217874602a7df355e9a37bcb6ffaa34b08f3d5f336cdfb  gosec_2.30.0_linux_amd64.tar.gz' | sha256sum -c -
+            tar -xzf gosec_2.30.0_linux_amd64.tar.gz gosec
             ./gosec ./...
       - name: Run Govulncheck
         working-directory: services/portal-api

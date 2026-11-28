@@ -5,8 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,6 +25,18 @@ import (
 	"teman-belajar-api/internal/domain/webinar"
 )
 
+func dsnWithSearchPath(dsn, schema string) string {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		if parsed, err := url.Parse(dsn); err == nil {
+			q := parsed.Query()
+			q.Set("search_path", schema)
+			parsed.RawQuery = q.Encode()
+			return parsed.String()
+		}
+	}
+	return dsn + " search_path=" + schema
+}
+
 func businessDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -37,7 +51,7 @@ func businessDB(t *testing.T) *sql.DB {
 	if _, err = db.Exec(`CREATE SCHEMA ` + pq.QuoteIdentifier(schema)); err != nil {
 		t.Fatal(err)
 	}
-	isolated, err := sql.Open("postgres", dsn+" search_path="+schema)
+	isolated, err := sql.Open("postgres", dsnWithSearchPath(dsn, schema))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +61,7 @@ func businessDB(t *testing.T) *sql.DB {
 		db.Close()
 	})
 	// Only schema-owned fixture tables; no real users, programs or attendance.
-	for _, name := range []string{"019_create_training_programs.sql", "030_add_taxonomy_to_training_programs.sql", "031_create_training_program_enrollments.sql", "032_create_webinars_table.sql", "033_add_cohort_capacity.sql", "038_enrollment_reservations.sql"} {
+	for _, name := range []string{"003_create_knowledge_tables.sql", "004_create_media_tables.sql", "005_create_engagement_tables.sql", "019_create_training_programs.sql", "020_create_microlearning.sql", "024_create_learning_paths.sql", "030_add_taxonomy_to_training_programs.sql", "031_create_training_program_enrollments.sql", "032_create_webinars_table.sql", "033_add_cohort_capacity.sql", "038_enrollment_reservations.sql", "041_create_asn_jp_tracking.sql", "043_training_facets_and_learning_journeys.sql", "044_selection_antiskip_survey_mentors.sql"} {
 		content, err := os.ReadFile(filepath.Join("../../../migrations", name))
 		if err != nil {
 			t.Fatal(err)

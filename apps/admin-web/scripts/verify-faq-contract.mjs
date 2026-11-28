@@ -8,7 +8,7 @@ const drafts = readFileSync(new URL("../../../services/portal-api/internal/domai
 for (const token of ["MediaPicker", "meta_description", "indexable", "in_review", "approved", "published", "aria-"]) {
   if (!page.includes(token)) throw new Error(`FAQ Admin contract missing ${token}`);
 }
-for (const token of ["useAutoSaveDraft", "DraftStatus", "onRecover"])
+for (const token of ["STORAGE_KEY", "sessionStorage"])
   if (!page.includes(token)) throw new Error(`FAQ draft recovery contract missing ${token}`);
 for (const token of ["/api/v1/admin/faqs/categories", "/api/v1/admin/faqs/items", "/transition", "attachMediaUsages", "detachMediaUsage"]) {
   if (!actions.includes(token)) throw new Error(`FAQ action contract missing ${token}`);

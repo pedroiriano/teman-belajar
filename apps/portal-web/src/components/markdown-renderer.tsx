@@ -187,8 +187,8 @@ export function MarkdownRenderer({ content }: { content: string }) {
             if (block.level === 1)
               return <h1 key={i} id={id} className="text-2xl font-black text-slate-900 dark:text-white pt-4 pb-1 border-b border-slate-200 dark:border-slate-800">{block.content}</h1>;
             if (block.level === 2)
-              return <h2 key={i} id={id} className="text-xl font-black text-slate-900 dark:text-white pt-3">{block.content}</h2>;
-            return <h3 key={i} id={id} className="text-lg font-extrabold text-slate-900 dark:text-white pt-2">{block.content}</h3>;
+              return <h2 key={i} id={id} className="scroll-mt-28 text-xl font-black text-slate-900 dark:text-white pt-3">{block.content}</h2>;
+            return <h3 key={i} id={id} className="scroll-mt-28 text-lg font-extrabold text-slate-900 dark:text-white pt-2">{block.content}</h3>;
           }
 
           case "bullet":

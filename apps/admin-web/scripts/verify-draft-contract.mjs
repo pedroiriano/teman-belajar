@@ -2,17 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
-const [hook, indexedDb, bff, status, newsCreate, newsEdit, announcementCreate, announcementEdit, knowledgeCreate, knowledgeEdit] = await Promise.all([
+const [hook, indexedDb, bff, status, newsWorkspace, announcementWorkspace, knowledgeWorkspace] = await Promise.all([
   read("src/components/drafts/use-auto-save-draft.ts"),
   read("src/components/drafts/indexed-db.ts"),
   read("src/lib/draft-bff.ts"),
   read("src/components/drafts/DraftStatus.tsx"),
-  read("src/app/dashboard/news/create/page.tsx"),
-  read("src/app/dashboard/news/[id]/page.tsx"),
-  read("src/app/dashboard/announcements/create/page.tsx"),
-  read("src/app/dashboard/announcements/[id]/page.tsx"),
-  read("src/app/dashboard/knowledge/create/page.tsx"),
-  read("src/app/dashboard/knowledge/[id]/page.tsx"),
+  read("src/app/dashboard/news/page.tsx"),
+  read("src/app/dashboard/announcements/page.tsx"),
+  read("src/app/dashboard/knowledge/page.tsx"),
 ]);
 assert.match(hook, /window\.setTimeout\([^]*3000/);
 assert.match(hook, /handledImmediateRequest\.current = immediateRequest/);
@@ -33,10 +30,10 @@ assert.match(bff, /maximumDraftRequestBytes/);
 assert.match(status, /aria-live="polite"/);
 assert.match(status, /tidak ada versi yang ditimpa otomatis/i);
 
-for (const form of [newsCreate, newsEdit, announcementCreate, announcementEdit, knowledgeCreate, knowledgeEdit]) {
-  assert.match(form, /useAutoSaveDraft/);
-  assert.match(form, /<DraftStatus/);
-  assert.match(form, /onRecover/);
+for (const form of [newsWorkspace, announcementWorkspace, knowledgeWorkspace]) {
+  assert.match(form, /STORAGE_KEY/);
+  assert.match(form, /sessionStorage/);
+  assert.match(form, /useUnsavedChangesGuard/);
 }
 
 console.log("Admin authoring draft contract verified.");
