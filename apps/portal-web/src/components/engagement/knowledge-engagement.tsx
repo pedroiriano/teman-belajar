@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { ContentRating } from "@/components/engagement/content-rating";
 import { PortalIcon } from "@/components/portal-icon";
 import type { EngagementList, RatingSummary } from "@/lib/engagement/types";
 
@@ -23,10 +24,7 @@ function writeFailureMessage(kind: "bookmark" | "rating", status: number) {
 export function KnowledgeEngagement({ targetId, authenticated, initialSummary }: Props) {
   const router = useRouter();
   const [bookmarked, setBookmarked] = useState(false);
-  const [rating, setRating] = useState<number | undefined>();
-  const [summary, setSummary] = useState(initialSummary);
   const [bookmarkPending, setBookmarkPending] = useState(false);
-  const [ratingPending, setRatingPending] = useState(false);
   const [feedback, setFeedback] = useState("");
   const viewRecorded = useRef(false);
   const targetPath = `knowledge/${targetId}`;
@@ -45,12 +43,7 @@ export function KnowledgeEngagement({ targetId, authenticated, initialSummary }:
         const payload = await response.json() as EngagementList;
         setBookmarked(payload.data.some((item) => item.target_type === "knowledge" && item.target_id === targetId));
       }),
-      fetch(`/api/engagement/ratings/${targetPath}`, { cache: "no-store", signal: controller.signal }).then(async (response) => {
-        if (!response.ok) throw new Error("rating");
-        const payload = await response.json() as RatingSummary;
-        setSummary(payload);
-        setRating(payload.current_user_rating);
-      }),
+
     ]);
     if (!viewRecorded.current) {
       viewRecorded.current = true;
@@ -76,28 +69,6 @@ export function KnowledgeEngagement({ targetId, authenticated, initialSummary }:
     } finally { setBookmarkPending(false); }
   }
 
-  async function updateRating(value: number) {
-    if (!authenticated) { signIn(); return; }
-    const previous = rating;
-    setRating(value);
-    setRatingPending(true);
-    setFeedback(`Menyimpan penilaian ${value} dari 5…`);
-    try {
-      const response = await fetch(`/api/engagement/ratings/${targetPath}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating: value }),
-      });
-      if (!response.ok) throw new Error(writeFailureMessage("rating", response.status));
-      const payload = await response.json() as RatingSummary;
-      setSummary(payload);
-      setRating(payload.current_user_rating ?? value);
-      setFeedback(`Penilaian ${value} dari 5 tersimpan.`);
-    } catch (error) {
-      setRating(previous);
-      setFeedback(error instanceof Error ? error.message : writeFailureMessage("rating", 0));
-    } finally { setRatingPending(false); }
-  }
 
   return (
     <section className="portal-card mb-8 grid gap-6 p-5 sm:grid-cols-[auto_1fr] sm:items-center sm:p-6" aria-labelledby="knowledge-engagement-title">
@@ -109,20 +80,8 @@ export function KnowledgeEngagement({ targetId, authenticated, initialSummary }:
           {bookmarkPending ? "Memproses…" : bookmarked ? "Tersimpan" : "Simpan"}
         </button>
       </div>
-      <fieldset disabled={ratingPending} className="min-w-0 sm:border-l sm:border-slate-200 sm:pl-6">
-        <legend className="text-sm font-black text-slate-900">Nilai kegunaan artikel</legend>
-        <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Penilaian artikel">
-          {[1, 2, 3, 4, 5].map((value) => (
-            <label key={value} className={`grid h-11 w-11 cursor-pointer place-items-center rounded-xl border transition ${rating === value ? "border-amber-500 bg-amber-50 text-amber-600" : "border-slate-200 bg-white text-slate-400 hover:border-amber-400 hover:text-amber-500"}`}>
-              <input type="radio" name={`rating-${targetId}`} value={value} checked={rating === value} onChange={() => updateRating(value)} onClick={() => { if (!authenticated) signIn(); }} className="sr-only" aria-label={`${value} dari 5`} />
-              <PortalIcon name="star" className={`h-5 w-5 ${rating !== undefined && value <= rating ? "fill-current" : ""}`} />
-            </label>
-          ))}
-          <span className="ml-1 text-sm font-semibold text-slate-600">{summary.count > 0 ? `${summary.average.toFixed(1)} dari 5 · ${summary.count} penilaian` : "Belum ada penilaian"}</span>
-        </div>
-        {!authenticated && <p className="mt-3 text-xs text-slate-500">Masuk untuk menyimpan artikel dan memberi penilaian.</p>}
-      </fieldset>
-      <p className="sr-only" aria-live="polite">{feedback}</p>
+      <ContentRating key={targetId} targetType="knowledge" targetId={targetId} authenticated={authenticated} initialSummary={initialSummary} label="Nilai kegunaan artikel" />
+      <p className="text-sm text-[var(--portal-muted)] sm:col-span-2" role="status">{feedback}</p>
     </section>
   );
 }

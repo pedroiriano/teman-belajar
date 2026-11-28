@@ -1,0 +1,121 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">Dasbor Pembelajar</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Ringkasan Personal · {{if .User}}{{.User.Name}}{{end}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/my-learning">Koleksi Saya</a>
+    <a class="filter" href="/dashboard" aria-current="page">Dasbor</a>
+    <a class="filter" href="/profile">Profil</a>
+    <a class="filter" href="/profile/transcript">Transkrip</a>
+    <a class="filter" href="/profile/jp">JP ASN</a>
+    <a class="filter" href="/notifications">Notifikasi</a>
+  </div>
+</header>
+
+{{with .JPSummary}}
+<section class="panel jp-progress-panel" aria-labelledby="dash-jp-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Target JP Tahunan ASN · Tahun {{.Year}} · {{jpASNCategory .Profile.ASNCategory}}</p>
+      <h2 id="dash-jp-title">{{jpFmt .VerifiedJP}} / {{jpFmt .TargetJP}} JP ({{pctInt .ProgressPercent}}%) <span class="sla-badge sla-{{.Tone}}">{{.ComplianceLabel}}</span></h2>
+      <p class="subtle">{{if gt .RemainingJP 0.0}}Kurang <strong>{{jpFmt .RemainingJP}} JP</strong> lagi sebelum 31 Desember {{.Year}} WIB{{else}}Target pengembangan kompetensi tahun {{.Year}} telah terpenuhi!{{end}}{{if gt .PendingJP 0.0}} · {{jpFmt .PendingJP}} JP menunggu verifikasi{{end}}</p>
+    </div>
+    <div class="row-actions">
+      <a class="button button-primary" href="/profile/jp">Lihat Rincian JP</a>
+      <a class="button button-quiet" href="/profile/jp?year={{.Year}}#jp-claims-title">Klaim Eksternal</a>
+    </div>
+  </div>
+  <progress class="progress-meter jp-meter" max="100" value="{{pctInt .ProgressPercent}}">{{pctInt .ProgressPercent}}%</progress>
+</section>
+{{end}}
+
+<section class="admin-summary" aria-label="Metrik capaian belajar">
+  <a class="kpi-card" href="/my-learning">
+    <div class="kpi-top"><span>Kelas aktif</span></div>
+    <strong>{{.Dashboard.TotalCourses}}</strong>
+    <small>Terdaftar di Moodle LMS</small>
+  </a>
+  <a class="kpi-card" href="/profile/transcript">
+    <div class="kpi-top"><span>Kursus selesai</span></div>
+    <strong>{{.Dashboard.CompletedCourses}}</strong>
+    <small>Tercatat pada transkrip</small>
+  </a>
+  <a class="kpi-card" href="/profile/transcript">
+    <div class="kpi-top"><span>Sertifikat terbit</span></div>
+    <strong>{{.Dashboard.TotalCerts}}</strong>
+    <small>Siap diverifikasi publik</small>
+  </a>
+  <a class="kpi-card" href="/notifications">
+    <div class="kpi-top"><span>Notifikasi baru</span></div>
+    <strong>{{.Dashboard.UnreadNotifs}}</strong>
+    <small>Belum dibaca</small>
+  </a>
+</section>
+
+{{if .Dashboard.MoodleWarning}}<p class="empty" role="alert">{{.Dashboard.MoodleWarning}}</p>{{end}}
+
+{{if .Dashboard.Courses}}
+<section class="section" aria-labelledby="dash-courses-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Lanjutkan Belajar</p>
+      <h2 id="dash-courses-title">Pelatihan terakhir Anda</h2>
+    </div>
+    <a class="section-link" href="/my-learning"><span>Lihat semua kelas</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  <div class="card-grid quick-service-grid">
+    {{range .Dashboard.Courses}}
+    <article class="card course-progress-card">
+      <div class="card-meta-row">
+        <span class="status-pill">{{if .Completed}}Selesai{{else}}Aktif{{end}}</span>
+        <span class="meta-chip">{{pctInt .Progress}}%</span>
+      </div>
+      <h3>{{.FullName}}</h3>
+      <meter class="progress-meter" min="0" max="100" value="{{pctInt .Progress}}">{{pctInt .Progress}}%</meter>
+      {{if .CourseURL}}<a class="button button-primary" href="{{.CourseURL}}">Buka di Moodle</a>{{end}}
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<section class="section" aria-labelledby="dash-recs-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Dipilih Untuk Anda</p>
+      <h2 id="dash-recs-title">Rekomendasi materi belajar</h2>
+    </div>
+    <a class="section-link" href="/catalog"><span>Jelajahi katalog</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  {{if .Dashboard.Recommendations}}
+  <div class="card-grid quick-service-grid">
+    {{range .Dashboard.Recommendations}}
+    <article class="card">
+      <span class="status-pill">{{typeLabel .TargetType}}</span>
+      <h3>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+      {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+      {{if .Reason}}<small>{{.Reason}}</small>{{end}}
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="panel empty-action-box">
+    <p>Rekomendasi personal akan muncul seiring aktivitas membaca dan pelatihan Anda. Mulai dari Katalog atau Pusat Pengetahuan.</p>
+    <div class="sticky-actions">
+      <a class="button button-primary" href="/catalog">Buka Katalog</a>
+      <a class="button" href="/knowledge">Pusat Pengetahuan</a>
+    </div>
+  </div>
+  {{end}}
+</section>
+{{end}}

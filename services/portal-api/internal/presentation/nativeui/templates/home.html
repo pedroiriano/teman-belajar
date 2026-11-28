@@ -1,0 +1,370 @@
+{{define "content"}}
+<section class="home-hero" aria-label="Sorotan Teman Belajar" aria-roledescription="karosel" data-hero>
+  {{range $i, $slide := .HeroSlides}}
+  <div class="hero-slide" data-slide data-art="{{$slide.Artwork}}" {{if eq $i 0}}data-active{{else}}inert aria-hidden="true"{{end}}>
+    <picture class="hero-photo">
+      {{if not $slide.Image}}<source media="(max-width: 38rem)" srcset="/assets/visuals/{{$slide.Artwork}}-mobile-400.webp 400w, /assets/visuals/{{$slide.Artwork}}-mobile-720.webp 720w" sizes="100vw">{{end}}
+      <img {{if $slide.Image}}src="{{$slide.Image}}" data-image-fallback="/assets/visuals/{{$slide.Artwork}}-1536.webp"
+        {{else}}src="/assets/visuals/{{$slide.Artwork}}-1536.webp" srcset="/assets/visuals/{{$slide.Artwork}}-800.webp 800w, /assets/visuals/{{$slide.Artwork}}-1536.webp 1536w" sizes="100vw"{{end}}
+        width="1536" height="864" alt="" {{if eq $i 0}}fetchpriority="high"{{else}}loading="lazy"{{end}} decoding="async">
+    </picture>
+    <div class="wrap hero-inner">
+      {{if $slide.Kicker}}<p class="hero-kicker">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.4 6.2L21 12l-6.6 2.8L12 21l-2.4-6.2L3 12l6.6-2.8Z"/></svg>
+        <span>{{$slide.Kicker}}</span>
+      </p>{{end}}
+      {{if eq $i 0}}<h1>{{$slide.Title}}</h1>{{else}}<h2>{{$slide.Title}}</h2>{{end}}
+      <p class="hero-copy-lead">{{$slide.Description}}</p>
+      <div class="hero-actions">
+        {{if $slide.Destination}}<a class="hero-primary" href="{{$slide.Destination}}">
+          <span>{{$slide.Action}}</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+        </a>{{end}}
+        <a class="hero-secondary" href="/my-learning">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg>
+          <span>Koleksi Saya</span>
+        </a>
+      </div>
+    </div>
+  </div>
+  {{end}}
+
+  <div class="wrap hero-controls" data-hero-controls hidden>
+    <div class="hero-dock">
+      <div class="hero-dots" role="group" aria-label="Pilih sorotan">
+        {{range $i, $slide := .HeroSlides}}
+        <button type="button" class="hero-tab" data-slide-to="{{$i}}" aria-label="{{$slide.Title}}" {{if eq $i 0}}aria-current="true"{{end}}>
+          <span class="hero-tab-head">
+            <span class="hero-tab-num">{{slideNum $i}}</span>
+            <span class="hero-tab-title">{{$slide.Title}}</span>
+          </span>
+          <span class="dot-track"><span class="dot-fill"></span></span>
+        </button>
+        {{end}}
+      </div>
+      <div class="hero-dock-actions">
+        <a class="hero-scroll" href="#home-discover" aria-label="Gulir ke bagian pencarian dan materi">
+          <span>Jelajahi</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
+        </a>
+        <div class="hero-arrows">
+          <span class="hero-counter" data-hero-counter aria-hidden="true">01 / 0{{len .HeroSlides}}</span>
+          <button type="button" data-hero-previous aria-label="Sorotan sebelumnya">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button type="button" data-hero-next aria-label="Sorotan berikutnya">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+          <button type="button" data-hero-toggle aria-label="Jeda putaran otomatis" aria-pressed="false">
+            <svg class="ico" data-icon-pause viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            <svg class="ico" data-icon-play viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m8 5 12 7-12 7Z"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="sr-only" data-hero-status aria-live="polite"></p>
+</section>
+
+<div class="wrap home-sections" id="home-discover">
+  {{if .Example}}<p class="notice">Pratinjau dengan data contoh</p>{{end}}
+  <form class="search-form homepage-search" action="/search" role="search" data-suggest>
+    <label class="sr-only" for="home-search">Cari akademi, nama pelatihan, penyelenggara, atau panduan</label>
+    <div class="suggest-wrap search-field-wrap">
+      <svg class="ico search-leading-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      <input id="home-search" name="q" type="search" maxlength="120" placeholder="Cari akademi, nama pelatihan, penyelenggara, atau panduan kerja…" autocomplete="off">
+    </div>
+    <button class="button button-primary" type="submit">Cari materi</button>
+    <a class="button button-quiet home-ai-btn" href="/assistant" data-home-ask-ai>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2Z"/></svg>
+      <span>Tanya AI</span>
+    </a>
+  </form>
+  <div class="home-search-shortcuts" aria-label="Pencarian cepat katalog">
+    <a class="filter" href="/training-programs?registration_status=open">Pendaftaran Dibuka</a>
+    <a class="filter" href="/training-programs?delivery_mode=online">Pelatihan Online</a>
+    <a class="filter" href="/training-programs?delivery_mode=hybrid">Online &amp; Offline</a>
+    <a class="filter" href="/learning-journeys">Learning Journey</a>
+    <a class="filter" href="/learning-paths">Learning Path</a>
+    <a class="filter" href="/assistant">Tanya Asisten AI</a>
+  </div>
+
+  <!-- Section 1: Sticky Spotlight Card + Staggered Learning Format Showcase -->
+  <section class="section sticky-split" aria-labelledby="learning-types">
+    <aside class="card sticky-panel sticky-spotlight">
+      <div class="sticky-emblem" aria-hidden="true">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/><path d="M22 10v6"/></svg>
+      </div>
+      <p class="eyebrow">LXP &amp; LMS Terpadu</p>
+      <h2 id="learning-types">Pilih cara belajar sesuai ritme kerja Anda</h2>
+      <p class="sticky-copy">Mulai dari bacaan singkat 5 menit, jalur kompetensi bertahap, sesi webinar langsung, hingga pelatihan formal terintegrasi Moodle.</p>
+      <div class="sticky-chips">
+        <span class="status-pill">4 Format Belajar</span>
+        <span class="status-pill">Jadwal WIB</span>
+        <span class="status-pill">Sertifikat Resmi</span>
+      </div>
+      <a class="button button-primary sticky-cta" href="/catalog">
+        <span>Jelajahi katalog lengkap</span>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      </a>
+    </aside>
+    <div class="showcase-stack">
+      {{range .Cards}}
+      <article class="card visual-card showcase-row" data-kind="{{.Type}}">
+        <div class="showcase-media">{{template "card-artwork" .Artwork}}</div>
+        <div class="visual-card-copy">
+          {{if .Meta}}<span class="status-pill">{{.Meta}}</span>{{end}}
+          <h3><a href="{{.URL}}">{{.Title}}</a></h3>
+          <p>{{.Excerpt}}</p>
+          <a class="card-read-link" href="{{.URL}}">
+            <span>Buka format ini</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </a>
+        </div>
+      </article>
+      {{end}}
+    </div>
+  </section>
+
+  <!-- Section 1B: Pelatihan Paling Diminati / Populer -->
+  {{if .PopularTrainings}}
+  <section class="section" aria-labelledby="popular-trainings-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Pilihan Peserta · Paling Diminati</p>
+        <h2 id="popular-trainings-title">Pelatihan paling diminati</h2>
+      </div>
+      <a class="section-link" href="/training-programs?sort=popular">
+        <span>Semua pelatihan populer</span>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      </a>
+    </div>
+    <div class="card-grid home-popular-grid">
+      {{range .PopularTrainings}}
+      <article class="card visual-card catalog-card">
+        <div class="catalog-thumb">
+          {{if .Image}}<img class="card-artwork" src="{{.Image}}" data-image-fallback="/assets/visuals/{{.Artwork}}-800.webp" width="800" height="450" loading="lazy" decoding="async" alt="">
+          {{else}}{{template "card-artwork" .Artwork}}{{end}}
+        </div>
+        <div class="visual-card-copy">
+          <div class="card-meta-row">
+            {{if .JPLabel}}<span class="status-pill jp-badge">{{.JPLabel}}</span>{{end}}
+            {{if .RatingLabel}}<span class="meta-chip" aria-label="Rating {{.RatingLabel}} dari 5">★ {{.RatingLabel}}</span>{{end}}
+            {{if gt .EnrollmentCount 0}}<span class="meta-chip">{{.EnrollmentCount}} pendaftar</span>{{end}}
+            {{if gt .WishlistCount 0}}<span class="meta-chip">{{.WishlistCount}} wishlist</span>{{end}}
+          </div>
+          <h3><a href="{{.URL}}">{{.Title}}</a></h3>
+          {{if .Excerpt}}<p>{{.Excerpt}}</p>{{end}}
+          <a class="card-read-link" href="{{.URL}}">
+            <span>Lihat detail &amp; gelombang</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+          </a>
+        </div>
+      </article>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  <!-- Section 1C: Widget Kalender Event & Pelatihan di Beranda -->
+  <section class="section panel home-calendar-panel" aria-labelledby="home-calendar-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Kalender Pembelajaran · WIB</p>
+        <h2 id="home-calendar-title">Agenda pelatihan &amp; event terdekat</h2>
+      </div>
+      <a class="section-link" href="/events">
+        <span>Buka kalender lengkap</span>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      </a>
+    </div>
+    {{if .HomeEvents}}
+    <div class="home-calendar-list">
+      {{range .HomeEvents}}
+      <article class="home-event-row">
+        <div class="event-date-box tone-{{.Tone}}" aria-hidden="true">
+          <span class="event-day">{{.DayNum}}</span>
+          <span class="event-month">{{.MonthShort}}</span>
+        </div>
+        <div class="home-event-copy">
+          <div class="card-meta-row">
+            <span class="status-pill">{{.CategoryLabel}}</span>
+            {{if .StatusLabel}}<span class="meta-chip">{{.StatusLabel}}</span>{{end}}
+            <span class="meta-chip">{{.DateLabel}}{{if .Time}} · {{.Time}} WIB{{end}}</span>
+          </div>
+          <h3><a href="{{.Href}}">{{.Title}}</a></h3>
+          {{if .Meta}}<p class="subtle">{{.Meta}}</p>{{end}}
+        </div>
+        <div class="home-event-actions">
+          <a class="button button-quiet" href="{{.Href}}">Detail</a>
+          {{if .ICSHref}}<a class="button button-quiet" href="{{.ICSHref}}" aria-label="Simpan {{.Title}} ke kalender (.ics)">+ .ics</a>{{end}}
+        </div>
+      </article>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="empty">Belum ada jadwal kegiatan mendatang. Kunjungi <a href="/events">Kalender Kegiatan</a> atau <a href="/webinars">Webinar &amp; Live</a> untuk jadwal terbaru.</p>
+    {{end}}
+  </section>
+
+  <!-- Section 2: Manajemen Pengetahuan with Sticky Right Knowledge Hub Card -->
+  <section class="section sticky-split sticky-split-reverse" aria-labelledby="kms-spotlight">
+    <div class="knowledge-stream">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Manajemen Pengetahuan</p>
+          <h2 id="kms-spotlight">Panduan kerja &amp; praktik baik terverifikasi</h2>
+        </div>
+        <a class="section-link" href="/knowledge">
+          <span>Semua pengetahuan</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      {{if .Knowledge}}
+      <div class="knowledge-cards">
+        {{range .Knowledge}}
+        <article class="card visual-card knowledge-row">
+          <div class="knowledge-thumb">
+            {{if .Image}}<img class="card-artwork" src="{{.Image}}" data-image-fallback="/assets/visuals/{{.Artwork}}-800.webp" width="800" height="450" loading="lazy" decoding="async" alt="">
+            {{else}}{{template "card-artwork" .Artwork}}{{end}}
+          </div>
+          <div class="visual-card-copy">
+            {{if .Meta}}<span class="status-pill">{{.Meta}}</span>{{end}}
+            <h3><a href="{{.URL}}">{{.Title}}</a></h3>
+            {{if .Excerpt}}<p>{{.Excerpt}}</p>{{end}}
+            <a class="card-read-link" href="{{.URL}}">
+              <span>Baca panduan</span>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            </a>
+          </div>
+        </article>
+        {{end}}
+      </div>
+      {{else}}
+      <p class="empty">Panduan pengetahuan sedang disiapkan. Jelajahi Pusat Pengetahuan untuk melihat topik tersedia.</p>
+      {{end}}
+    </div>
+    <aside class="card visual-card sticky-panel sticky-kms">
+      <div class="sticky-kms-cover">{{template "card-artwork" "pengetahuan"}}</div>
+      <div class="visual-card-copy">
+        <p class="eyebrow">Repositori Institusi</p>
+        <h3>Pusat Pengetahuan &amp; Galeri Media</h3>
+        <p>Temukan SOP, standar tata kelola, catatan praktik baik lintas unit kerja, dan koleksi visual terkurasi dari satu pintu.</p>
+        {{if .Topics}}
+        <div class="sticky-topic-chips">
+          {{range .Topics}}<a class="filter" href="/knowledge/topics/{{.ID}}">{{.Title}}</a>{{end}}
+        </div>
+        {{end}}
+        <div class="sticky-actions">
+          <a class="button button-primary" href="/knowledge">Buka Pusat Pengetahuan</a>
+          <a class="button" href="/media-gallery">Galeri Media</a>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Section 3: Kabar Terbaru with Dynamic View Configurator (Magazine / Grid / List) -->
+  <section class="section" aria-labelledby="recent-news" data-feed-section>
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Pembaruan &amp; Kabar</p>
+        <h2 id="recent-news">Kabar terbaru</h2>
+      </div>
+      <div class="section-tools">
+        {{template "feed-switcher" .}}
+        <a class="section-link" href="/news">
+          <span>Semua berita</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+    </div>
+    {{if .Error}}<p role="alert" class="empty">{{.Error}}</p>{{else if .Items}}
+    <div class="editorial-feed" data-feed="magazine">{{range .Items}}{{template "news-card" .}}{{end}}</div>
+    {{else}}<p class="empty">Belum ada berita yang bisa dibaca.</p>{{end}}
+  </section>
+
+  <!-- Section 3B: Pertanyaan Populer (FAQ Live dari Database) -->
+  {{if .FAQ}}
+  <section class="section" aria-labelledby="home-faq-title">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Pusat Bantuan &amp; Dukungan</p>
+        <h2 id="home-faq-title">Pertanyaan yang sering diajukan</h2>
+      </div>
+      <a class="section-link" href="/help">
+        <span>Semua FAQ &amp; Bantuan</span>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+      </a>
+    </div>
+    <div class="disclosures home-faq-list" aria-label="Ringkasan FAQ populer">
+      {{range .FAQ}}
+        {{range .Items}}
+        <details name="home-faq">
+          <summary>{{.Question}}</summary>
+          <div class="faq-answer-body">
+            {{range mdBlocks .Answer}}
+              {{if eq .Kind "media"}}<figure class="faq-figure"><img src="{{.URL}}" alt="{{.Text}}" loading="lazy" decoding="async">{{if .Text}}<figcaption>{{.Text}}</figcaption>{{end}}</figure>
+              {{else if eq .Kind "heading"}}<h4>{{.Text}}</h4>
+              {{else}}<p>{{.Text}}</p>{{end}}
+            {{end}}
+          </div>
+        </details>
+        {{end}}
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  <!-- Section 4: Pengumuman Resmi & Layanan Cepat Ekosistem -->
+  <section class="section home-ecosystem-grid" aria-labelledby="ecosystem-title">
+    <div class="panel ecosystem-announcements">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Pemberitahuan Resmi</p>
+          <h2 id="ecosystem-title">Pengumuman aktif</h2>
+        </div>
+        <a class="section-link" href="/announcements">
+          <span>Semua pengumuman</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      {{if .Announcements}}
+      <div class="announcement-list">
+        {{range .Announcements}}
+        <article class="announcement-row">
+          <span class="status-pill">Pengumuman</span>
+          <h3><a href="{{.URL}}">{{.Title}}</a></h3>
+          {{if .Excerpt}}<p>{{.Excerpt}}</p>{{end}}
+        </article>
+        {{end}}
+      </div>
+      {{else}}
+      <p class="subtle">Belum ada pengumuman resmi baru saat ini. Periksa halaman <a href="/announcements">Pengumuman</a> atau <a href="/help">Bantuan &amp; FAQ</a> untuk informasi jadwal layanan.</p>
+      {{end}}
+    </div>
+
+    <div class="panel ecosystem-services">
+      <p class="eyebrow">Layanan &amp; Akses Cepat</p>
+      <h2>Layanan pembelajar &amp; kredensial</h2>
+      <div class="service-link-grid">
+        <a class="service-tile" href="/certificates/verify">
+          <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <span><strong>Verifikasi Sertifikat</strong><small>Cek keaslian kode kelulusan</small></span>
+        </a>
+        <a class="service-tile" href="/help">
+          <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.5" r=".6" fill="currentColor"/></svg></span>
+          <span><strong>Bantuan &amp; FAQ</strong><small>Panduan akun &amp; kelas Moodle</small></span>
+        </a>
+        <a class="service-tile" href="/categories">
+          <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><circle cx="7" cy="7" r="1.5"/></svg></span>
+          <span><strong>Kategori &amp; Tag</strong><small>Eksplorasi lintas topik konten</small></span>
+        </a>
+        <a class="service-tile" href="/about">
+          <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg></span>
+          <span><strong>Tentang Teman Belajar</strong><small>Visi, pilar &amp; tata kelola</small></span>
+        </a>
+      </div>
+    </div>
+  </section>
+</div>
+{{end}}

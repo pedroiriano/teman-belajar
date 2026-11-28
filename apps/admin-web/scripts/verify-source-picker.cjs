@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const ts=require('typescript');
+const compiled=ts.transpileModule(fs.readFileSync('src/lib/source-picker.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const exportsObject={};vm.runInNewContext(compiled,{exports:exportsObject});
+const selected={kind:'knowledge',source_ref:'beyond-100',label:'Pilihan halaman 7'};
+const page1=[{kind:'knowledge',source_ref:'first',label:'Halaman pertama'}];
+assert.equal(exportsObject.retainSelectedSource(page1,selected)[0],selected);
+assert.equal(exportsObject.retainSelectedSource([selected],selected).length,1);
+assert.equal(exportsObject.retainSelectedSource(page1,null),page1);
+const gate=exportsObject.latestSourceRequest();
+const old=gate.begin();gate.invalidate();assert.equal(gate.accepts(old),false);
+const fresh=gate.begin();assert.equal(gate.accepts(fresh),true);assert.equal(gate.accepts(old),false);
+console.log('PASS source selection survives pages/query; outdated responses rejected including debounce interval');

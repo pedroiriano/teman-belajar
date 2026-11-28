@@ -1,0 +1,10 @@
+**
+!go.mod
+!cmd/
+!cmd/ui-preview/
+!cmd/ui-preview/**
+!internal/
+!internal/presentation/
+!internal/presentation/nativeui/
+!internal/presentation/nativeui/**
+**/*_test.go

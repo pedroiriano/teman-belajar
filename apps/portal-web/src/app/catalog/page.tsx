@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { PageHero } from "@/components/techwind";
 import { CatalogExplorer, type CatalogItem } from "@/components/catalog/catalog-explorer";
@@ -27,14 +28,22 @@ export default async function CatalogPage({
   }>;
 }) {
   const raw = await searchParams;
+  const page = Math.max(1, Math.floor(Number(raw.page)) || 1);
+  const emptyPagination = {page, page_size:9, total:0, total_pages:0};
 
   // Fetch all content formats concurrently with resilience
   const [programsRes, microRes, webinarsRes, pathsRes] = await Promise.all([
-    listTrainingProgramsWithReviews("", 1).catch(() => ({ data: [] })),
-    listMicrolearning("", "", 1).catch(() => ({ data: [] })),
-    listWebinars(1).catch(() => ({ data: { data: [] } })),
-    listLearningPaths("", 1).catch(() => ({ data: [] })),
+    listTrainingProgramsWithReviews("", page).catch(() => ({ data: [], pagination:emptyPagination })),
+    listMicrolearning("", "", page).catch(() => ({ data: [], pagination:emptyPagination })),
+    listWebinars(page).catch(() => ({ data: { data: [], ...emptyPagination } })),
+    listLearningPaths("", page).catch(() => ({ data: [], pagination:emptyPagination })),
   ]);
+  const sourcePages = Math.max(1, programsRes.pagination.total_pages, microRes.pagination.total_pages, webinarsRes.data.total_pages, pathsRes.pagination.total_pages);
+  if (page > sourcePages) {
+    const params = new URLSearchParams(Object.entries(raw).filter((entry): entry is [string,string] => typeof entry[1] === "string"));
+    params.set("page", String(sourcePages));
+    redirect(`/catalog?${params}`);
+  }
 
   const items: CatalogItem[] = [];
 
@@ -152,6 +161,9 @@ export default async function CatalogPage({
       <div className="portal-container mt-10">
         <CatalogExplorer
           initialItems={items}
+          sourcePage={page}
+          sourcePages={sourcePages}
+          sourceTotal={programsRes.pagination.total + microRes.pagination.total + webinarsRes.data.total + pathsRes.pagination.total}
           initialFormat={raw.format || ""}
           initialCategory={raw.category || ""}
           initialTag={raw.tag || ""}

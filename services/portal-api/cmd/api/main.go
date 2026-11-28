@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log"
 	"net/http"
 	"net/url"
@@ -17,8 +18,10 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"teman-belajar-api/internal/adapters/keycloak"
 	"teman-belajar-api/internal/adapters/minio"
 	"teman-belajar-api/internal/adapters/moodle"
+	redisadapter "teman-belajar-api/internal/adapters/redis"
 	searchadapter "teman-belajar-api/internal/adapters/search"
 	auditcenterapplication "teman-belajar-api/internal/application/auditcenter"
 	engagementapplication "teman-belajar-api/internal/application/engagement"
@@ -27,18 +30,25 @@ import (
 	notificationapplication "teman-belajar-api/internal/application/notification"
 	platformconfigapplication "teman-belajar-api/internal/application/platformconfig"
 	searchapplication "teman-belajar-api/internal/application/search"
+	"teman-belajar-api/internal/domain/accountsecurity"
 	"teman-belajar-api/internal/domain/analytics"
+	"teman-belajar-api/internal/domain/antiskip"
+	"teman-belajar-api/internal/domain/assistant"
 	"teman-belajar-api/internal/domain/banner"
-	"teman-belajar-api/internal/domain/dashboard"
 	"teman-belajar-api/internal/domain/cms"
+	"teman-belajar-api/internal/domain/contentchange"
 	"teman-belajar-api/internal/domain/coursereview"
+	"teman-belajar-api/internal/domain/dashboard"
 	"teman-belajar-api/internal/domain/discoverability"
 	"teman-belajar-api/internal/domain/draft"
 	engagementdomain "teman-belajar-api/internal/domain/engagement"
 	"teman-belajar-api/internal/domain/enrollment"
+	"teman-belajar-api/internal/domain/evaluation"
 	"teman-belajar-api/internal/domain/faq"
+	"teman-belajar-api/internal/domain/jp"
 	"teman-belajar-api/internal/domain/knowledge"
 	"teman-belajar-api/internal/domain/learning"
+	"teman-belajar-api/internal/domain/learningjourney"
 	"teman-belajar-api/internal/domain/learningpath"
 	"teman-belajar-api/internal/domain/media"
 	"teman-belajar-api/internal/domain/mediagallery"
@@ -47,6 +57,7 @@ import (
 	"teman-belajar-api/internal/domain/recommendationpin"
 	"teman-belajar-api/internal/domain/reviewnote"
 	"teman-belajar-api/internal/domain/schedule"
+	domainsearch "teman-belajar-api/internal/domain/search"
 	"teman-belajar-api/internal/domain/training"
 	"teman-belajar-api/internal/domain/webinar"
 	"teman-belajar-api/internal/observability"
@@ -77,12 +88,29 @@ func main() {
 		log.Fatalf("Failed to open db: %v", err)
 	}
 	defer db.Close()
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 	observability.InitDBMetrics(db, "portal")
 
 	if err := db.Ping(); err != nil {
 		log.Fatalf("Failed to connect to db: %v", err)
 	}
 	log.Println("Database connection established")
+
+	redisClient, redisErr := redisadapter.NewFromURL(os.Getenv("REDIS_URL"))
+	if redisErr != nil {
+		log.Printf("Redis cache disabled (invalid REDIS_URL): %v", redisErr)
+	} else if redisClient != nil {
+		pctx, pcancel := context.WithTimeout(ctx, 2*time.Second)
+		if pingErr := redisClient.Ping(pctx); pingErr != nil {
+			log.Printf("Redis cache degraded at startup (will retry per request): %v", pingErr)
+		} else {
+			log.Println("Redis read-through cache connected")
+		}
+		pcancel()
+	}
 
 	// Repositories & Services
 	cmsRepo := postgres.NewCMSRepository(db)
@@ -96,7 +124,9 @@ func main() {
 	cmsSvc := cms.NewService(cmsRepo, auditRepo)
 
 	knowledgeRepo := postgres.NewKnowledgeRepository(db)
+	knowledgePassportRepo := postgres.NewKnowledgePassportRepository(db)
 	knowledgeSvc := knowledge.NewService(knowledgeRepo, auditRepo)
+	knowledgeGovernanceSvc := knowledge.NewGovernanceService(knowledgeRepo, knowledgePassportRepo, auditRepo)
 	hierarchySvc := knowledge.NewHierarchyService(knowledgeRepo, auditRepo)
 	draftRetentionDays := 30
 	if configured := strings.TrimSpace(os.Getenv("FORM_DRAFT_RETENTION_DAYS")); configured != "" {
@@ -149,15 +179,17 @@ func main() {
 	})
 	learningSvc := learning.NewService(moodleClient)
 	trainingRepo := postgres.NewTrainingRepository(db)
+	engagementResolver.SetTrainingReader(trainingRepo)
 	trainingSvc := training.NewService(trainingRepo, moodleClient, auditRepo, moodlePublicBaseURL)
-	courseReviewRepo := postgres.NewCourseReviewRepository(db)
-	courseReviewSvc := coursereview.NewService(courseReviewRepo)
 	enrollmentRepo := postgres.NewEnrollmentRepository(db)
-	enrollmentSvc := enrollment.NewService(enrollmentRepo, trainingRepo, moodleClient)
+	enrollmentSvc := enrollment.NewService(enrollmentRepo, trainingRepo, moodleClient, trainingSvc)
+	courseReviewRepo := postgres.NewCourseReviewRepository(db)
+	courseReviewSvc := coursereview.NewService(courseReviewRepo, enrollmentRepo)
 
 	// Handlers
 	cmsHandler := handler.NewCMSHandler(cmsSvc, discoverySvc)
 	knowledgeHandler := handler.NewKnowledgeHandler(knowledgeSvc, hierarchySvc, discoverySvc)
+	knowledgeHandler.SetGovernance(knowledgeGovernanceSvc)
 	hierarchyHandler := handler.NewKnowledgeHierarchyHandler(hierarchySvc)
 	discoveryHandler := handler.NewDiscoverabilityHandler(discoverySvc)
 	faqHandler := handler.NewFAQHandler(faqSvc)
@@ -168,13 +200,26 @@ func main() {
 	enrollmentHandler := handler.NewEnrollmentHandler(enrollmentSvc, auditRepo)
 	microlearningHandler := handler.NewMicrolearningHandler(microlearningSvc)
 	notificationHandler := handler.NewNotificationHandler(notificationSvc)
+	notificationHandler.SetActivityProjector(notificationapplication.NewActivityProjector(notificationRepo, notificationSvc))
 	webinarRepo := postgres.NewWebinarRepository(db)
 	webinarSvc := webinar.NewService(webinarRepo, notificationSvc)
 	webinarHandler := handler.NewWebinarHandler(webinarSvc, auditRepo)
+	jpRepo := postgres.NewJPRepository(db)
+	jpSvc := jp.NewService(jpRepo, learningSvc, notificationSvc, auditRepo)
+	jpHandler := handler.NewJPHandler(jpSvc)
 	learningPathRepo := postgres.NewLearningPathRepository(db)
 	learningPathSources := learningpathapplication.NewSourceAdapter(moodleClient, knowledgeRepo, microlearningRepo, webinarSvc, engagementRepo, moodlePublicBaseURL)
 	learningPathSvc := learningpath.NewService(learningPathRepo, learningPathSources, auditRepo)
 	learningPathHandler := handler.NewLearningPathHandler(learningPathSvc)
+	learningJourneyRepo := postgres.NewLearningJourneyRepository(db)
+	learningJourneySvc := learningjourney.NewService(learningJourneyRepo, learningPathSvc, auditRepo)
+	learningJourneyHandler := handler.NewLearningJourneyHandler(learningJourneySvc)
+	antiSkipRepo := postgres.NewAntiSkipRepository(db)
+	antiSkipSvc := antiskip.NewService(antiSkipRepo)
+	antiSkipHandler := handler.NewAntiSkipHandler(antiSkipSvc)
+	evaluationRepo := postgres.NewEvaluationRepository(db)
+	evaluationSvc := evaluation.NewService(evaluationRepo, auditRepo)
+	evaluationHandler := handler.NewEvaluationHandler(evaluationSvc)
 
 	// Media Storage & Services
 	minioEndpoint := os.Getenv("MINIO_ENDPOINT")
@@ -191,7 +236,7 @@ func main() {
 		}
 
 		if err := minioStorage.EnsureBucket(context.Background(), minioBucket); err != nil {
-			log.Fatalf("Failed to ensure MinIO bucket %s: %v", minioBucket, err)
+			log.Fatalf("Failed to ensure MinIO bucket %q: %v", minioBucket, err) // #nosec G706 -- startup operator env config
 		}
 
 		mediaSvc = media.NewService(mediaRepo, minioStorage, auditRepo, minioBucket, media.MaxObjectBytes)
@@ -230,22 +275,42 @@ func main() {
 
 	dashboardRepo := postgres.NewDashboardRepository(db)
 	dashboardSvc := dashboard.NewService(dashboardRepo)
+	dashboardSvc.SetCourseSource(moodleClient)
 	dashboardHandler := handler.NewDashboardHandler(dashboardSvc)
 
 	scheduleRepo := postgres.NewScheduleRepository(db)
 	compositePublisher := NewCompositeEntityPublisher(db)
+	bindSchedulePublications(compositePublisher, cmsSvc, knowledgeSvc, faqSvc, trainingSvc, microlearningSvc, learningPathSvc)
 	scheduleSvc := schedule.NewService(scheduleRepo, compositePublisher)
 	scheduleSvc.SetAuditRepo(auditRepo)
 	scheduleSvc.SetNotificationRepo(notificationRepo)
 	scheduleHandler := handler.NewScheduleHandler(scheduleSvc)
 
 	rbacRepo := postgres.NewRBACRepository(db)
-	rbacSvc := rbac.NewService(rbacRepo)
+	rbacSvc := rbac.NewService(rbacRepo, auditRepo)
 	rbacHandler := handler.NewRBACHandler(rbacSvc)
+	accountProvider := keycloak.NewAccountClient(os.Getenv("KEYCLOAK_INTERNAL_URL"), "teman-belajar", "teman-belajar-admin-management", os.Getenv("KEYCLOAK_MANAGEMENT_CLIENT_SECRET"))
+	accountSvc := accountsecurity.NewService(postgres.NewAccountSecurityRepository(db), accountProvider, moodleClient, rbacSvc, auditRepo)
+	accountHandler := handler.NewAccountSecurityHandler(accountSvc)
+	scheduleSvc.SetPublicationAuthorization(func(ctx context.Context, entityType string) error {
+		claims, ok := middleware.ClaimsFromContext(ctx)
+		if !ok {
+			return schedule.ErrForbidden
+		}
+		allowed, err := rbacSvc.Allows(ctx, claims.RealmAccess.Roles, middleware.ContentPermissionModule(entityType), "publish")
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return schedule.ErrForbidden
+		}
+		return nil
+	})
 
 	reviewNoteRepo := postgres.NewReviewNoteRepository(db)
 	reviewNoteSvc := reviewnote.NewService(reviewNoteRepo)
 	reviewNoteHandler := handler.NewReviewNoteHandler(reviewNoteSvc)
+	contentChangeHandler := handler.NewContentChangeHandler(contentchange.NewService(postgres.NewContentChangeRepository(db)))
 
 	engagementService := engagementapplication.NewService(engagementRepo, engagementResolver, searchService)
 	engagementHandler := handler.NewEngagementHandler(engagementService)
@@ -275,7 +340,7 @@ func main() {
 		audience = "teman-belajar-api"
 	}
 
-	log.Printf("Initializing OIDC Verifier for issuer %s", issuerURL)
+	log.Printf("Initializing OIDC Verifier for issuer %q", issuerURL) // #nosec G706 -- startup operator env config
 	verifier, err := middleware.InitVerifier(context.Background(), issuerURL, audience)
 	if err != nil {
 		log.Fatalf("Failed to initialize OIDC verifier: %v", err)
@@ -286,10 +351,12 @@ func main() {
 		Audience:  audience,
 	}
 
+	authConfig.SessionGuard = accountSvc
 	authMiddleware := middleware.AuthMiddleware(verifier, authConfig)
-	adminAuthMiddleware := middleware.AuthMiddleware(verifier, middleware.AuthConfig{
-		IssuerURL: issuerURL,
-		Audience:  audience,
+	adminRoleMiddleware := middleware.AuthMiddleware(verifier, middleware.AuthConfig{
+		SessionGuard: accountSvc,
+		IssuerURL:    issuerURL,
+		Audience:     audience,
 		RequiredRoles: []string{
 			"Portal Administrator",
 			"Content Editor",
@@ -298,6 +365,8 @@ func main() {
 			"Administrator",
 		},
 	})
+	permissionMiddleware := middleware.PermissionMiddleware(rbacSvc)
+	adminAuthMiddleware := func(next http.Handler) http.Handler { return adminRoleMiddleware(permissionMiddleware(next)) }
 	integrationHealthSvc := buildIntegrationHealthService(db, integrationHealthConfig{
 		MoodleURL: moodleBaseURL, KeycloakIssuerURL: issuerURL, MeilisearchURL: meiliURL,
 		RedisURL: os.Getenv("REDIS_URL"), MinioEndpoint: minioEndpoint, MinioUseSSL: minioUseSSL,
@@ -316,6 +385,42 @@ func main() {
 	bannerHandler := handler.NewBannerHandler(bannerSvc)
 
 	mux.HandleFunc("/api/v1/health", handler.HealthCheck)
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		rctx, rcancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer rcancel()
+		w.Header().Set("Content-Type", "application/json")
+		dbStatus := "ok"
+		ready := true
+		if err := db.PingContext(rctx); err != nil {
+			dbStatus = "unavailable"
+			ready = false
+		}
+		redisStatus := "disabled"
+		if redisClient != nil {
+			if err := redisClient.Ping(rctx); err != nil {
+				redisStatus = "degraded"
+			} else {
+				redisStatus = "ok"
+			}
+		}
+		statusCode := http.StatusOK
+		overall := "ready"
+		if !ready {
+			statusCode = http.StatusServiceUnavailable
+			overall = "not_ready"
+		}
+		w.WriteHeader(statusCode)
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"status": overall,
+			"db":     dbStatus,
+			"redis":  redisStatus,
+		})
+	})
+	mux.Handle("GET /api/v1/account/security-features", http.HandlerFunc(accountHandler.Features))
+	mux.Handle("GET /api/v1/account/session", authMiddleware(http.HandlerFunc(accountHandler.Session)))
+	mux.Handle("GET /api/v1/account/security", authMiddleware(http.HandlerFunc(accountHandler.State)))
+	mux.Handle("GET /api/v1/admin/accounts/{id}/security", adminAuthMiddleware(http.HandlerFunc(accountHandler.State)))
+	mux.Handle("POST /api/v1/admin/accounts/{id}/security", adminAuthMiddleware(http.HandlerFunc(accountHandler.Mutate)))
 	mux.HandleFunc("GET /api/v1/banners", bannerHandler.PublicList)
 	mux.Handle("GET /api/v1/admin/banners", adminAuthMiddleware(http.HandlerFunc(bannerHandler.AdminList)))
 	mux.Handle("POST /api/v1/admin/banners", adminAuthMiddleware(http.HandlerFunc(bannerHandler.AdminCreate)))
@@ -358,6 +463,11 @@ func main() {
 	mux.Handle("DELETE /api/v1/admin/rbac/roles/{id}", adminAuthMiddleware(http.HandlerFunc(rbacHandler.Delete)))
 	mux.Handle("GET /api/v1/admin/review-notes/{entityType}/{entityId}", adminAuthMiddleware(http.HandlerFunc(reviewNoteHandler.List)))
 	mux.Handle("POST /api/v1/admin/review-notes", adminAuthMiddleware(http.HandlerFunc(reviewNoteHandler.Create)))
+	mux.Handle("GET /api/v1/admin/content-change-requests", adminAuthMiddleware(http.HandlerFunc(contentChangeHandler.List)))
+	mux.Handle("GET /api/v1/admin/content-change-requests/targets", adminAuthMiddleware(http.HandlerFunc(contentChangeHandler.Targets)))
+	mux.Handle("POST /api/v1/admin/content-change-requests", adminAuthMiddleware(http.HandlerFunc(contentChangeHandler.Create)))
+	mux.Handle("GET /api/v1/admin/content-change-requests/{id}", adminAuthMiddleware(http.HandlerFunc(contentChangeHandler.Detail)))
+	mux.Handle("POST /api/v1/admin/content-change-requests/{id}/decision", adminAuthMiddleware(http.HandlerFunc(contentChangeHandler.Decide)))
 	mux.Handle("POST /api/v1/admin/batch-transitions", adminAuthMiddleware(http.HandlerFunc(batchHandler.HandleBatchTransitions)))
 	mux.Handle("GET /api/v1/admin/news/{id}/revisions", adminAuthMiddleware(http.HandlerFunc(cmsHandler.ListNewsRevisions)))
 	mux.Handle("POST /api/v1/admin/news/{id}/rollback", adminAuthMiddleware(http.HandlerFunc(cmsHandler.RollbackNews)))
@@ -372,6 +482,16 @@ func main() {
 	mux.Handle("PATCH /api/v1/admin/webinars/{id}", adminAuthMiddleware(http.HandlerFunc(webinarHandler.AdminUpdate)))
 	mux.Handle("DELETE /api/v1/admin/webinars/{id}", adminAuthMiddleware(http.HandlerFunc(webinarHandler.AdminDelete)))
 	mux.Handle("POST /api/v1/admin/webinars/{id}/attendance", adminAuthMiddleware(http.HandlerFunc(webinarHandler.AdminUpdateAttendance)))
+	// Admin ASN JP Tracking & Compliance Endpoints (Fase 3A.2)
+	mux.Handle("GET /api/v1/admin/jp/overview", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminOverview)))
+	mux.Handle("GET /api/v1/admin/jp/learners", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminLearners)))
+	mux.Handle("PUT /api/v1/admin/jp/profiles/{userSubject}", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminUpdateProfile)))
+	mux.Handle("GET /api/v1/admin/jp/claims", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminListClaims)))
+	mux.Handle("POST /api/v1/admin/jp/claims/{id}/review", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminReviewClaim)))
+	mux.Handle("POST /api/v1/admin/jp/ledger/{id}/revoke", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminRevokeLedger)))
+	mux.Handle("GET /api/v1/admin/jp/policies/{year}", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminGetPolicy)))
+	mux.Handle("PUT /api/v1/admin/jp/policies/{year}", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminUpdatePolicy)))
+	mux.Handle("GET /api/v1/admin/jp/export", adminAuthMiddleware(http.HandlerFunc(jpHandler.AdminExportCSV)))
 	mux.Handle("/metrics", promhttp.Handler())
 
 	// Public CMS Endpoints
@@ -388,12 +508,18 @@ func main() {
 	mux.HandleFunc("GET /api/v1/announcements/{slug}", cmsHandler.GetPublicAnnouncement)
 	mux.HandleFunc("GET /api/v1/faqs", faqHandler.PublicList)
 	mux.HandleFunc("GET /api/v1/training-programs", trainingHandler.PublicList)
+	mux.HandleFunc("GET /api/v1/training-programs/facets", trainingHandler.PublicFacets)
 	mux.HandleFunc("GET /api/v1/training-programs/{slug}", trainingHandler.PublicDetail)
 	mux.HandleFunc("GET /api/v1/training-programs/{slug}/reviews", courseReviewHandler.PublicList)
+	mux.HandleFunc("GET /api/v1/training-programs/{slug}/mentors", evaluationHandler.PublicProgramMentors)
 	mux.HandleFunc("GET /api/v1/learning-paths", learningPathHandler.PublicList)
 	mux.HandleFunc("GET /api/v1/learning-paths/{slug}", learningPathHandler.PublicDetail)
+	mux.HandleFunc("GET /api/v1/learning-journeys", learningJourneyHandler.PublicList)
+	mux.HandleFunc("GET /api/v1/learning-journeys/{slug}", learningJourneyHandler.PublicDetail)
 	mux.HandleFunc("GET /api/v1/microlearning", microlearningHandler.PublicList)
 	mux.HandleFunc("GET /api/v1/microlearning/{slug}", microlearningHandler.PublicDetail)
+	mux.HandleFunc("GET /api/v1/public/webinars", webinarHandler.PublicList)
+	mux.HandleFunc("GET /api/v1/public/webinars/{id}", webinarHandler.PublicGet)
 	mux.HandleFunc("GET /api/v1/discovery/sitemap", discoveryHandler.Sitemap)
 	mux.HandleFunc("GET /api/v1/discovery/{kind}", discoveryHandler.PublicTerms)
 	mux.HandleFunc("GET /api/v1/discovery/{kind}/{slug}", discoveryHandler.Landing)
@@ -434,16 +560,32 @@ func main() {
 	mux.Handle("GET /api/v1/learning/me/training-programs/{slug}", authMiddleware(http.HandlerFunc(trainingHandler.MyProgress)))
 	mux.Handle("POST /api/v1/learning/me/training-programs/{slug}/enroll", authMiddleware(http.HandlerFunc(enrollmentHandler.Apply)))
 	mux.Handle("GET /api/v1/learning/me/training-programs/{slug}/enrollment-status", authMiddleware(http.HandlerFunc(enrollmentHandler.MyStatus)))
+	mux.Handle("POST /api/v1/learning/me/training-programs/{slug}/document", authMiddleware(http.HandlerFunc(enrollmentHandler.SubmitDocument)))
+	mux.Handle("GET /api/v1/learning/me/training-programs/{slug}/survey", authMiddleware(http.HandlerFunc(evaluationHandler.GetMySurvey)))
+	mux.Handle("POST /api/v1/learning/me/training-programs/{slug}/survey", authMiddleware(http.HandlerFunc(evaluationHandler.SubmitSurvey)))
+	mux.Handle("POST /api/v1/learning/me/mentors/{mentorId}/feedback", authMiddleware(http.HandlerFunc(evaluationHandler.SubmitMentorFeedback)))
+	mux.Handle("GET /api/v1/learning/me/mentor-feedbacks", authMiddleware(http.HandlerFunc(evaluationHandler.ListMyMentorFeedbacks)))
+	mux.Handle("GET /api/v1/me/media-progress/{targetType}/{targetId}", authMiddleware(http.HandlerFunc(antiSkipHandler.GetState)))
+	mux.Handle("POST /api/v1/me/media-progress/heartbeat", authMiddleware(http.HandlerFunc(antiSkipHandler.Heartbeat)))
 	mux.Handle("GET /api/v1/training-programs/{slug}/reviews/my", authMiddleware(http.HandlerFunc(courseReviewHandler.GetMyReview)))
 	mux.Handle("POST /api/v1/training-programs/{slug}/reviews", authMiddleware(http.HandlerFunc(courseReviewHandler.SubmitReview)))
 	mux.Handle("DELETE /api/v1/training-programs/{slug}/reviews/my", authMiddleware(http.HandlerFunc(courseReviewHandler.DeleteMyReview)))
 	mux.Handle("GET /api/v1/learning/me/learning-paths/{slug}", authMiddleware(http.HandlerFunc(learningPathHandler.Progress)))
+	mux.Handle("GET /api/v1/learning/me/learning-journeys/{slug}", authMiddleware(http.HandlerFunc(learningJourneyHandler.MyProgress)))
 	mux.Handle("GET /api/v1/webinars", authMiddleware(http.HandlerFunc(webinarHandler.List)))
 	mux.Handle("GET /api/v1/webinars/{id}", authMiddleware(http.HandlerFunc(webinarHandler.Get)))
 	mux.Handle("POST /api/v1/webinars/{id}/registrations", authMiddleware(http.HandlerFunc(webinarHandler.Register)))
 	mux.Handle("DELETE /api/v1/webinars/{id}/registrations", authMiddleware(http.HandlerFunc(webinarHandler.Cancel)))
 	mux.Handle("GET /api/v1/me/microlearning/{id}/progress", authMiddleware(http.HandlerFunc(microlearningHandler.Progress)))
 	mux.Handle("PUT /api/v1/me/microlearning/{id}/progress", authMiddleware(http.HandlerFunc(microlearningHandler.Progress)))
+	// Learner ASN JP Tracking Endpoints (Fase 3A.2)
+	mux.Handle("GET /api/v1/me/jp/summary", authMiddleware(http.HandlerFunc(jpHandler.GetMySummary)))
+	mux.Handle("POST /api/v1/me/jp/sync", authMiddleware(http.HandlerFunc(jpHandler.SyncMyJP)))
+	mux.Handle("GET /api/v1/me/jp/ledger", authMiddleware(http.HandlerFunc(jpHandler.ListMyLedger)))
+	mux.Handle("PUT /api/v1/me/jp/profile", authMiddleware(http.HandlerFunc(jpHandler.UpdateMyProfile)))
+	mux.Handle("GET /api/v1/me/jp/claims", authMiddleware(http.HandlerFunc(jpHandler.ListMyClaims)))
+	mux.Handle("POST /api/v1/me/jp/claims", authMiddleware(http.HandlerFunc(jpHandler.SubmitClaim)))
+	mux.Handle("GET /api/v1/me/jp/export", authMiddleware(http.HandlerFunc(jpHandler.ExportMyCSV)))
 
 	// Admin CMS Endpoints
 	mux.Handle("GET /api/v1/admin/news", adminAuthMiddleware(http.HandlerFunc(cmsHandler.ListAdminNews)))
@@ -480,9 +622,20 @@ func main() {
 	mux.Handle("GET /api/v1/admin/training-programs/reviews", adminAuthMiddleware(http.HandlerFunc(courseReviewHandler.AdminList)))
 	mux.Handle("PATCH /api/v1/admin/training-programs/reviews/{id}/status", adminAuthMiddleware(http.HandlerFunc(courseReviewHandler.AdminUpdateStatus)))
 	mux.Handle("GET /api/v1/admin/enrollments", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminList)))
+	mux.Handle("GET /api/v1/admin/enrollments/{id}/progress", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminProgress)))
 	mux.Handle("POST /api/v1/admin/enrollments/{id}/confirm", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminConfirm)))
 	mux.Handle("POST /api/v1/admin/enrollments/{id}/reject", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminReject)))
+	mux.Handle("POST /api/v1/admin/enrollments/{id}/verify-document", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminVerifyDocument)))
+	mux.Handle("POST /api/v1/admin/enrollments/{id}/substance-test", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminSubstanceTest)))
+	mux.Handle("POST /api/v1/admin/enrollments/{id}/promote-waitlist", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminPromoteWaitlist)))
 	mux.Handle("POST /api/v1/admin/enrollments/manual", adminAuthMiddleware(http.HandlerFunc(enrollmentHandler.AdminManual)))
+	mux.Handle("GET /api/v1/admin/mentors", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminListMentors)))
+	mux.Handle("POST /api/v1/admin/mentors", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminCreateMentor)))
+	mux.Handle("PATCH /api/v1/admin/mentors/{id}", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminUpdateMentor)))
+	mux.Handle("POST /api/v1/admin/mentors/{id}/assign", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminAssignMentor)))
+	mux.Handle("GET /api/v1/admin/mentors/feedbacks", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminListAllMentorFeedbacks)))
+	mux.Handle("GET /api/v1/admin/mentors/feedbacks/export", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminExportMentorFeedbacksCSV)))
+	mux.Handle("GET /api/v1/admin/surveys", adminAuthMiddleware(http.HandlerFunc(evaluationHandler.AdminListSurveys)))
 	mux.Handle("GET /api/v1/admin/training-programs/{id}", adminAuthMiddleware(http.HandlerFunc(trainingHandler.AdminGet)))
 	mux.Handle("PATCH /api/v1/admin/training-programs/{id}", adminAuthMiddleware(http.HandlerFunc(trainingHandler.AdminUpdate)))
 	mux.Handle("POST /api/v1/admin/training-programs/{id}/transition", adminAuthMiddleware(http.HandlerFunc(trainingHandler.AdminTransition)))
@@ -493,6 +646,11 @@ func main() {
 	mux.Handle("PATCH /api/v1/admin/learning-paths/{id}", adminAuthMiddleware(http.HandlerFunc(learningPathHandler.AdminUpdate)))
 	mux.Handle("POST /api/v1/admin/learning-paths/{id}/transition", adminAuthMiddleware(http.HandlerFunc(learningPathHandler.AdminTransition)))
 	mux.Handle("POST /api/v1/admin/learning-paths/{id}/revisions", adminAuthMiddleware(http.HandlerFunc(learningPathHandler.AdminRevision)))
+	mux.Handle("GET /api/v1/admin/learning-journeys", adminAuthMiddleware(http.HandlerFunc(learningJourneyHandler.AdminList)))
+	mux.Handle("POST /api/v1/admin/learning-journeys", adminAuthMiddleware(http.HandlerFunc(learningJourneyHandler.AdminCreate)))
+	mux.Handle("GET /api/v1/admin/learning-journeys/{id}", adminAuthMiddleware(http.HandlerFunc(learningJourneyHandler.AdminGet)))
+	mux.Handle("PATCH /api/v1/admin/learning-journeys/{id}", adminAuthMiddleware(http.HandlerFunc(learningJourneyHandler.AdminUpdate)))
+	mux.Handle("POST /api/v1/admin/learning-journeys/{id}/transition", adminAuthMiddleware(http.HandlerFunc(learningJourneyHandler.AdminTransition)))
 	mux.Handle("GET /api/v1/admin/microlearning", adminAuthMiddleware(http.HandlerFunc(microlearningHandler.AdminList)))
 	mux.Handle("POST /api/v1/admin/microlearning", adminAuthMiddleware(http.HandlerFunc(microlearningHandler.AdminCreate)))
 	mux.Handle("GET /api/v1/admin/microlearning/{id}", adminAuthMiddleware(http.HandlerFunc(microlearningHandler.AdminGet)))
@@ -512,6 +670,7 @@ func main() {
 		mux.Handle("GET /api/v1/admin/media/policy", adminAuthMiddleware(http.HandlerFunc(mediaHandler.GetMediaPolicy)))
 		mux.Handle("GET /api/v1/admin/media/{id}", adminAuthMiddleware(http.HandlerFunc(mediaHandler.GetAdminMedia)))
 		mux.Handle("GET /api/v1/admin/media/{id}/content", adminAuthMiddleware(http.HandlerFunc(mediaHandler.GetAdminMediaContent)))
+		mux.Handle("GET /api/v1/admin/media/{id}/usages", adminAuthMiddleware(http.HandlerFunc(mediaHandler.GetMediaUsages)))
 		mux.Handle("PATCH /api/v1/admin/media/{id}", adminAuthMiddleware(http.HandlerFunc(mediaHandler.UpdateMediaMetadata)))
 		mux.Handle("POST /api/v1/admin/media/{id}/archive", adminAuthMiddleware(http.HandlerFunc(mediaHandler.ArchiveMedia)))
 
@@ -521,6 +680,7 @@ func main() {
 
 	mux.Handle("GET /api/v1/admin/knowledge", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.ListAdminArticles)))
 	mux.Handle("POST /api/v1/admin/knowledge", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.CreateArticle)))
+	mux.Handle("POST /api/v1/admin/knowledge/compliance-scan", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.ScanCompliance)))
 	mux.Handle("GET /api/v1/admin/knowledge-hierarchy/nodes", adminAuthMiddleware(http.HandlerFunc(hierarchyHandler.AdminTree)))
 	mux.Handle("POST /api/v1/admin/knowledge-hierarchy/nodes", adminAuthMiddleware(http.HandlerFunc(hierarchyHandler.CreateNode)))
 	mux.Handle("PATCH /api/v1/admin/knowledge-hierarchy/nodes/{id}", adminAuthMiddleware(http.HandlerFunc(hierarchyHandler.UpdateNode)))
@@ -528,6 +688,8 @@ func main() {
 	mux.Handle("POST /api/v1/admin/knowledge-hierarchy/nodes/{id}/archive", adminAuthMiddleware(http.HandlerFunc(hierarchyHandler.ArchiveNode)))
 	mux.Handle("POST /api/v1/admin/knowledge-hierarchy/nodes/reorder", adminAuthMiddleware(http.HandlerFunc(hierarchyHandler.ReorderNodes)))
 	mux.Handle("GET /api/v1/admin/knowledge/{id}", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.GetAdminArticle)))
+	mux.Handle("PUT /api/v1/admin/knowledge/{id}/passport", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.UpsertPassport)))
+	mux.Handle("GET /api/v1/admin/knowledge/{id}/compliance-logs", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.ListComplianceLogs)))
 	mux.Handle("PUT /api/v1/admin/knowledge/{id}/primary-node", adminAuthMiddleware(http.HandlerFunc(hierarchyHandler.AssignArticle)))
 	mux.Handle("POST /api/v1/admin/knowledge/{id}/revisions", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.CreateRevision)))
 	mux.Handle("GET /api/v1/admin/knowledge/{id}/revisions", adminAuthMiddleware(http.HandlerFunc(knowledgeHandler.ListRevisions)))
@@ -539,6 +701,64 @@ func main() {
 	mux.Handle("PUT /api/v1/admin/form-drafts/{draftKey}", adminAuthMiddleware(http.HandlerFunc(draftHandler.Save)))
 	mux.Handle("DELETE /api/v1/admin/form-drafts/{draftKey}", adminAuthMiddleware(http.HandlerFunc(draftHandler.Delete)))
 	mux.Handle("POST /api/v1/admin/form-drafts/{draftKey}/recovered", adminAuthMiddleware(http.HandlerFunc(draftHandler.RecordRecovery)))
+
+	// AI Learning Assistant (ADR-024 — Native RAG + Dedicated ai-db pgvector + CPU-Only Ollama + Graceful Fallback)
+	var aiVectorStore assistant.VectorStore
+	if aiDBURL := strings.TrimSpace(os.Getenv("AI_DATABASE_URL")); aiDBURL != "" {
+		if aiDB, aiErr := sql.Open("postgres", aiDBURL); aiErr == nil {
+			aiDB.SetMaxOpenConns(8)
+			aiDB.SetMaxIdleConns(3)
+			aiDB.SetConnMaxLifetime(30 * time.Minute)
+			defer aiDB.Close()
+			pgv := assistant.NewPGVectorStore(aiDB)
+			schemaCtx, schemaCancel := context.WithTimeout(ctx, 10*time.Second)
+			if sErr := pgv.EnsureSchema(schemaCtx); sErr != nil {
+				log.Printf("AI vector store schema warning (fallback active): %v", sErr)
+			} else {
+				log.Println("AI vector store (ai-db pgvector) connected and verified")
+			}
+			schemaCancel()
+			aiVectorStore = pgv
+		} else {
+			log.Printf("AI database disabled (fallback active): %v", aiErr)
+		}
+	}
+	aiEnabled := strings.ToLower(envOrDefault("AI_ENABLED", "true")) != "false"
+	ollamaClient := assistant.NewOllamaClient(envOrDefault("OLLAMA_BASE_URL", "http://ollama:11434"), 90*time.Second)
+	var aiLexical assistant.LexicalSearcher
+	if searchService != nil {
+		aiLexical = &assistantLexicalAdapter{svc: searchService}
+	}
+	var aiCache assistant.ResponseCache
+	if redisClient != nil {
+		aiCache = &assistantRedisCacheAdapter{client: redisClient}
+	}
+	assistantSvc := assistant.NewService(
+		assistant.Config{
+			Enabled:    aiEnabled,
+			ChatModel:  envOrDefault("AI_CHAT_MODEL", "qwen2.5:3b-instruct"),
+			EmbedModel: envOrDefault("AI_EMBED_MODEL", "bge-m3"),
+		},
+		ollamaClient,
+		aiVectorStore,
+		assistant.NewPortalFactsProvider(db),
+		aiLexical,
+		aiCache,
+	)
+	assistantSvc.SetAdminRepository(assistant.NewPostgresAdminRepository(db))
+	go assistantSvc.SyncCustomKnowledgeToVectorStore(context.Background())
+	assistantHandler := handler.NewAssistantHandler(assistantSvc)
+	mux.HandleFunc("GET /api/v1/assistant/status", assistantHandler.Status)
+	mux.HandleFunc("POST /api/v1/assistant/chat", assistantHandler.Chat)
+	mux.Handle("GET /api/v1/admin/assistant/status", adminAuthMiddleware(http.HandlerFunc(assistantHandler.Status)))
+	mux.Handle("GET /api/v1/admin/assistant/overview", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminOverview)))
+	mux.Handle("PUT /api/v1/admin/assistant/settings", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminSaveSettings)))
+	mux.Handle("POST /api/v1/admin/assistant/knowledge", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminCreateKnowledge)))
+	mux.Handle("PATCH /api/v1/admin/assistant/knowledge/{id}", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminUpdateKnowledge)))
+	mux.Handle("DELETE /api/v1/admin/assistant/knowledge/{id}", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminDeleteKnowledge)))
+	mux.Handle("POST /api/v1/admin/assistant/pull-model", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminPullModel)))
+	mux.Handle("POST /api/v1/admin/assistant/clear-cache", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminClearCache)))
+	mux.Handle("POST /api/v1/admin/assistant/playground", adminAuthMiddleware(http.HandlerFunc(assistantHandler.AdminPlayground)))
 
 	// Moodle Event Inbox (TASK-011)
 	eventIngestSecret := os.Getenv("TB_MOODLE_EVENT_INGEST_SECRET")
@@ -558,6 +778,24 @@ func main() {
 	// Start background event processor
 	processorCtx, processorCancel := context.WithCancel(ctx)
 	var processorWg sync.WaitGroup
+	processorWg.Add(1)
+	go func() {
+		defer processorWg.Done()
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-processorCtx.Done():
+				return
+			case <-ticker.C:
+				runCtx, cancel := context.WithTimeout(processorCtx, 20*time.Second)
+				if err := accountSvc.Reconcile(runCtx); err != nil {
+					log.Printf("Account lifecycle pending: retry scheduled")
+				}
+				cancel()
+			}
+		}
+	}()
 	processor := integrationapplication.NewEventProcessor(integrationRepo, integrationapplication.DefaultProcessorConfig())
 	processorWg.Add(1)
 	go func() {
@@ -580,12 +818,19 @@ func main() {
 		port = "8080"
 	}
 
-	log.Printf("Starting teman-belajar-api on :%s", port)
+	log.Printf("Starting teman-belajar-api on :%s", port) // #nosec G706 -- startup operator PORT env config
 
+	var rootHandler http.Handler = mux
+	if redisClient != nil {
+		rootHandler = redisadapter.PublicReadThroughCache(redisClient, 30*time.Second, observability.RecordRedisCache)(rootHandler)
+	}
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           observability.MetricsMiddleware(mux),
+		Handler:           observability.MetricsMiddleware(rootHandler),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	// Graceful shutdown on SIGINT/SIGTERM
@@ -641,3 +886,56 @@ func (a *recommendationPinAdapter) ListActivePins(ctx context.Context, targetTyp
 	return out, nil
 }
 
+type assistantLexicalAdapter struct {
+	svc *searchapplication.Service
+}
+
+func (a *assistantLexicalAdapter) SearchPublic(ctx context.Context, query string, limit int) ([]assistant.LexicalHit, error) {
+	if a == nil || a.svc == nil {
+		return nil, nil
+	}
+	if len([]rune(query)) > 190 {
+		query = string([]rune(query)[:190])
+	}
+	res, err := a.svc.Search(ctx, domainsearch.Query{
+		Text:     query,
+		Page:     1,
+		PageSize: limit,
+		Sort:     domainsearch.SortRelevance,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]assistant.LexicalHit, 0, len(res.Hits))
+	for _, h := range res.Hits {
+		out = append(out, assistant.LexicalHit{
+			Title:       h.Title,
+			Snippet:     h.Snippet,
+			URL:         h.URL,
+			ContentType: h.ContentType,
+		})
+	}
+	return out, nil
+}
+
+type assistantRedisCacheAdapter struct {
+	client *redisadapter.Client
+}
+
+func (a *assistantRedisCacheAdapter) GetString(ctx context.Context, key string) (string, bool) {
+	if a == nil || a.client == nil {
+		return "", false
+	}
+	b, ok, err := a.client.Get(ctx, key)
+	if err != nil || !ok {
+		return "", false
+	}
+	return string(b), true
+}
+
+func (a *assistantRedisCacheAdapter) SetString(ctx context.Context, key, val string, ttl time.Duration) {
+	if a == nil || a.client == nil {
+		return
+	}
+	_ = a.client.SetEX(ctx, key, []byte(val), ttl)
+}

@@ -1,10 +1,10 @@
-FROM golang:1.26.6-alpine AS builder
+FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
 
 WORKDIR /app
 
 # Download dependencies
 COPY go.mod go.sum ./
-RUN go mod download
+RUN GOPROXY=https://proxy.golang.org GOTOOLCHAIN=local go mod download
 
 # Copy source code
 COPY . .
@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -o /app/portal-migrate ./cmd/migrate
 # Build the portal CLI
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/portal-cli ./cmd/portal-cli
 
-FROM alpine:3.22
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 WORKDIR /app
 
@@ -24,6 +24,7 @@ WORKDIR /app
 RUN apk add --no-cache --upgrade \
     'libcrypto3>=3.5.8-r0' \
     'libssl3>=3.5.8-r0' \
+    ca-certificates \
     tzdata
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 RUN chown -R appuser:appgroup /app

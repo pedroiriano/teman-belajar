@@ -55,6 +55,7 @@ export async function kcAdminFetch(path: string, init?: RequestInit): Promise<Re
   try {
     const res = await fetch(`${KEYCLOAK_INTERNAL_URL}/admin/realms/${REALM}${path}`, {
       ...init,
+      cache: "no-store",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init?.headers },
       signal: controller.signal,
     });

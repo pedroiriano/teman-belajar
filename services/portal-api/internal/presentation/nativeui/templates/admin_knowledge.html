@@ -1,0 +1,160 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">KMS · PerBRIN 2/2024 · UU KIP &amp; UU PDP</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{if .User}}<button type="button" class="button button-primary" data-open-modal="modal-km-create">+ Buat Panduan Baru</button>{{end}}
+    <a class="button" href="/admin/review-queue">Antrean Peninjauan</a>
+  </div>
+</header>
+
+{{with .AdminKnowledge}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="panel" aria-labelledby="km-list-title" data-table data-module="knowledge" data-export-name="pusat-pengetahuan">
+  <div class="section-head">
+    <div>
+      <h2 id="km-list-title">Daftar Artikel Pusat Pengetahuan ({{len .Items}})</h2>
+      <p class="subtle">Data Table lengkap dengan pencarian, penyaringan status, aksi massal, dan ekspor CSV/JSON.</p>
+    </div>
+  </div>
+  {{if .Items}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Panduan<input class="table-search-input" type="search" data-table-search placeholder="Judul atau slug…"></label>
+    <label>Status<select data-table-status data-select2 data-placeholder="Semua status"><option value="">Semua status</option><option value="draft">Draf</option><option value="in_review">Perlu ditinjau</option><option value="approved">Siap terbit</option><option value="published">Terbit</option><option value="archived">Arsip</option></select></label>
+    <label>Baris<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="selection-bar" data-selection hidden>
+    <span data-selected-count></span>
+    {{if $.User}}
+    <form method="post" action="/admin/bulk-transition" class="bulk-action-bar" data-bulk-form>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="next" value="/admin/knowledge">
+      <input type="hidden" name="items" data-bulk-items>
+      <select name="action" aria-label="Aksi massal"><option value="in_review">Ajukan Tinjau</option><option value="approve">Setujui</option><option value="publish">Terbitkan</option><option value="archive">Arsipkan</option></select>
+      <button type="submit" class="button button-primary">Eksekusi Massal</button>
+    </form>
+    {{end}}
+    <button type="button" class="button button-quiet" data-table-clear>Batal Pilih</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar artikel pusat pengetahuan">
+    <table>
+      <thead>
+        <tr>
+          <th class="check-cell" scope="col"><input type="checkbox" data-table-all aria-label="Pilih semua" hidden></th>
+          <th scope="col">Judul <button type="button" data-sort="1" hidden aria-label="Urutkan judul">↕</button></th>
+          <th scope="col">Slug <button type="button" data-sort="2" hidden aria-label="Urutkan slug">↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden aria-label="Urutkan status">↕</button></th>
+          <th scope="col">Revisi <button type="button" data-sort="4" hidden aria-label="Urutkan revisi">↕</button></th>
+          <th scope="col">Diperbarui <button type="button" data-sort="5" hidden aria-label="Urutkan tanggal">↕</button></th>
+          <th scope="col" data-no-export>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Items}}
+        <tr data-item="{{.ID}}" data-module="knowledge" data-status="{{.Status}}">
+          <td><input type="checkbox" data-row-check aria-label="Pilih {{.Title}}" hidden></td>
+          <th scope="row" data-sort-value="{{.Title}}"><a href="/admin/knowledge/{{.ID}}">{{.Title}}</a></th>
+          <td><code>{{.Slug}}</code> <button type="button" class="button button-quiet" data-copy="{{.Slug}}" aria-label="Salin slug {{.Slug}}">Salin</button></td>
+          <td><span class="status-pill">{{adminStatus .Status}}</span></td>
+          <td>v{{if gt .RevisionNo 0}}{{.RevisionNo}}{{else}}1{{end}}</td>
+          <td data-sort-value="{{.UpdatedAt}}"><time datetime="{{.UpdatedAt}}">{{dateLabel .UpdatedAt}}</time></td>
+          <td><a class="button button-primary" href="/admin/knowledge/{{.ID}}">Kelola &amp; Shield</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Artikel tidak ditemukan untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager" aria-label="Halaman pengetahuan"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada artikel pengetahuan. Klik tombol <strong>+ Buat Panduan Baru</strong> untuk memulai Wizard 3-Langkah.</p>
+  {{end}}
+</section>
+{{template "pager" $}}
+{{end}}
+
+{{if .User}}
+<dialog id="modal-km-create" class="tb-modal" aria-labelledby="wizard-create-title">
+  <div class="tb-modal-head">
+    <h2 id="wizard-create-title">Wizard 3-Langkah: Buat Panduan Pengetahuan</h2>
+    <div class="tb-modal-actions">
+      <button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button>
+      <button type="button" class="button button-quiet" data-modal-close>Tutup</button>
+    </div>
+  </div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/knowledge" class="admin-form-grid" data-autosave="knowledge-create" data-validate>
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="autosave-bar">
+        <span data-autosave-status>Penyimpanan draf otomatis aktif.</span>
+        <button type="button" class="button button-quiet" data-autosave-clear hidden>Hapus Draf</button>
+      </div>
+      <fieldset class="wizard-step">
+        <legend>Langkah 1 — Identitas &amp; Naskah Panduan</legend>
+        <div class="form-two-col">
+          <label>Judul Panduan *
+            <input type="text" name="title" required minlength="5" placeholder="Contoh: SOP Integrasi Layanan SPBE Instansi">
+          </label>
+          <label>Slug URL (opsional)
+            <input type="text" name="slug" placeholder="otomatis-dari-judul">
+          </label>
+        </div>
+        <label>Ringkasan Singkat
+          <input type="text" name="summary" placeholder="Intisari singkat tujuan dan cakupan panduan kerja ini">
+        </label>
+        <div class="media-field-box" data-media-field="id" data-media-filter="all">
+          <label>Media Sampul / Dokumen Pendukung (opsional)<input type="text" name="featured_media_id" placeholder="Pilih dari Pustaka Media atau unggah gambar/PDF langsung"></label>
+        </div>
+        <div class="editor-field" role="group" aria-labelledby="km-create-body-lbl">
+          <span class="field-label" id="km-create-body-lbl">Isi Panduan (Masterpiece Editor — mendukung sisip gambar &amp; berkas) *</span>
+          <div data-masterpiece-editor>
+            <textarea name="body" rows="8" required minlength="20" aria-labelledby="km-create-body-lbl" placeholder="## Tujuan&#10;Jelaskan langkah operasional secara terstruktur..."></textarea>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="wizard-step">
+        <legend>Langkah 2 — Paspor Pengetahuan (PerBRIN 2/2024 &amp; UU KIP)</legend>
+        <div class="form-three-col">
+          <label>Jenis Pengetahuan
+            <select name="knowledge_kind" data-select2 data-placeholder="Pilih jenis">
+              <option value="explicit" selected>Eksplisit (SOP/Panduan)</option>
+              <option value="tacit">Tasit (Praktik Baik/Lesson Learned)</option>
+            </select>
+          </label>
+          <label>Klasifikasi UU KIP
+            <select name="kip_classification" data-select2 data-placeholder="Pilih klasifikasi">
+              <option value="public" selected>Informasi Publik (Terbuka)</option>
+              <option value="internal">Internal Organisasi</option>
+              <option value="restricted">Dikecualikan / Terbatas</option>
+            </select>
+          </label>
+          <label>Siklus Tinjau (Bulan)
+            <input type="number" name="review_cycle_months" min="1" max="60" value="12">
+          </label>
+        </div>
+        <div class="form-three-col">
+          <label>Domain SPBE / Kompetensi<input type="text" name="spbe_domain" placeholder="Tata Kelola SPBE / Layanan Publik"></label>
+          <label>Kode Unit / OPD<input type="text" name="owner_opd_code" placeholder="PUSDIKLAT"></label>
+          <label>Unit / OPD Pemilik<input type="text" name="owner_opd_name" placeholder="Pusat Pengembangan Kompetensi"></label>
+        </div>
+        <label>Ringkasan Eksekutif (TL;DR)<input type="text" name="tldr_summary" placeholder="Satu kalimat inti untuk pembaca"></label>
+        <label>Poin Utama TL;DR (opsional, satu baris per poin)<textarea name="tldr_points" rows="2" placeholder="Poin 1&#10;Poin 2"></textarea></label>
+      </fieldset>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Simpan Draf &amp; Lanjut ke Pemindai KIP/PDP</button>
+        <button type="button" class="button button-quiet" data-modal-close>Batal</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}

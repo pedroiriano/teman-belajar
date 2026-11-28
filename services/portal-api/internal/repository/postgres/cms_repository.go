@@ -56,13 +56,13 @@ func (r *CMSRepository) ListPublicNews(ctx context.Context, page, pageSize int) 
 	offset := (page - 1) * pageSize
 
 	var total int
-	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM news WHERE status = 'published'`).Scan(&total)
+	err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM news WHERE status = 'published' AND published_at IS NOT NULL AND published_at <= NOW()`).Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	query := `SELECT id, slug, title, excerpt, body, status, category_id, published_at, created_at, created_by, updated_at, updated_by, version
-			  FROM news WHERE status = 'published' ORDER BY published_at DESC LIMIT $1 OFFSET $2`
+			  FROM news WHERE status = 'published' AND published_at IS NOT NULL AND published_at <= NOW() ORDER BY published_at DESC LIMIT $1 OFFSET $2`
 
 	rows, err := r.db.QueryContext(ctx, query, pageSize, offset)
 	if err != nil {
@@ -150,7 +150,7 @@ func (r *CMSRepository) UpdateAnnouncement(ctx context.Context, a *cms.Announcem
 func (r *CMSRepository) ListActiveAnnouncements(ctx context.Context) ([]cms.Announcement, error) {
 	query := `SELECT id, slug, title, body, status, start_at, end_at, published_at, created_at, created_by, updated_at, updated_by, version
 			  FROM announcements 
-			  WHERE status = 'published' 
+			  WHERE status = 'published' AND published_at IS NOT NULL AND published_at <= NOW() 
 			  AND (start_at IS NULL OR start_at <= NOW()) 
 			  AND (end_at IS NULL OR end_at > NOW())
 			  ORDER BY published_at DESC`

@@ -1,3 +1,4 @@
+import { validateAccountSession } from "@/lib/account-session";
 import { NextAuthOptions } from "next-auth";
 import KeycloakProvider from "next-auth/providers/keycloak";
 
@@ -96,12 +97,13 @@ export const authOptions: NextAuthOptions = {
         token.expiresAt = account.expires_at;
         token.oidcSid = readOidcSessionId(account.id_token);
         token.tokenError = undefined;
-        return token;
+        return validateAccountSession(token);
       }
-      if (hasUsableAccessToken(token)) return token;
-      return refreshKeycloakToken(token);
+      if (hasUsableAccessToken(token)) return validateAccountSession(token);
+      return validateAccountSession(await refreshKeycloakToken(token));
     },
-    async session({ session }: any) {
+    async session({ session, token }: any) {
+      if (token.tokenError && token.tokenError!=="AccountSecurityUnavailable") return null as unknown as typeof session;
       return session;
     },
   },

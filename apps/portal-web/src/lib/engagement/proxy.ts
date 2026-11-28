@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getBackendAccessToken } from "@/lib/server-auth";
-
-const targetIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isContentId } from "@/lib/content-id";
 
 function problem(status: number, title: string, detail: string) {
   return NextResponse.json({ type: "about:blank", title, status, detail }, { status, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } });
 }
 
 export function engagementTargetPath(targetType: string, targetId: string) {
-  if ((targetType !== "knowledge" && targetType !== "microlearning") || !targetIdPattern.test(targetId)) return null;
+  if ((targetType !== "knowledge" && targetType !== "microlearning") || !isContentId(targetId)) return null;
   return `${targetType}/${targetId.toLowerCase()}`;
 }
 
@@ -21,19 +20,17 @@ function isSameOriginWrite(request: NextRequest) {
   if (!origin) return true;
 
   try {
-    const originUrl = new URL(origin);
-    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-    const requestHost = forwardedHost || request.headers.get("host") || request.nextUrl.host;
-    if (originUrl.host.toLowerCase() !== requestHost.toLowerCase()) return false;
-
-    const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-    return !forwardedProtocol || originUrl.protocol === `${forwardedProtocol}:`;
+    // The public origin is configuration-owned. Docker's internal Host and
+    // forwarded headers must not redefine which browser origin may mutate data.
+    const expectedOrigin = process.env.NEXTAUTH_URL;
+    if (!expectedOrigin) return false;
+    return new URL(origin).origin === new URL(expectedOrigin).origin;
   } catch {
     return false;
   }
 }
 
-export async function proxyEngagementRequest(request: NextRequest, apiPath: string, init?: { method?: "GET" | "PUT" | "DELETE"; body?: string }) {
+export async function proxyEngagementRequest(request: NextRequest, apiPath: string, init?: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: string }) {
   const method = init?.method ?? "GET";
   if (method !== "GET" && !isSameOriginWrite(request)) return problem(403, "Forbidden", "Cross-site engagement writes are not allowed");
 

@@ -2,6 +2,18 @@
 
 Status: **PRODUCTION HOLD — HUMAN RELEASE DECISION REQUIRED**
 
+Pembaruan 23 November 2026 tersedia pada [matriks kandidat teknologi dan gerbang TASK-012](TECHNOLOGY-UPGRADE-CLOSEOUT-20261123.md). Restore sintetis, pemeriksaan ledger Portal aktual, dan scan offline kandidat Moodle Ubuntu lulus dalam cakupan lokal. Restore data aktual, staging, alert eksternal, dan protected CI masih terbuka. Keputusan tetap **NO-GO**.
+
+Remediasi terbaru21 Oktober: [kandidat keamanan dan seluruh matriks gerbang](SECURITY-REMEDIATION-20261021.md).
+Lima image aplikasi final lulus scan offline DB21 Oktober tanpa HIGH/CRITICAL;
+infrastruktur termasuk Keycloak masih memiliki temuan. Status tetap **NO-GO**.
+
+Pembaruan bukti 21 Oktober 2026: lihat
+[kandidat lokal dan matriks AC/keputusan terkini](PRODUCTION-CANDIDATE-20261021.md).
+Audit Agustus di bawah bersifat historis. Kandidat terbaru tetap **NO-GO**:
+temuan keamanan terbuka, protected CI belum tersedia, serta staging/restore/
+alert dan keputusan manusia belum ditutup. Pembaruan ini tidak mengubah gate.
+
 Audit date: 2026-08-25 (Asia/Jakarta)
 
 Source branch: `codex/task-012-production-readiness` from fresh `main` at

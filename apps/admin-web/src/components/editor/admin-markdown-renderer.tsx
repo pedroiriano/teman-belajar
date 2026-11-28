@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { mediaPreviewURL } from "@/components/media/insertion";
 
 /**
  * Zero-dependency Markdown renderer for Admin panel preview.
@@ -9,87 +10,33 @@ import type { ReactNode } from "react";
 
 /* ── Inline parsing ────────────────────────────────────────────── */
 
+function markdownLabel(value: string) { return value.replace(/\\([\\[\]])/g, "$1"); }
+
 function parseInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  let remaining = text;
-  let key = 0;
-
-  while (remaining.length > 0) {
-    // Bold **text** or __text__
-    let match = remaining.match(/^(.*?)\*\*(.+?)\*\*/);
-    if (!match) match = remaining.match(/^(.*?)__(.+?)__/);
-    if (match) {
-      if (match[1]) nodes.push(<span key={key++}>{parseInlineSimple(match[1])}</span>);
-      nodes.push(<strong key={key++} className="font-bold">{parseInlineSimple(match[2])}</strong>);
-      remaining = remaining.slice(match[0].length);
-      continue;
+  const pattern = /!\[((?:\\.|[^\]])*)\]\(([^)]+)\)|\[((?:\\.|[^\]])+)\]\(([^)]+)\)|`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|\*(.+?)\*|_(.+?)_/g;
+  let cursor = 0;
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
+    const key = match.index;
+    if (match[1] !== undefined) {
+      nodes.push(<span key={key} className="inline-block">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={mediaPreviewURL(match[2])} alt={markdownLabel(match[1])} className="my-2 max-w-full rounded-lg border border-slate-200 dark:border-slate-700" loading="lazy" />
+      </span>);
+    } else if (match[3] !== undefined) {
+      nodes.push(<a key={key} href={mediaPreviewURL(match[4])} className="text-sky-600 dark:text-sky-400 underline underline-offset-2" target="_blank" rel="noopener noreferrer">{markdownLabel(match[3])}</a>);
+    } else if (match[5] !== undefined) {
+      nodes.push(<code key={key} className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-sm">{match[5]}</code>);
+    } else if (match[6] !== undefined || match[7] !== undefined) {
+      nodes.push(<strong key={key}>{parseInline(match[6] ?? match[7])}</strong>);
+    } else {
+      nodes.push(<em key={key}>{parseInline(match[8] ?? match[9])}</em>);
     }
-
-    // Italic *text* or _text_ (but not inside words with underscores)
-    match = remaining.match(/^(.*?)\*(.+?)\*/);
-    if (match) {
-      if (match[1]) nodes.push(<span key={key++}>{parseInlineSimple(match[1])}</span>);
-      nodes.push(<em key={key++} className="italic">{parseInlineSimple(match[2])}</em>);
-      remaining = remaining.slice(match[0].length);
-      continue;
-    }
-
-    // Inline code `code`
-    match = remaining.match(/^(.*?)`([^`]+)`/);
-    if (match) {
-      if (match[1]) nodes.push(<span key={key++}>{match[1]}</span>);
-      nodes.push(
-        <code key={key++} className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[13px] font-mono text-sky-700 dark:text-sky-300">
-          {match[2]}
-        </code>
-      );
-      remaining = remaining.slice(match[0].length);
-      continue;
-    }
-
-    // Image ![alt](url)
-    match = remaining.match(/^(.*?)!\[([^\]]*)\]\(([^)]+)\)/);
-    if (match) {
-      if (match[1]) nodes.push(<span key={key++}>{match[1]}</span>);
-      nodes.push(
-        <span key={key++} className="inline-block">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={match[3]}
-            alt={match[2] || "Media"}
-            className="my-2 max-w-full rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm"
-            loading="lazy"
-          />
-        </span>
-      );
-      remaining = remaining.slice(match[0].length);
-      continue;
-    }
-
-    // Link [text](url)
-    match = remaining.match(/^(.*?)\[([^\]]+)\]\(([^)]+)\)/);
-    if (match) {
-      if (match[1]) nodes.push(<span key={key++}>{match[1]}</span>);
-      nodes.push(
-        <a key={key++} href={match[3]} className="text-sky-600 dark:text-sky-400 underline underline-offset-2 hover:text-sky-800 dark:hover:text-sky-300" target="_blank" rel="noopener noreferrer">
-          {match[2]}
-        </a>
-      );
-      remaining = remaining.slice(match[0].length);
-      continue;
-    }
-
-    // No more matches — emit the rest as text
-    nodes.push(<span key={key++}>{remaining}</span>);
-    break;
+    cursor = match.index + match[0].length;
   }
-
+  if (cursor < text.length) nodes.push(text.slice(cursor));
   return nodes;
-}
-
-/** Simple inline parse (for nested bold/italic — avoids infinite recursion) */
-function parseInlineSimple(text: string): ReactNode {
-  return text;
 }
 
 /* ── Heading ID generation ─────────────────────────────────────── */
@@ -188,9 +135,9 @@ function parseBlocks(content: string): ParsedBlock[] {
     }
 
     // Full-line image ![alt](url)
-    const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    const imgMatch = line.trim().match(/^!\[((?:\\.|[^\]])*)\]\(([^)]+)\)$/);
     if (imgMatch) {
-      blocks.push({ type: "image", content: imgMatch[2], lines: [imgMatch[1]] });
+      blocks.push({ type: "image", content: imgMatch[2], lines: [markdownLabel(imgMatch[1])] });
       i++;
       continue;
     }
@@ -278,7 +225,7 @@ export function AdminMarkdownRenderer({ content }: { content: string }) {
               <figure key={i} className="my-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={block.content}
+                  src={mediaPreviewURL(block.content)}
                   alt={block.lines?.[0] || "Media"}
                   className="max-w-full rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm mx-auto"
                   loading="lazy"

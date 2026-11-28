@@ -1,5 +1,6 @@
-"use client";
+﻿"use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 
@@ -9,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminDataTable } from "@/components/admin-data-table";
 import { AdminClientPagination } from "@/components/admin-pagination";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import {
   transitionReviewItemAction,
 } from "@/app/actions/review-queue";
@@ -30,6 +32,11 @@ import type {
 } from "@/types/bulk-actions";
 import { getReviewNotesAction, type ReviewNote } from "@/app/actions/review-notes";
 import { CubaReviewNotesCard } from "@/components/review-notes/cuba-review-notes-card";
+import {
+  EDITORIAL_SLA_HOURS,
+  evaluateEditorialSLA,
+  summarizeEditorialSLA,
+} from "@/lib/editorial-sla";
 
 interface CubaReviewQueueProps {
   initialItems: ReviewQueueItem[];
@@ -61,6 +68,12 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  useEffect(() => {
+    if (confirmModal || isPending) return;
+    const frame = requestAnimationFrame(() => setItems(initialItems));
+    return () => cancelAnimationFrame(frame);
+  }, [initialItems, confirmModal, isPending]);
 
   useEffect(() => {
     if (!confirmModal && !viewNotesItem) return;
@@ -122,6 +135,7 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
   }, [items]);
 
   // Filtering
+  const editorialSLA = useMemo(() => summarizeEditorialSLA(items), [items]);
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
@@ -249,14 +263,9 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
     });
   };
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    const next = new Set(selectedIds);
-    if (checked) {
-      paginatedItems.forEach((it) => next.add(it.id));
-    } else {
-      paginatedItems.forEach((it) => next.delete(it.id));
-    }
-    setSelectedIds(next);
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? paginatedItems.map(item => item.id);
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: string) => {
@@ -476,6 +485,93 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
         </article>
       </div>
 
+      {/* Work Inbox (Action-First) Quick Focus Bar & Editorial SLA 48 Jam */}
+      <div className="admin-card p-4 space-y-3 border-sky-200/80 dark:border-sky-900/60">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+              Work Inbox Â· Action-First &amp; SLA Editorial ({EDITORIAL_SLA_HOURS} Jam / 2Ã—24 Jam)
+            </p>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Fokus langsung pada item yang membutuhkan keputusan Anda hari ini sebelum melewati batas SLA peninjauan.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter cepat Work Inbox">
+            {[
+              { key: "in_review", label: "Perlu Ditinjau", count: kpi.pending_review },
+              { key: "approved", label: "Siap Terbit", count: kpi.approved },
+              { key: "draft", label: "Perlu Revisi", count: kpi.needs_revision },
+              { key: "all", label: "Semua Antrean", count: kpi.total },
+            ].map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setStatusFilter(tab.key);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                    active
+                      ? "border-sky-500 bg-sky-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-sky-600"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800 sm:grid-cols-4">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/60">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Kepatuhan SLA 48j
+            </p>
+            <p className="mt-0.5 text-base font-black text-sky-700 dark:text-sky-300">
+              {editorialSLA.compliancePercent}%
+            </p>
+          </div>
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 py-2 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              Tepat Waktu (â‰¤36j)
+            </p>
+            <p className="mt-0.5 text-base font-black text-emerald-800 dark:text-emerald-200">
+              {editorialSLA.onTrackCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-yellow-200/80 bg-yellow-50/60 px-3 py-2 dark:border-yellow-900/50 dark:bg-yellow-950/20">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-yellow-800 dark:text-yellow-200">
+              Mendekati Batas (36â€“48j)
+            </p>
+            <p className="mt-0.5 text-base font-black text-yellow-900 dark:text-yellow-100">
+              {editorialSLA.atRiskCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-2 dark:border-rose-900/50 dark:bg-rose-950/20">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+              Melewati SLA (&gt;48j)
+            </p>
+            <p className="mt-0.5 text-base font-black text-rose-800 dark:text-rose-200">
+              {editorialSLA.breachedCount}
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* Notifications / Feedback Alerts */}
       {notice && (
         <div
@@ -591,26 +687,30 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
               type="text"
               value={searchQuery}
               onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-              placeholder="Cari judul, penulis, modul, atau ID…"
+              placeholder="Cari judul, penulis, modul, atau IDâ€¦"
               className="admin-input pl-9"
               aria-label="Cari antrean peninjauan"
             />
           </div>
 
           <div>
-            <select
+            <CubaSelect2
+              id="review-queue-module-filter"
               value={moduleFilter}
-              onChange={(e) => { setModuleFilter(e.target.value); setPage(1); }}
-              className="admin-input font-bold"
-              aria-label="Filter modul konten"
-            >
-              <option value="all">Semua Modul Konten</option>
-              {Object.entries(reviewModuleLabels).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => {
+                setModuleFilter(val);
+                setPage(1);
+              }}
+              options={[
+                { value: "all", label: "Semua Modul Konten" },
+                ...Object.entries(reviewModuleLabels).map(([key, label]) => ({
+                  value: key,
+                  label,
+                })),
+              ]}
+              placeholder="Filter modul"
+              clearable={false}
+            />
           </div>
         </div>
       </section>
@@ -692,16 +792,29 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
                     {item.title}
                   </Link>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Oleh: <span className="font-semibold text-slate-700 dark:text-slate-300">{item.author || "Anonim"}</span> · ID: <span className="font-mono text-[11px] opacity-75">{item.id.slice(0, 8)}…</span>
+                    Oleh: <span className="font-semibold text-slate-700 dark:text-slate-300">{item.author || "Anonim"}</span> Â· ID: <span className="font-mono text-[11px] opacity-75">{item.id.slice(0, 8)}â€¦</span>
                   </p>
                 </div>
               </td>
 
               {/* Kolom Status */}
               <td className="p-4" data-label="Status">
-                <span className={`cuba-badge ${badgeClass}`}>
-                  {statLabel}
-                </span>
+                <div className="flex flex-col items-start gap-1">
+                  <span className={`cuba-badge ${badgeClass}`}>
+                    {statLabel}
+                  </span>
+                  {item.status === "in_review" && (() => {
+                    const sla = evaluateEditorialSLA(item.updated_at, item.status);
+                    return (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-extrabold ${sla.badgeClass}`}
+                        title={`Target SLA Peninjauan: ${EDITORIAL_SLA_HOURS} jam (2Ã—24 jam)`}
+                      >
+                        {sla.label}
+                      </span>
+                    );
+                  })()}
+                </div>
               </td>
 
               {/* Kolom Terakhir Diperbarui */}
@@ -875,7 +988,7 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
                       : "Kembalikan Konten ke Draf"}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Modul {reviewModuleLabels[confirmModal.item.module]} · ID: {confirmModal.item.id.slice(0, 8)}
+                    Modul {reviewModuleLabels[confirmModal.item.module]} Â· ID: {confirmModal.item.id.slice(0, 8)}
                   </p>
                 </div>
               </div>
@@ -900,7 +1013,7 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
                 </h4>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                   <span>Penulis: <strong className="text-slate-700 dark:text-slate-300">{confirmModal.item.author}</strong></span>
-                  <span>·</span>
+                  <span>Â·</span>
                   <span>Status Saat Ini: <strong className="text-slate-700 dark:text-slate-300">{reviewStatusLabels[confirmModal.item.status]}</strong></span>
                 </div>
               </div>
@@ -989,7 +1102,7 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
                 className="admin-button text-xs !min-h-9 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isPending
-                  ? "Memproses…"
+                  ? "Memprosesâ€¦"
                   : confirmModal.targetStatus === "approved"
                   ? "Konfirmasi Persetujuan"
                   : confirmModal.targetStatus === "published"
@@ -1034,7 +1147,7 @@ export function CubaReviewQueue({ initialItems, roles }: CubaReviewQueueProps) {
                     {viewNotesItem.title}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Diskusi Editorial · Modul {reviewModuleLabels[viewNotesItem.module]} · Oleh {viewNotesItem.author || "Penulis"}
+                    Diskusi Editorial Â· Modul {reviewModuleLabels[viewNotesItem.module]} Â· Oleh {viewNotesItem.author || "Penulis"}
                   </p>
                 </div>
               </div>

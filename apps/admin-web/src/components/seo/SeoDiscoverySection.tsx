@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { getTaxonomyAction } from "@/app/actions/discoverability";
 import { AdminIcon } from "@/components/admin-icon";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import MediaPicker from "@/components/media/MediaPicker";
 import type { MediaSelection } from "@/components/media/types";
 import type { SEOFormValue, TaxonomyTerm } from "./types";
@@ -89,14 +90,18 @@ export function SeoDiscoverySection({ value, onChange, contentTitle, contentSumm
 
         <div>
           <label htmlFor={`${id}-category`} className="admin-label">Kategori</label>
-          <select id={`${id}-category`} className="admin-input" disabled={disabled} value={value.category_id || ""} onChange={(event) => set("category_id", event.target.value || null)}>
-            <option value="">Pilih kategori</option>
-            {categories.map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}
-          </select>
+          <CubaSelect2
+            id={`${id}-category`}
+            disabled={disabled}
+            value={value.category_id || ""}
+            onChange={(val) => set("category_id", val || null)}
+            options={categories.map((term) => ({ value: term.id, label: term.name }))}
+            placeholder="Pilih kategori"
+          />
           <p className="mt-2 text-xs text-slate-500">Gunakan satu kategori utama agar konten mudah ditemukan.</p>
         </div>
 
-        <details className="admin-disclosure">
+        <details name={`${id}-discovery`} className="admin-disclosure">
           <summary className="cursor-pointer font-bold text-slate-900">Tag <span className="font-normal text-slate-500">({value.tag_ids.length} dipilih)</span></summary>
           <fieldset disabled={disabled} className="mt-4">
             <legend className="sr-only">Pilih tag</legend>
@@ -104,7 +109,7 @@ export function SeoDiscoverySection({ value, onChange, contentTitle, contentSumm
           </fieldset>
         </details>
 
-        <details className="admin-disclosure">
+        <details name={`${id}-discovery`} className="admin-disclosure">
           <summary className="cursor-pointer font-bold text-slate-900">Tampilan di hasil pencarian <span className="font-normal text-slate-500">(otomatis)</span></summary>
           <div className="mt-5 grid gap-5">
             <div>
@@ -125,7 +130,7 @@ export function SeoDiscoverySection({ value, onChange, contentTitle, contentSumm
           </div>
         </details>
 
-        <details className="admin-disclosure">
+        <details name={`${id}-discovery`} className="admin-disclosure">
           <summary className="cursor-pointer font-bold text-slate-900">Tampilan saat dibagikan <span className="font-normal text-slate-500">(opsional)</span></summary>
           <div className="mt-5 grid gap-5">
             <section className="admin-discovery-preview overflow-hidden !p-0" aria-label="Pratinjau saat dibagikan"><div className="flex aspect-[3/1] items-center justify-center text-sm font-bold text-sky-700" style={{ background: "var(--admin-accent-soft)" }}>{value.social_media_id ? selectedMediaName || "Gambar terpilih" : "Menggunakan gambar bawaan"}</div><div className="p-5"><p className="font-black text-slate-900">{socialTitle}</p><p className="mt-2 text-sm text-slate-600">{socialDescription}</p></div></section>
@@ -134,7 +139,7 @@ export function SeoDiscoverySection({ value, onChange, contentTitle, contentSumm
           </div>
         </details>
 
-        <details className="admin-disclosure">
+        <details name={`${id}-discovery`} className="admin-disclosure">
           <summary className="cursor-pointer font-bold text-slate-900">Pemeriksaan sebelum terbit <span className="font-normal text-slate-500">({blockerCount} perlu diperbaiki, {warningCount} saran)</span></summary>
           <div className="mt-5 grid gap-5">
             <ul className="grid gap-3 sm:grid-cols-2">{checks.map((check) => <li key={check.code} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-4"><span className={`h-fit rounded-full px-2 py-1 text-[10px] font-black ${check.status === "PASS" ? "bg-emerald-50 text-emerald-700" : check.status === "BLOCKER" ? "bg-rose-50 text-rose-700" : "bg-sky-50 text-sky-800"}`}>{check.status === "PASS" ? "SIAP" : check.status === "BLOCKER" ? "WAJIB" : "SARAN"}</span><span className="text-xs leading-5 text-slate-600">{check.message}</span></li>)}</ul>
@@ -152,7 +157,17 @@ export function SeoDiscoverySection({ value, onChange, contentTitle, contentSumm
       {taxonomyError && <div className="admin-alert-error" role="alert">{taxonomyError}</div>}
       <div className="grid gap-6 md:grid-cols-2">
         <div><label htmlFor={`${id}-slug`} className="admin-label">Slug URL *</label><input id={`${id}-slug`} className="admin-input" value={value.slug} disabled={disabled} maxLength={120} onChange={(event) => set("slug", event.target.value)} aria-describedby={`${id}-slug-help`} /><p id={`${id}-slug-help`} className="mt-2 text-xs text-slate-500">Perubahan pada konten terbit membuat redirect permanen 308 dari URL lama.</p></div>
-        <div><label htmlFor={`${id}-category`} className="admin-label">Kategori</label><select id={`${id}-category`} className="admin-input" disabled={disabled} value={value.category_id || ""} onChange={(event) => set("category_id", event.target.value || null)}><option value="">Belum dipilih</option>{categories.map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}</select></div>
+        <div>
+          <label htmlFor={`${id}-category`} className="admin-label">Kategori</label>
+          <CubaSelect2
+            id={`${id}-category-full`}
+            disabled={disabled}
+            value={value.category_id || ""}
+            onChange={(val) => set("category_id", val || null)}
+            options={categories.map((term) => ({ value: term.id, label: term.name }))}
+            placeholder="Belum dipilih"
+          />
+        </div>
       </div>
       <fieldset disabled={disabled}><legend className="admin-label">Tag terkontrol</legend>{tags.length ? <div className="flex flex-wrap gap-2">{tags.map((tag) => <label key={tag.id} className={`cursor-pointer rounded-full border px-3 py-2 text-xs font-bold transition ${value.tag_ids.includes(tag.id) ? "border-sky-500 bg-sky-50 text-sky-800" : "border-slate-200 bg-white text-slate-600"}`}><input className="sr-only" type="checkbox" checked={value.tag_ids.includes(tag.id)} onChange={() => toggleTag(tag.id)} />{tag.name}</label>)}</div> : <p className="text-sm text-slate-500">Belum ada Tag aktif. Kelola vocabulary melalui menu Taxonomy.</p>}</fieldset>
       <div className="grid gap-6 md:grid-cols-2"><div><label htmlFor={`${id}-seo-title`} className="admin-label">Judul SEO</label><input id={`${id}-seo-title`} className="admin-input" value={value.seo_title} disabled={disabled} maxLength={200} onChange={(event) => set("seo_title", event.target.value)} placeholder={contentTitle || "Mengikuti judul konten"} /></div><div><label htmlFor={`${id}-description`} className="admin-label">Deskripsi meta</label><textarea id={`${id}-description`} className="admin-input" rows={3} value={value.meta_description} disabled={disabled} maxLength={500} onChange={(event) => set("meta_description", event.target.value)} placeholder={contentSummary || "Mengikuti ringkasan konten"} /></div></div>

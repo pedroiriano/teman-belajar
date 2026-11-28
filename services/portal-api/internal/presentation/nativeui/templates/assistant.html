@@ -1,0 +1,79 @@
+{{define "content"}}
+{{with .Assistant}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/catalog">Katalog</a><span aria-current="page">Asisten Belajar AI</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2Z"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Kecerdasan Pembelajaran Terbuka · CPU-Only RAG</p>
+      <h1>Asisten Belajar AI Teman Belajar</h1>
+      <p>Tanyakan ketersediaan gelombang pelatihan, syarat berkas, prasyarat Learning Path &amp; Learning Journey, bobot JP ASN, hingga ringkasan materi dan panduan SPBE.</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <span class="status-pill accent-pill">{{.ModeLabel}}</span>
+    <a class="filter" href="/training-programs">Katalog Pelatihan</a>
+    <a class="filter" href="/learning-journeys">Learning Journey</a>
+    <a class="filter" href="/help">Pusat Bantuan</a>
+  </div>
+</header>
+
+<section class="panel section" aria-labelledby="assistant-ask-title">
+  <h2 id="assistant-ask-title">Ajukan Pertanyaan Anda</h2>
+  <form method="get" action="/assistant" class="form-stack">
+    <div class="field">
+      <label for="assistant-q-input">Pertanyaan seputar pelatihan, syarat, kuota, JP, atau materi</label>
+      <input id="assistant-q-input" name="q" type="search" required minlength="2" maxlength="600" value="{{.Question}}" placeholder="Contoh: Pelatihan apa yang sedang buka dan apa syarat pendaftarannya?">
+    </div>
+    <div class="ai-prompt-chips" aria-label="Contoh pertanyaan cepat">
+      <a class="filter" href="/assistant?q=Pelatihan+apa+yang+sedang+buka+pendaftarannya%3F">Pelatihan yang sedang buka?</a>
+      <a class="filter" href="/assistant?q=Apa+syarat+dan+kuota+pelatihan+SPBE+atau+jaringan%3F">Syarat &amp; kuota pelatihan</a>
+      <a class="filter" href="/assistant?q=Bagaimana+aturan+prasyarat+Learning+Journey+ASN%3F">Aturan Learning Journey</a>
+      <a class="filter" href="/assistant?q=Bagaimana+cara+pencatatan+akumulasi+Jam+Pelajaran+JP+ASN%3F">Akumulasi JP ASN</a>
+    </div>
+    <div class="sticky-actions">
+      <button type="submit" class="button button-primary">Tanyakan ke Asisten AI</button>
+      {{if .Question}}<a class="button button-quiet" href="/assistant">Reset pertanyaan</a>{{end}}
+    </div>
+  </form>
+  <p class="subtle">Pelindungan Privasi (UU PDP): jangan memasukkan NIK, NIP, atau kata sandi pribadi. Sistem menyamarkan pola data pribadi secara otomatis dan hanya merujuk dokumen resmi berstatus terbit.</p>
+</section>
+
+{{if .Error}}
+<p class="flash-banner is-error" role="alert">{{.Error}}</p>
+{{end}}
+
+{{if .AnswerBlocks}}
+<section class="panel section ai-ssr-answer" aria-labelledby="assistant-ans-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Jawaban Berbasis Sumber Resmi</p>
+      <h2 id="assistant-ans-title">Hasil Analisis untuk “{{.Question}}”</h2>
+    </div>
+    <span class="meta-chip">{{.ModeLabel}}</span>
+  </div>
+  <div class="article-body ai-answer-prose">
+    {{template "body-blocks" .AnswerBlocks}}
+  </div>
+
+  {{if .Citations}}
+  <div class="ai-citations-wrap">
+    <h3>Sumber Referensi Resmi Teman Belajar</h3>
+    <div class="card-grid ai-citations-grid">
+      {{range .Citations}}
+      <article class="card ai-citation-card">
+        <span class="status-pill">{{typeLabel .ContentType}}</span>
+        <h4><a href="{{.URL}}">{{.Title}}</a></h4>
+        {{if .Snippet}}<p class="subtle">{{.Snippet}}</p>{{end}}
+      </article>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

@@ -37,9 +37,20 @@ export function TrainingEnrollmentAction({
     initialEnrollmentStatus
   );
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedCohortId, setSelectedCohortId] = useState<string>(
-    cohorts[0]?.id || ""
-  );
+
+  const isCohortFull = (c?: TrainingCohort) => {
+    if (!c) return false;
+    return Boolean(
+      c.capacity &&
+      c.capacity > 0 &&
+      typeof c.confirmed_count === "number" &&
+      c.confirmed_count >= c.capacity
+    );
+  };
+
+  const isAllCohortsFull = cohorts.length > 0 && cohorts.every((c) => isCohortFull(c));
+  const defaultCohortId = cohorts.find((c) => !isCohortFull(c))?.id || cohorts[0]?.id || "";
+  const [selectedCohortId, setSelectedCohortId] = useState<string>(defaultCohortId);
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -80,8 +91,7 @@ export function TrainingEnrollmentAction({
 
   const targetCourseUrl =
     progressCTA?.url ||
-    primaryCourseUrl ||
-    "http://moodle.teman-belajar.localhost:8080";
+    primaryCourseUrl;
 
   async function handleRefreshStatus() {
     setIsRefreshing(true);
@@ -107,6 +117,12 @@ export function TrainingEnrollmentAction({
     e.preventDefault();
     if (!selectedCohortId) {
       setErrorMessage("Silakan pilih gelombang / kohort pelatihan.");
+      return;
+    }
+
+    const targetCohort = cohorts.find((c) => c.id === selectedCohortId);
+    if (targetCohort && isCohortFull(targetCohort)) {
+      setErrorMessage("Kuota gelombang ini telah penuh. Silakan pilih gelombang lain.");
       return;
     }
 
@@ -188,7 +204,7 @@ export function TrainingEnrollmentAction({
           </div>
         </div>
 
-        <a
+        {targetCourseUrl ? <a
           href={targetCourseUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -198,10 +214,11 @@ export function TrainingEnrollmentAction({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          Mulai Pembelajaran di Moodle
+          {isEnrolledInMoodle ? (progressCTA?.label || "Mulai Pembelajaran di Moodle") : "Periksa akses di Moodle"}
         </a>
+        : <p role="status" className="text-sm">Akses Moodle belum dapat diperiksa. Gunakan tombol perbarui progres untuk mencoba kembali.</p>}
         <p className="text-xs text-center text-slate-500 dark:text-slate-400 leading-relaxed px-2">
-          Anda telah terdaftar resmi. Klik tombol di atas untuk langsung membuka materi pelatihan di Moodle tanpa perlu mendaftar ulang.
+          {isEnrolledInMoodle ? "Akses course terkonfirmasi oleh Moodle. Lanjutkan kegiatan belajar melalui tombol di atas." : "Pendaftaran Portal telah disetujui; akses course Moodle belum terkonfirmasi."}
         </p>
       </div>
     );
@@ -306,13 +323,18 @@ export function TrainingEnrollmentAction({
                   <div className="space-y-2">
                     {cohorts.map((cohort) => {
                       const isSelected = selectedCohortId === cohort.id;
+                      const full = isCohortFull(cohort);
+                      const capacity = cohort.capacity ?? 50;
+                      const confirmed = cohort.confirmed_count ?? 0;
                       return (
                         <label
                           key={cohort.id}
-                          className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                            isSelected
-                              ? "border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary"
-                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
+                          className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
+                            full
+                              ? "opacity-60 bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 cursor-not-allowed"
+                              : isSelected
+                              ? "border-primary bg-primary/5 dark:bg-primary/10 ring-1 ring-primary cursor-pointer"
+                              : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
                           }`}
                         >
                           <input
@@ -320,15 +342,29 @@ export function TrainingEnrollmentAction({
                             name="cohort"
                             value={cohort.id}
                             checked={isSelected}
-                            onChange={() => setSelectedCohortId(cohort.id)}
-                            className="mt-1 text-primary focus:ring-primary"
+                            disabled={full}
+                            onChange={() => {
+                              if (!full) setSelectedCohortId(cohort.id);
+                            }}
+                            className="mt-1 text-primary focus:ring-primary disabled:opacity-50"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-bold text-slate-900 dark:text-white">
-                              {cohort.label}
-                            </p>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className={`text-sm font-bold ${full ? "text-slate-500 dark:text-slate-400" : "text-slate-900 dark:text-white"}`}>
+                                {cohort.label}
+                              </p>
+                              {full ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600">
+                                  Kuota Penuh
+                                </span>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                  Kuota: {confirmed} / {capacity}
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                              Status: <span className="font-medium capitalize text-slate-700 dark:text-slate-300">{cohort.status}</span>
+                              Status: <span className="font-medium capitalize text-slate-700 dark:text-slate-300">{full ? "Penuh" : cohort.status}</span>
                               {cohort.starts_at ? ` • Mulai: ${new Date(cohort.starts_at).toLocaleDateString("id-ID")}` : ""}
                             </p>
                           </div>
@@ -369,8 +405,12 @@ export function TrainingEnrollmentAction({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting || !selectedCohortId}
-                    className="portal-button-primary px-6 py-2.5 text-sm font-bold flex items-center gap-2"
+                    disabled={
+                      isSubmitting ||
+                      !selectedCohortId ||
+                      isCohortFull(cohorts.find((c) => c.id === selectedCohortId))
+                    }
+                    className="portal-button-primary px-6 py-2.5 text-sm font-bold flex items-center gap-2 disabled:opacity-50"
                   >
                     {isSubmitting ? (
                       <>
@@ -439,17 +479,23 @@ export function TrainingEnrollmentAction({
           setErrorMessage("");
           setIsModalOpen(true);
         }}
-        disabled={cohorts.length === 0}
-        className="portal-button-primary w-full text-center flex items-center justify-center gap-2 py-3 shadow-md hover:shadow-lg transition-all text-sm font-bold"
+        disabled={cohorts.length === 0 || isAllCohortsFull}
+        className={`portal-button-primary w-full text-center flex items-center justify-center gap-2 py-3 shadow-md transition-all text-sm font-bold ${
+          isAllCohortsFull
+            ? "opacity-60 cursor-not-allowed bg-slate-400 hover:bg-slate-400 dark:bg-slate-700 dark:hover:bg-slate-700"
+            : "hover:shadow-lg"
+        }`}
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
         </svg>
-        Daftar Pelatihan
+        {isAllCohortsFull ? "Kuota Pendaftaran Penuh" : "Daftar Pelatihan"}
       </button>
 
       <p className="text-xs text-center text-slate-500 dark:text-slate-400 leading-relaxed px-2">
-        {cohorts.length > 0
+        {isAllCohortsFull
+          ? "Semua gelombang pendaftaran telah mencapai batas kuota maksimal."
+          : cohorts.length > 0
           ? `${cohorts.length} gelombang pendaftaran tersedia. Pendaftaran akan ditinjau administrator.`
           : "Belum ada gelombang pendaftaran yang dibuka untuk pelatihan ini."}
       </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AdminDataTable } from "@/components/admin-data-table";
@@ -128,12 +129,9 @@ export function DashboardReviewQueue({ items }: DashboardReviewQueueProps) {
   const isAllSelected = paginatedItems.length > 0 && paginatedItems.every((it) => selectedKeys.has(`${it.module}-${it.id}`));
   const isSomeSelected = selectedKeys.size > 0 && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedKeys(new Set(paginatedItems.map((it) => `${it.module}-${it.id}`)));
-    } else {
-      setSelectedKeys(new Set());
-    }
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? paginatedItems.map((it) => `${it.module}-${it.id}`);
+    setSelectedKeys(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (key: string) => {

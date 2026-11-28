@@ -33,7 +33,11 @@ func (r *LearningPathRepository) Create(ctx context.Context, p *learningpath.Pat
 		return e
 	}
 	defer tx.Rollback()
-	_, e = tx.ExecContext(ctx, `INSERT INTO learning_paths(id,slug,row_version,latest_version_number,published_version_number,archived_at,created_at,created_by,updated_at,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$8)`, p.ID, p.Slug, p.RowVersion, p.Version.Number, p.PublishedVersionNumber, p.ArchivedAt, p.CreatedAt, nullableActor(actor), p.UpdatedAt)
+	jpMode := p.JPMode
+	if jpMode == "" {
+		jpMode = "additive_non_moodle"
+	}
+	_, e = tx.ExecContext(ctx, `INSERT INTO learning_paths(id,slug,row_version,jp_credits,jp_mode,latest_version_number,published_version_number,archived_at,created_at,created_by,updated_at,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10)`, p.ID, p.Slug, p.RowVersion, p.JPCredits, jpMode, p.Version.Number, p.PublishedVersionNumber, p.ArchivedAt, p.CreatedAt, nullableActor(actor), p.UpdatedAt)
 	if e != nil {
 		return mapLearningPathError(e)
 	}
@@ -88,7 +92,11 @@ func (r *LearningPathRepository) SaveDraft(ctx context.Context, p *learningpath.
 		return e
 	}
 	defer tx.Rollback()
-	result, e := tx.ExecContext(ctx, `UPDATE learning_paths SET slug=$1,row_version=$2,updated_at=$3,updated_by=$4 WHERE id=$5 AND row_version=$6`, p.Slug, p.RowVersion, p.UpdatedAt, nullableActor(actor), p.ID, expected)
+	jpMode := p.JPMode
+	if jpMode == "" {
+		jpMode = "additive_non_moodle"
+	}
+	result, e := tx.ExecContext(ctx, `UPDATE learning_paths SET slug=$1,row_version=$2,jp_credits=$3,jp_mode=$4,updated_at=$5,updated_by=$6 WHERE id=$7 AND row_version=$8`, p.Slug, p.RowVersion, p.JPCredits, jpMode, p.UpdatedAt, nullableActor(actor), p.ID, expected)
 	if e != nil {
 		return mapLearningPathError(e)
 	}
@@ -151,11 +159,11 @@ func (r *LearningPathRepository) CreateRevision(ctx context.Context, p *learning
 
 type lpScanner interface{ Scan(...any) error }
 
-const pathVersionCols = `p.id,p.slug,p.row_version,p.published_version_number,p.archived_at,p.created_at,p.updated_at,v.id,v.version_number,v.title,v.summary,v.description,v.status,v.published_at,v.created_at,v.updated_at`
+const pathVersionCols = `p.id,p.slug,p.row_version,COALESCE(p.jp_credits,4.00),COALESCE(p.jp_mode,'additive_non_moodle'),p.published_version_number,p.archived_at,p.created_at,p.updated_at,v.id,v.version_number,v.title,v.summary,v.description,v.status,v.published_at,v.created_at,v.updated_at`
 
 func scanPath(s lpScanner) (*learningpath.Path, error) {
 	var p learningpath.Path
-	e := s.Scan(&p.ID, &p.Slug, &p.RowVersion, &p.PublishedVersionNumber, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt, &p.Version.ID, &p.Version.Number, &p.Version.Title, &p.Version.Summary, &p.Version.Description, &p.Version.Status, &p.Version.PublishedAt, &p.Version.CreatedAt, &p.Version.UpdatedAt)
+	e := s.Scan(&p.ID, &p.Slug, &p.RowVersion, &p.JPCredits, &p.JPMode, &p.PublishedVersionNumber, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt, &p.Version.ID, &p.Version.Number, &p.Version.Title, &p.Version.Summary, &p.Version.Description, &p.Version.Status, &p.Version.PublishedAt, &p.Version.CreatedAt, &p.Version.UpdatedAt)
 	if errors.Is(e, sql.ErrNoRows) {
 		return nil, learningpath.ErrNotFound
 	}

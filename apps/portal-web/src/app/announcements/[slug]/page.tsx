@@ -11,7 +11,7 @@ type Announcement = { id: string; slug: string; title: string; body: string; pub
 async function getAnnouncement(slug: string): Promise<Announcement | null> {
   const apiBase = process.env.PORTAL_API_INTERNAL_URL;
   if (!apiBase) throw new Error("Missing PORTAL_API_INTERNAL_URL");
-  const response = await fetch(`${apiBase}/api/v1/announcements/${encodeURIComponent(slug)}`, { next: { revalidate: 60 }, redirect: "manual" });
+  const response = await fetch(`${apiBase}/api/v1/announcements/${encodeURIComponent(slug)}`, { cache: "no-store", signal: AbortSignal.timeout(8_000), redirect: "manual" });
   if (response.status === 301 || response.status === 308) { const location = response.headers.get("location"); if (location?.startsWith("/announcements/")) permanentRedirect(location); }
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Failed to load announcement");
@@ -22,7 +22,7 @@ async function getRelatedAnnouncements(currentSlug: string): Promise<Announcemen
   const apiBase = process.env.PORTAL_API_INTERNAL_URL;
   if (!apiBase) return [];
   try {
-    const res = await fetch(`${apiBase}/api/v1/announcements`, { next: { revalidate: 60 } });
+    const res = await fetch(`${apiBase}/api/v1/announcements`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return [];
     const payload = await res.json();
     const list: Announcement[] = Array.isArray(payload.data) ? payload.data : [];

@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -14,7 +15,7 @@ func (m *mockRepo) List(ctx context.Context, month string, entityType string) ([
 	return m.events, nil
 }
 func (m *mockRepo) Create(ctx context.Context, ev ScheduleEvent) (*ScheduleEvent, error) {
-	ev.ID = "sched-123"
+	ev.ID = fmt.Sprintf("sched-%d", len(m.events)+1)
 	m.events = append(m.events, ev)
 	return &ev, nil
 }
@@ -138,7 +139,7 @@ func TestScheduleService_CreateAndListWithConflict(t *testing.T) {
 	if executed != 2 {
 		t.Fatalf("expected 2 executed, got %d", executed)
 	}
-	if len(pub.published) != 2 {
-		t.Fatalf("expected 2 entities published, got %d", len(pub.published))
+	if len(pub.published) != 0 {
+		t.Fatalf("internal agendas must not publish entities, got %d", len(pub.published))
 	}
 }

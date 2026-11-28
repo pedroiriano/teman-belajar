@@ -12,17 +12,29 @@ use one exact, synchronized baseline:
 
 | Package/tool | Version |
 |---|---:|
-| `next` | `16.3.0` |
-| `react` / `react-dom` | `19.2.8` |
+| `next` | `16.4.6` |
+| `react` / `react-dom` | `19.3.1` |
 | `next-auth` | `4.24.15` (confirmed peer support for Next 16/React 19) |
-| `eslint-config-next` | `16.3.0` |
+| `eslint-config-next` | `16.4.6` |
 | `eslint` | `9.39.5` |
-| `typescript` | `5.9.3` |
-| `postcss` | `8.5.26` |
+| `typescript` | `6.0.3` |
+| `postcss` | `8.5.33` |
 | `tailwindcss` | `3.4.19` |
-| Docker Node runtime | `22-alpine` |
+| Docker Node runtime | `26.13.1-alpine` |
 
 Versions are exact in `package.json`. Do not change Portal and Admin independently.
+
+The table records the 23 November 2026 baseline. See the [technology-upgrade handoff](TECHNOLOGY-UPGRADE-20261123.md) for the new compatibility evidence.
+
+Security patch baseline, 21 October 2026: the user authorized synchronized
+application patch updates. Next/eslint-config-next advance from16.3.0 to16.3.8;
+the transitive Sharp and source-map-js packages are pinned by overrides to
+0.35.5 and1.2.2 in both apps. React,
+NextAuth, Node major and other tooling remain unchanged. Base images retain
+their previously verified digests. The August verification below is historical;
+that patch's evidence is recorded in the security-remediation handoff. Online
+dependency audit remains prohibited; offline artifact scans do not substitute
+for protected CI or a fresh complete vulnerability database.
 
 ## 2. Breaking Changes Migrated
 

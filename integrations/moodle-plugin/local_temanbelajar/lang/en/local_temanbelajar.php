@@ -8,7 +8,9 @@
  */
 
 $string['pluginname'] = 'Teman Belajar Integration';
+$string['invalidcertificate'] = 'This certificate is unavailable for the current account. Sign in with the account that owns it.';
 $string['analyticsreaderrole'] = 'Teman Belajar analytics reader';
+$string['temanbelajar:readanalytics'] = 'Read Teman Belajar learning integration data';
 $string['analyticsreaderroledescription'] = 'Least-privilege system role for the Teman Belajar analytics Web Service.';
 $string['federatedsiteadminblocked'] = 'Federated login cannot use a privileged Moodle administrator account. Use the separate local recovery administrator or contact the platform administrator.';
 $string['keycloakissuermissing'] = 'The Teman Belajar Keycloak login provider is not available. Contact the platform administrator.';
@@ -24,3 +26,5 @@ $string['privacy:metadata:operation:timecreated'] = 'The time when the operation
 $string['purgewebinarattendance'] = 'Purge expired webinar attendance rows';
 $string['webinarcapacity'] = 'Zoom webinar capacity';
 $string['webinarcapacity_help'] = 'Maximum registered learners per Zoom webinar. Keep 0 until the licensed tenant capacity is confirmed; registration fails closed while it is 0.';
+
+$string['certificatecompletionrequired'] = 'Complete the formal course requirements in Moodle before issuing this certificate. Refresh the course after completion is processed, then choose View certificate. Existing grades and attempts are preserved.';

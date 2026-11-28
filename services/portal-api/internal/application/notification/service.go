@@ -46,12 +46,20 @@ func validEventType(value domain.EventType) bool {
 }
 
 func allowedPrefix(audience domain.Audience, path string) bool {
-	prefixes := []string{"/", "/my-learning", "/knowledge", "/news", "/announcements", "/help", "/search", "/webinars"}
+	if audience == domain.AudiencePortal && (path == "/" || path == "/dashboard") {
+		return true
+	}
+	prefixes := []string{
+		"/my-learning", "/knowledge", "/news", "/announcements",
+		"/help", "/search", "/webinars", "/profile",
+		"/training-programs", "/learning-paths", "/microlearning",
+		"/events", "/media-gallery", "/certificates", "/notifications",
+	}
 	if audience == domain.AudienceAdmin {
-		prefixes = []string{"/dashboard"}
+		prefixes = []string{"/dashboard", "/admin"}
 	}
 	for _, prefix := range prefixes {
-		if path == prefix || (prefix != "/" && strings.HasPrefix(path, prefix+"/")) {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
 			return true
 		}
 	}

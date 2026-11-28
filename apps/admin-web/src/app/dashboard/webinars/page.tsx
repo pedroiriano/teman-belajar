@@ -1,3 +1,4 @@
+import { AdminDataError } from "@/components/admin-data-error";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
@@ -14,6 +15,7 @@ export default async function WebinarsPage() {
   }
 
   const result = await getAdminWebinarsAction();
+  if (!result.success) return <AdminDataError error={result.error || "Data belum tersedia"} />;
   const webinars = result.success && result.data ? result.data.items : [];
 
   return (

@@ -14,7 +14,7 @@ async function getKnowledge(page: number, node?: string): Promise<Result> {
   if (node) query.set("node", node);
   
   try {
-    const res = await fetch(`${API_BASE}/api/v1/knowledge?${query}`, { next: { revalidate: 60 } });
+    const res = await fetch(`${API_BASE}/api/v1/knowledge?${query}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return { data: [], error: true };
     const payload = await res.json();
     return { ...payload, data: Array.isArray(payload.data) ? payload.data : [] };
@@ -25,7 +25,7 @@ async function getTree(): Promise<PublicKnowledgeTreeResponse | null> {
   const API_BASE = process.env.PORTAL_API_INTERNAL_URL;
   if (!API_BASE) return null;
   try {
-    const response = await fetch(`${API_BASE}/api/v1/knowledge/tree`, { next: { revalidate: 60 } });
+    const response = await fetch(`${API_BASE}/api/v1/knowledge/tree`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     return response.ok ? response.json() : null;
   } catch { return null; }
 }

@@ -1,0 +1,652 @@
+{{define "content"}}
+{{with .AdminEditorial}}
+{{$kind := .Kind}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Manajemen Konten &amp; Media · Native Admin Studio</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{if $.User}}
+      {{if eq $kind "news"}}<button type="button" class="button button-primary" data-open-modal="modal-news-create">+ Buat Berita</button>
+      {{else if eq $kind "announcements"}}<button type="button" class="button button-primary" data-open-modal="modal-ann-create">+ Buat Pengumuman</button>
+      {{else if eq $kind "faqs"}}
+        <button type="button" class="button button-primary" data-open-modal="modal-faq-create">+ Tambah FAQ</button>
+        <button type="button" class="button" data-open-modal="modal-faq-cat">+ Kategori FAQ</button>
+      {{else if eq $kind "banners"}}<button type="button" class="button button-primary" data-open-modal="modal-banner-create">+ Tambah Banner</button>
+      {{else if eq $kind "taxonomy"}}<button type="button" class="button button-primary" data-open-modal="modal-tax-create">+ Tambah Kategori/Tag</button>
+      {{else if eq $kind "media_gallery"}}<button type="button" class="button button-primary" data-open-modal="modal-gallery-create">+ Buat Koleksi Galeri</button>
+      {{else if eq $kind "media"}}<button type="button" class="button button-primary" data-open-modal="modal-media-upload">+ Unggah Media (Dropzone)</button>
+      {{end}}
+    {{end}}
+    <a class="button" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+{{/* [3] 3-Mode Visual Media Cards (Symmetric Grid, Bento Grid, List) for Media Library & Media Gallery */}}
+{{if or (eq $kind "media") (eq $kind "media_gallery")}}
+<section class="panel" data-media-view-group="{{$kind}}" aria-labelledby="media-visual-title">
+  <div class="section-head">
+    <div>
+      <h2 id="media-visual-title">{{if eq $kind "media"}}Pratinjau Pustaka Media{{else}}Koleksi Galeri Media{{end}} ({{len .Rows}})</h2>
+      <p class="subtle">Pilih tampilan Kartu Simetris, Bento Grid, atau Daftar.</p>
+    </div>
+    <div class="media-view-bar" role="group" aria-label="Mode tampilan media">
+      <button type="button" class="button button-quiet" data-media-view="grid" aria-pressed="true">Simetris</button>
+      <button type="button" class="button button-quiet" data-media-view="bento" aria-pressed="false">Bento Grid</button>
+      <button type="button" class="button button-quiet" data-media-view="list" aria-pressed="false">Daftar</button>
+    </div>
+  </div>
+  {{if .Rows}}
+  {{if eq $kind "media"}}
+  <div class="filters" role="group" aria-label="Saring jenis berkas media" data-admin-media-filter>
+    <button type="button" class="filter" aria-pressed="true" data-media-type="">Semua ({{len .Rows}})</button>
+    <button type="button" class="filter" aria-pressed="false" data-media-type="image">Gambar</button>
+    <button type="button" class="filter" aria-pressed="false" data-media-type="pdf">PDF / Dokumen</button>
+    <button type="button" class="filter" aria-pressed="false" data-media-type="video">Video</button>
+  </div>
+  {{end}}
+  <div class="admin-media-grid" data-media-grid data-view="grid">
+    {{range .Rows}}
+    <article class="admin-media-card"{{if .MediaKind}} data-media-kind="{{.MediaKind}}"{{end}}>
+      <div class="admin-media-thumb">
+        {{if .ThumbURL}}
+          <img src="{{.ThumbURL}}" alt="{{if .AltText}}{{.AltText}}{{else}}{{.Title}}{{end}}" loading="lazy">
+        {{else if eq $kind "media_gallery"}}
+          <div class="admin-media-placeholder" aria-hidden="true">
+            {{if eq .Extra "video_hub"}}
+            <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2v8l-4-2Z"/></svg>
+            {{else}}
+            <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-6 6-3-3-4 4"/></svg>
+            {{end}}
+            <span>{{if .KindLabel}}{{.KindLabel}}{{else}}Galeri Media{{end}}</span>
+          </div>
+        {{else}}
+          <span class="type-tag">{{if .MimeType}}{{.MimeType}}{{else}}{{.Extra}}{{end}}</span>
+        {{end}}
+        {{if eq $kind "media_gallery"}}
+          <span class="admin-media-corner-pill">{{if .KindLabel}}{{.KindLabel}}{{else}}Galeri Foto{{end}}{{if gt .ItemCount 0}} · {{.ItemCount}} aset{{end}}</span>
+        {{end}}
+      </div>
+      <div class="admin-media-meta">
+        <div class="admin-media-badges">
+          <span class="status-pill{{if eq .Status "published"}} accent-pill{{end}}">{{.StatusText}}</span>
+          {{if .Featured}}<span class="type-tag">Unggulan</span>{{end}}
+        </div>
+        <strong class="admin-media-title">{{.Title}}</strong>
+        {{if .Subtitle}}<p class="subtle admin-media-sub">{{.Subtitle}}</p>{{end}}
+      </div>
+      {{if $.User}}
+      <div class="admin-media-actions">
+        {{if eq $kind "media"}}
+        <div class="admin-media-btn-grid">
+          <button type="button" class="button button-quiet" data-open-modal="modal-media-rename" data-form-action="/admin/media/{{.ID}}/rename" data-prefill="{{toJSON (dict "display_filename" .Title "title" .Title "alt_text" .AltText "caption" .Caption)}}">Ubah Nama</button>
+          <button type="button" class="button button-quiet" data-open-media-usages="{{.ID}}" data-media-title="{{.Title}}">Penggunaan</button>
+          <button type="button" class="button button-quiet" data-copy="/api/v1/media/{{.ID}}/content">Salin URL</button>
+          <button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/media/{{.ID}}/archive" data-modal-title="Arsipkan Aset Media?" data-modal-message="Aset {{.Title}} akan diarsipkan (file asli di MinIO tetap aman dan tidak berubah).">Arsipkan</button>
+        </div>
+        {{else}}
+        <div class="admin-media-primary-row">
+          <button type="button" class="button button-quiet admin-media-edit-btn" data-open-modal="modal-gallery-edit" data-form-action="/admin/media-gallery/{{.ID}}/update" data-fetch-detail="/admin/api/media-gallery/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "summary" .Subtitle "kind" .Extra "featured" .Featured "expected_version" .Version)}}">Ubah &amp; Susun Aset</button>
+          {{if and (eq .Status "published") .Slug}}<a class="button button-quiet" href="{{if $.AdminMode}}{{$.Portal}}/media-gallery/{{.Slug}}{{else}}/media-gallery/{{.Slug}}{{end}}" target="_blank" rel="noopener noreferrer">Lihat</a>{{end}}
+        </div>
+        <form method="post" action="/admin/media-gallery/{{.ID}}/transition" class="admin-media-status-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="expected_version" value="{{.Version}}">
+          <select name="status" aria-label="Ubah status koleksi {{.Title}}">
+            <option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option>
+            <option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option>
+            <option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option>
+            <option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option>
+          </select>
+          <button type="submit" class="button button-primary">Terapkan</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">Belum ada aset. Klik tombol di kanan atas untuk menambahkan data baru.</p>
+  {{end}}
+</section>
+{{end}}
+
+{{/* [4] Exclusive Accordion View for FAQ Management (Only 1 item open at a time) */}}
+{{if and (eq $kind "faqs") .Rows}}
+<section class="panel" aria-labelledby="faq-acc-title">
+  <div class="section-head">
+    <div>
+      <h2 id="faq-acc-title">Pratinjau Akordeon Eksklusif FAQ</h2>
+      <p class="subtle">Hanya satu pertanyaan yang terbuka pada satu waktu; klik Ubah untuk menyunting jawaban langsung.</p>
+    </div>
+  </div>
+  <div class="tb-accordion" data-accordion="exclusive">
+    {{range $i, $row := .Rows}}
+    <details {{if eq $i 0}}open{{end}}>
+      <summary>
+        <span>{{$row.Title}} <span class="status-pill">{{$row.StatusText}}</span></span>
+        <svg class="ico tb-acc-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="tb-acc-body">
+        <div class="faq-answer-body">{{range mdBlocks $row.Body}}{{if eq .Kind "media"}}<figure class="faq-figure"><img src="{{.URL}}" alt="{{.Text}}" loading="lazy" decoding="async">{{if .Text}}<figcaption>{{.Text}}</figcaption>{{end}}</figure>{{else if eq .Kind "heading"}}<h4>{{.Text}}</h4>{{else}}<p>{{.Text}}</p>{{end}}{{end}}</div>
+        {{if $.User}}
+        <div class="row-actions">
+          <button type="button" class="button button-quiet" data-open-modal="modal-faq-edit" data-form-action="/admin/faqs/items/{{$row.ID}}/update" data-prefill="{{toJSON (dict "category_id" $row.CategoryID "slug" $row.Slug "question" $row.Title "answer" $row.Body "sort_order" $row.SortOrder "expected_version" $row.Version)}}">Ubah FAQ</button>
+          <form method="post" action="/admin/faqs/items/{{$row.ID}}/transition" class="inline-action-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <select name="status" aria-label="Status FAQ"><option value="draft" {{if eq $row.Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq $row.Status "in_review"}}selected{{end}}>Ajukan Tinjau</option><option value="approved" {{if eq $row.Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq $row.Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq $row.Status "archived"}}selected{{end}}>Arsipkan</option></select>
+            <button type="submit" class="button button-quiet">Ubah Status</button>
+          </form>
+        </div>
+        {{end}}
+      </div>
+    </details>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{if and (eq $kind "faqs") .FAQCategoryRows}}
+<section class="panel" aria-labelledby="faq-cats-title">
+  <div class="section-head">
+    <div>
+      <h2 id="faq-cats-title">Daftar Kategori FAQ ({{len .FAQCategoryRows}})</h2>
+      <p class="subtle">Kelola kategori aktif Pusat Bantuan atau arsipkan kategori yang sudah tidak digunakan.</p>
+    </div>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel kategori FAQ">
+    <table>
+      <thead><tr><th scope="col">Nama Kategori</th><th scope="col">Deskripsi</th><th scope="col">Urutan</th>{{if $.User}}<th scope="col">Pengelolaan</th>{{end}}</tr></thead>
+      <tbody>
+        {{range .FAQCategoryRows}}
+        <tr>
+          <th scope="row">{{.Title}} <div class="subtle"><code>{{.Slug}}</code></div></th>
+          <td>{{.Subtitle}}</td>
+          <td>{{.SortOrder}}</td>
+          {{if $.User}}
+          <td><button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/faqs/categories/{{.ID}}/archive" data-modal-title="Arsipkan Kategori FAQ?" data-modal-message="Kategori '{{.Title}}' akan diarsipkan dari daftar kategori FAQ aktif.">Arsipkan</button></td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}
+
+{{/* [1] Universal Data Table for ALL Editorial Modules */}}
+<section class="panel" aria-labelledby="ed-table-title" data-table data-module="{{.ModuleKey}}" data-export-name="admin-{{$kind}}">
+  <div class="section-head">
+    <div>
+      <h2 id="ed-table-title">Data Table {{$.Title}} ({{len .Rows}})</h2>
+      <p class="subtle">Dilengkapi pencarian instan, pengurutan kolom, penyaringan status, pilihan massal, dan ekspor CSV/JSON.</p>
+    </div>
+  </div>
+  {{if .Rows}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Data<input class="table-search-input" type="search" data-table-search placeholder="Judul, slug, keterangan…"></label>
+    <label>Status<select data-table-status data-select2 data-placeholder="Semua status"><option value="">Semua status</option><option value="draft">Draf</option><option value="in_review">Perlu ditinjau</option><option value="approved">Siap terbit</option><option value="published">Terbit</option><option value="archived">Arsip</option><option value="aktif">Aktif</option></select></label>
+    <label>Baris<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="selection-bar" data-selection hidden>
+    <span data-selected-count></span>
+    {{if and $.User (or (eq $kind "news") (eq $kind "announcements") (eq $kind "faqs"))}}
+    <form method="post" action="/admin/bulk-transition" class="bulk-action-bar" data-bulk-form>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="next" value="/admin/{{$kind}}">
+      <input type="hidden" name="items" data-bulk-items>
+      <select name="action" aria-label="Aksi massal"><option value="in_review">Ajukan Tinjau</option><option value="approve">Setujui</option><option value="publish">Terbitkan</option><option value="archive">Arsipkan</option></select>
+      <button type="submit" class="button button-primary">Eksekusi Massal</button>
+    </form>
+    {{end}}
+    <button type="button" class="button button-quiet" data-table-clear>Batal Pilih</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel daftar item {{$kind}}">
+    <table>
+      <thead>
+        <tr>
+          <th class="check-cell" scope="col"><input type="checkbox" data-table-all aria-label="Pilih semua baris" hidden></th>
+          <th scope="col">Judul / Nama <button type="button" data-sort="1" hidden>↕</button></th>
+          <th scope="col">Ringkasan / Meta <button type="button" data-sort="2" hidden>↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden>↕</button></th>
+          <th scope="col">Diperbarui <button type="button" data-sort="4" hidden>↕</button></th>
+          {{if $.User}}<th scope="col" data-no-export>Pengelolaan</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Rows}}
+        <tr data-item="{{.ID}}" data-module="{{$.AdminEditorial.ModuleKey}}" data-status="{{if .Status}}{{.Status}}{{else}}{{if .Active}}aktif{{else}}nonaktif{{end}}{{end}}">
+          <td><input type="checkbox" data-row-check aria-label="Pilih {{.Title}}" hidden></td>
+          <th scope="row" data-sort-value="{{.Title}}">
+            {{if eq $kind "banners"}}
+            <div class="banner-title-cell">
+              {{if .ThumbURL}}
+                <img src="{{.ThumbURL}}" alt="{{.Title}}" class="banner-row-thumb" loading="lazy">
+              {{else}}
+                <span class="banner-row-thumb is-empty" aria-hidden="true">
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-6 6-3-3-4 4"/></svg>
+                </span>
+              {{end}}
+              <div class="banner-title-meta">
+                <strong>{{.Title}}</strong>
+                <span class="subtle">Urutan #{{.SortOrder}}{{if .CTALabel}} · {{.CTALabel}}{{end}}</span>
+              </div>
+            </div>
+            {{else}}
+              {{.Title}}
+              {{if .Slug}}<div class="subtle"><code>{{.Slug}}</code> <button type="button" class="button button-quiet" data-copy="{{.Slug}}">Salin</button></div>{{end}}
+            {{end}}
+          </th>
+          <td>{{.Subtitle}}{{if .Extra}}<div class="subtle"><span class="type-tag">{{if .KindLabel}}{{.KindLabel}}{{else}}{{.Extra}}{{end}}</span>{{if eq $kind "taxonomy"}} · {{.UsageCount}} penggunaan{{end}}{{if .Domain}} · {{.Domain}}{{end}}</div>{{end}}</td>
+          <td><span class="status-pill">{{.StatusText}}</span></td>
+          <td data-sort-value="{{.UpdatedAt}}"><time datetime="{{.UpdatedAt}}">{{dateLabel .UpdatedAt}}</time></td>
+          {{if $.User}}
+          <td>
+            <div class="row-actions">
+            {{if eq $kind "news"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-news-edit" data-form-action="/admin/news/{{.ID}}/update" data-fetch-detail="/admin/api/news/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "excerpt" .Subtitle "body" .Body "expected_version" .Version)}}">Ubah</button>
+              <button type="button" class="button button-quiet" data-open-seo="news" data-seo-id="{{.ID}}" data-seo-slug="{{.Slug}}">SEO</button>
+              <button type="button" class="button button-quiet" data-open-revisions="news" data-rev-id="{{.ID}}" data-rev-title="{{.Title}}">Revisi</button>
+              <form method="post" action="/admin/news/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status berita"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "announcements"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-ann-edit" data-form-action="/admin/announcements/{{.ID}}/update" data-fetch-detail="/admin/api/announcements/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "body" .Body "expected_version" .Version)}}">Ubah</button>
+              <button type="button" class="button button-quiet" data-open-seo="announcement" data-seo-id="{{.ID}}" data-seo-slug="{{.Slug}}">SEO</button>
+              <button type="button" class="button button-quiet" data-open-revisions="announcements" data-rev-id="{{.ID}}" data-rev-title="{{.Title}}">Revisi</button>
+              <form method="post" action="/admin/announcements/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status pengumuman"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "faqs"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-faq-edit" data-form-action="/admin/faqs/items/{{.ID}}/update" data-prefill="{{toJSON (dict "category_id" .CategoryID "slug" .Slug "question" .Title "answer" .Body "sort_order" .SortOrder "seo_title" .SEOTitle "meta_description" .MetaDescription "expected_version" .Version)}}">Ubah</button>
+              <form method="post" action="/admin/faqs/items/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status FAQ"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "banners"}}
+              <form method="post" action="/admin/banners/{{.ID}}/move" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="direction" value="up">
+                <button type="submit" class="button button-quiet" aria-label="Naikkan urutan {{.Title}}" title="Naikkan urutan">↑</button>
+              </form>
+              <form method="post" action="/admin/banners/{{.ID}}/move" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="direction" value="down">
+                <button type="submit" class="button button-quiet" aria-label="Turunkan urutan {{.Title}}" title="Turunkan urutan">↓</button>
+              </form>
+              <button type="button" class="button button-quiet" data-open-modal="modal-banner-edit" data-form-action="/admin/banners/{{.ID}}/update" data-prefill="{{toJSON (dict "title" .Title "description" .Subtitle "image_url" .ImageURL "cta_label" .CTALabel "cta_href" .CTAHref "align" .Align "sort_order" .SortOrder "is_active" .Active)}}">Ubah</button>
+              <form method="post" action="/admin/banners/{{.ID}}/toggle" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="button button-quiet">{{if .Active}}Nonaktifkan{{else}}Aktifkan{{end}}</button>
+              </form>
+              <button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/banners/{{.ID}}/delete" data-modal-title="Hapus Banner Beranda?" data-modal-message="Banner '{{.Title}}' akan dihapus secara permanen dari daftar slide beranda.">Hapus</button>
+            {{else if eq $kind "taxonomy"}}
+              <button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/taxonomy/{{if .TaxKind}}{{.TaxKind}}{{else}}categories{{end}}/{{.ID}}/archive" data-modal-title="Arsipkan Taksonomi?" data-modal-message="Istilah '{{.Title}}' akan diarsipkan dari katalog aktif.">Arsipkan</button>
+            {{else if eq $kind "media"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-media-rename" data-form-action="/admin/media/{{.ID}}/rename" data-prefill="{{toJSON (dict "display_filename" .Title "title" .Title "alt_text" .AltText "caption" .Caption)}}">Ubah Nama</button>
+              <button type="button" class="button button-quiet" data-open-media-usages="{{.ID}}" data-media-title="{{.Title}}">Penggunaan</button>
+              <button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/media/{{.ID}}/archive" data-modal-title="Arsipkan Media?" data-modal-message="Media '{{.Title}}' akan diarsipkan.">Arsipkan</button>
+            {{else}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-gallery-edit" data-form-action="/admin/media-gallery/{{.ID}}/update" data-fetch-detail="/admin/api/media-gallery/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "summary" .Subtitle "kind" .Extra "featured" .Featured "expected_version" .Version)}}">Ubah</button>
+              <form method="post" action="/admin/media-gallery/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="expected_version" value="{{.Version}}">
+                <select name="status" aria-label="Status galeri"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{end}}
+            </div>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Data tidak ditemukan untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada data pada modul ini. Gunakan tombol tambah di kanan atas untuk membuat item baru.</p>
+  {{end}}
+</section>
+{{template "pager" $}}
+
+{{/* === MODALS FOR EVERY EDITORIAL MODULE ([13] Centered Blur + Scroll Lock + Fullscreen) === */}}
+{{if $.User}}
+  {{if eq $kind "news"}}
+  <dialog id="modal-news-create" class="tb-modal" aria-labelledby="news-c-t">
+    <div class="tb-modal-head"><h2 id="news-c-t">Buat Draf Berita Baru</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/news" class="admin-form-grid" data-autosave="news-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf berita tersimpan otomatis.</span><button type="button" class="button button-quiet" data-autosave-clear hidden>Hapus Draf</button></div>
+        <div class="form-two-col">
+          <label>Judul Berita *<input type="text" name="title" required minlength="5" placeholder="Judul berita resmi"></label>
+          <label>Slug (opsional)<input type="text" name="slug" placeholder="otomatis-dari-judul"></label>
+        </div>
+        <label>Ringkasan / Excerpt<input type="text" name="excerpt" placeholder="Ringkasan singkat berita"></label>
+        <div class="media-field-box" data-media-field="id" data-media-filter="all">
+          <label>Gambar Sampul / Lampiran Utama (opsional)<input type="text" name="featured_media_id" placeholder="Pilih dari Pustaka Media atau unggah langsung"></label>
+        </div>
+        <div class="editor-field" role="group" aria-labelledby="news-c-body-lbl"><span class="field-label" id="news-c-body-lbl">Isi Berita (Masterpiece Editor — mendukung sisip gambar &amp; berkas) *</span><div data-masterpiece-editor><textarea name="body" rows="8" required minlength="20" aria-labelledby="news-c-body-lbl" placeholder="Tulis naskah berita lengkap…"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Draf Berita</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-news-edit" class="tb-modal" aria-labelledby="news-e-t">
+    <div class="tb-modal-head"><h2 id="news-e-t">Ubah Berita</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-two-col">
+          <label>Judul Berita *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug<input type="text" name="slug"></label>
+        </div>
+        <label>Ringkasan / Excerpt<input type="text" name="excerpt"></label>
+        <div class="media-field-box" data-media-field="id" data-media-filter="all">
+          <label>Gambar Sampul / Lampiran Utama (opsional)<input type="text" name="featured_media_id" placeholder="Pilih dari Pustaka Media atau unggah langsung"></label>
+        </div>
+        <div class="editor-field" role="group" aria-labelledby="news-e-body-lbl"><span class="field-label" id="news-e-body-lbl">Isi Berita (Masterpiece Editor — mendukung sisip gambar &amp; berkas) *</span><div data-masterpiece-editor><textarea name="body" rows="8" required minlength="20" aria-labelledby="news-e-body-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "announcements"}}
+  <dialog id="modal-ann-create" class="tb-modal" aria-labelledby="ann-c-t">
+    <div class="tb-modal-head"><h2 id="ann-c-t">Buat Pengumuman Baru</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/announcements" class="admin-form-grid" data-autosave="ann-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf tersimpan otomatis.</span><button type="button" class="button button-quiet" data-autosave-clear hidden>Hapus Draf</button></div>
+        <div class="form-two-col">
+          <label>Judul Pengumuman *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug (opsional)<input type="text" name="slug"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Mulai Tayang (WIB, opsional)<input type="datetime-local" name="start_at"></label>
+          <label>Berakhir Tayang (WIB, opsional)<input type="datetime-local" name="end_at"></label>
+        </div>
+        <div class="media-field-box" data-media-field="id" data-media-filter="all">
+          <label>Gambar / Dokumen Lampiran Pengumuman (opsional)<input type="text" name="featured_media_id" placeholder="Pilih dari Pustaka Media atau unggah langsung (Gambar/PDF)"></label>
+        </div>
+        <div class="editor-field" role="group" aria-labelledby="ann-body-lbl"><span class="field-label" id="ann-body-lbl">Isi Pengumuman (Masterpiece Editor — mendukung sisip gambar &amp; berkas) *</span><div data-masterpiece-editor><textarea name="body" rows="8" required minlength="15" aria-labelledby="ann-body-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Pengumuman</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-ann-edit" class="tb-modal" aria-labelledby="ann-e-t">
+    <div class="tb-modal-head"><h2 id="ann-e-t">Ubah Pengumuman</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-two-col">
+          <label>Judul Pengumuman *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug<input type="text" name="slug"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Mulai Tayang (WIB)<input type="datetime-local" name="start_at"></label>
+          <label>Berakhir Tayang (WIB)<input type="datetime-local" name="end_at"></label>
+        </div>
+        <div class="media-field-box" data-media-field="id" data-media-filter="all">
+          <label>Gambar / Dokumen Lampiran Pengumuman (opsional)<input type="text" name="featured_media_id" placeholder="Pilih dari Pustaka Media atau unggah langsung"></label>
+        </div>
+        <div class="editor-field" role="group" aria-labelledby="ann-body-lbl"><span class="field-label" id="ann-body-lbl">Isi Pengumuman (Masterpiece Editor — mendukung sisip gambar &amp; berkas) *</span><div data-masterpiece-editor><textarea name="body" rows="8" required minlength="15" aria-labelledby="ann-body-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "faqs"}}
+  <dialog id="modal-faq-cat" class="tb-modal" aria-labelledby="faq-cat-t">
+    <div class="tb-modal-head"><h2 id="faq-cat-t">Buat Kategori FAQ Baru</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/faqs/categories" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <label>Nama Kategori *<input type="text" name="name" required minlength="3" placeholder="Contoh: Sertifikat & Transkrip"></label>
+        <label>Deskripsi<input type="text" name="description" placeholder="Cakupan pertanyaan pada kategori ini"></label>
+        <label>Urutan Tampil<input type="number" name="sort_order" min="1" value="1"></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Kategori</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-faq-create" class="tb-modal" aria-labelledby="faq-c-t">
+    <div class="tb-modal-head"><h2 id="faq-c-t">Tambah Pertanyaan FAQ</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/faqs/items" class="admin-form-grid" data-autosave="faq-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf FAQ tersimpan otomatis.</span></div>
+        <div class="form-two-col">
+          <label>Kategori FAQ *
+            <select name="category_id" required data-select2 data-placeholder="Pilih kategori FAQ">
+              <option value="">Pilih kategori…</option>
+              {{range .FAQCategories}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
+            </select>
+          </label>
+          <label>Urutan<input type="number" name="sort_order" min="1" value="1"></label>
+        </div>
+        <label>Pertanyaan *<input type="text" name="question" required minlength="8" placeholder="Bagaimana cara mengunduh sertifikat?"></label>
+        <div class="editor-field" role="group" aria-labelledby="faq-c-ans-lbl"><span class="field-label" id="faq-c-ans-lbl">Jawaban (Masterpiece Editor) *</span><div data-masterpiece-editor><textarea name="answer" rows="6" required minlength="10" aria-labelledby="faq-c-ans-lbl"></textarea></div></div>
+        <div class="form-two-col">
+          <label>Judul SEO (opsional)<input type="text" name="seo_title"></label>
+          <label>Deskripsi Meta SEO (opsional)<input type="text" name="meta_description"></label>
+        </div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan FAQ</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-faq-edit" class="tb-modal" aria-labelledby="faq-e-t">
+    <div class="tb-modal-head"><h2 id="faq-e-t">Ubah Pertanyaan FAQ</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <input type="hidden" name="slug" value="">
+        <div class="form-two-col">
+          <label>Kategori FAQ *<select name="category_id" required>{{range .FAQCategories}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></label>
+          <label>Urutan<input type="number" name="sort_order" min="1" value="1"></label>
+        </div>
+        <label>Pertanyaan *<input type="text" name="question" required minlength="8"></label>
+        <div class="editor-field" role="group" aria-labelledby="faq-e-ans-lbl"><span class="field-label" id="faq-e-ans-lbl">Jawaban *</span><div data-masterpiece-editor><textarea name="answer" rows="6" required minlength="10" aria-labelledby="faq-e-ans-lbl"></textarea></div></div>
+        <div class="form-two-col">
+          <label>Judul SEO<input type="text" name="seo_title"></label>
+          <label>Deskripsi Meta SEO<input type="text" name="meta_description"></label>
+        </div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "banners"}}
+  <dialog id="modal-banner-create" class="tb-modal" aria-labelledby="ban-c-t">
+    <div class="tb-modal-head"><h2 id="ban-c-t">Tambah Banner Beranda</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/banners" class="admin-form-grid" data-autosave="banner-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <label>Judul Slide *<input type="text" name="title" required minlength="4" placeholder="Judul utama banner beranda"></label>
+        <label>Deskripsi Singkat<textarea name="description" rows="2"></textarea></label>
+        <div class="media-field-box" data-media-field="url" data-media-filter="image">
+          <label>Gambar Banner (Pilih dari Pustaka Media atau Unggah Langsung) *<input type="text" name="image_url" required placeholder="/api/v1/media/{id}/content atau https://…"></label>
+        </div>
+        <div class="form-three-col">
+          <label>Teks Tombol CTA<input type="text" name="cta_label" placeholder="Jelajahi Katalog"></label>
+          <label>Tautan CTA<input type="text" name="cta_href" placeholder="/catalog"></label>
+          <label>Posisi Teks<select name="align" data-select2><option value="left" selected>Kiri</option><option value="center">Tengah</option><option value="right">Kanan</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Urutan Slide<input type="number" name="sort_order" min="0" value="1"></label>
+          <label class="builder-check"><input type="checkbox" name="is_active" value="true" checked> Langsung aktif tayang</label>
+        </div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Banner</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-banner-edit" class="tb-modal" aria-labelledby="ban-e-t">
+    <div class="tb-modal-head"><h2 id="ban-e-t">Ubah Banner Beranda</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <label>Judul Slide *<input type="text" name="title" required minlength="4"></label>
+        <label>Deskripsi<textarea name="description" rows="2"></textarea></label>
+        <div class="media-field-box" data-media-field="url" data-media-filter="image">
+          <label>Gambar Banner (Pilih dari Pustaka Media atau Unggah Langsung) *<input type="text" name="image_url" required></label>
+        </div>
+        <div class="form-three-col">
+          <label>Teks CTA<input type="text" name="cta_label"></label>
+          <label>Tautan CTA<input type="text" name="cta_href"></label>
+          <label>Posisi<select name="align"><option value="left">Kiri</option><option value="center">Tengah</option><option value="right">Kanan</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Urutan<input type="number" name="sort_order" min="0" value="1"></label>
+          <label class="builder-check"><input type="checkbox" name="is_active" value="true"> Aktif tayang</label>
+        </div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "taxonomy"}}
+  <dialog id="modal-tax-create" class="tb-modal" aria-labelledby="tax-c-t">
+    <div class="tb-modal-head"><h2 id="tax-c-t">Tambah Kategori atau Tag Baru</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/taxonomy" class="admin-form-grid" data-autosave="tax-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="form-two-col">
+          <label>Jenis Taksonomi<select name="kind" data-select2><option value="categories" selected>Kategori</option><option value="tags">Tag Topik</option></select></label>
+          <label>Domain Konten (opsional)<select name="domain"><option value="">Lintas Modul</option><option value="knowledge">Pengetahuan</option><option value="news">Berita</option><option value="announcement">Pengumuman</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Nama *<input type="text" name="name" required minlength="2" placeholder="Contoh: Transformasi Digital"></label>
+          <label>Slug (opsional)<input type="text" name="slug" placeholder="otomatis-dari-nama"></label>
+        </div>
+        <label>Deskripsi<input type="text" name="description" placeholder="Keterangan cakupan topik"></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Taksonomi</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "media_gallery"}}
+  <dialog id="modal-gallery-create" class="tb-modal" aria-labelledby="gal-c-t">
+    <div class="tb-modal-head"><h2 id="gal-c-t">Buat Koleksi Galeri Media (Pemilih Aset Pustaka Media)</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/media-gallery" class="admin-form-grid" data-autosave="gallery-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="form-two-col">
+          <label>Judul Koleksi *<input type="text" name="title" required minlength="4"></label>
+          <label>Jenis Koleksi<select name="kind" data-select2><option value="image_gallery" selected>Galeri Foto (image_gallery)</option><option value="video_hub">Pusat Video (video_hub)</option></select></label>
+        </div>
+        <label>Ringkasan<textarea name="summary" rows="2"></textarea></label>
+        <div class="form-two-col">
+          <label>Judul SEO (opsional)<input type="text" name="seo_title"></label>
+          <label>Deskripsi SEO (opsional)<input type="text" name="seo_description"></label>
+        </div>
+        <label class="builder-check"><input type="checkbox" name="featured" value="true"> Tampilkan sebagai koleksi unggulan</label>
+        <fieldset class="wizard-step builder-section" data-mg-builder>
+          <legend>Pemilih Aset dari Pustaka Media</legend>
+          <input type="hidden" name="items_json" value="[]">
+          <div class="section-head">
+            <span class="subtle">Pilih foto/media dari Pustaka Media lalu atur urutan, caption, alt text, dekoratif, dan transkrip.</span>
+            <span class="status-pill" data-mg-summary>0 Aset Dipilih</span>
+          </div>
+          <div class="row-actions">
+            <input type="search" data-mg-search placeholder="Cari nama berkas atau judul media…" class="ms-grow-input">
+            <button type="button" class="button" data-mg-direct-upload>⬆ Unggah Langsung ke Koleksi</button>
+          </div>
+          <div class="picker-list" data-mg-options></div>
+          <p class="builder-subhead">Aset dalam Koleksi Ini</p>
+          <div class="builder-list" data-mg-selected></div>
+        </fieldset>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Koleksi Galeri</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-gallery-edit" class="tb-modal" aria-labelledby="gal-e-t">
+    <div class="tb-modal-head"><h2 id="gal-e-t">Ubah Koleksi Galeri Media &amp; Aset</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-three-col">
+          <label>Judul Koleksi *<input type="text" name="title" required minlength="4"></label>
+          <label>Slug<input type="text" name="slug"></label>
+          <label>Jenis Koleksi<select name="kind"><option value="image_gallery">Galeri Foto (image_gallery)</option><option value="video_hub">Pusat Video (video_hub)</option></select></label>
+        </div>
+        <label>Ringkasan<textarea name="summary" rows="2"></textarea></label>
+        <div class="form-two-col">
+          <label>Judul SEO<input type="text" name="seo_title"></label>
+          <label>Deskripsi SEO<input type="text" name="seo_description"></label>
+        </div>
+        <label class="builder-check"><input type="checkbox" name="featured" value="true"> Tampilkan sebagai koleksi unggulan</label>
+        <fieldset class="wizard-step builder-section" data-mg-builder>
+          <legend>Pemilih Aset dari Pustaka Media</legend>
+          <input type="hidden" name="items_json" value="[]">
+          <div class="section-head">
+            <span class="subtle">Kelola daftar aset, caption, teks alternatif, dekoratif, transkrip, dan urutan dalam koleksi ini.</span>
+            <span class="status-pill" data-mg-summary>0 Aset Dipilih</span>
+          </div>
+          <div class="row-actions">
+            <input type="search" data-mg-search placeholder="Cari media untuk ditambahkan…" class="ms-grow-input">
+            <button type="button" class="button" data-mg-direct-upload>⬆ Unggah Langsung ke Koleksi</button>
+          </div>
+          <div class="picker-list" data-mg-options></div>
+          <p class="builder-subhead">Aset dalam Koleksi Ini</p>
+          <div class="builder-list" data-mg-selected></div>
+        </fieldset>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "media"}}
+  <dialog id="modal-media-upload" class="tb-modal" aria-labelledby="med-u-t">
+    <div class="tb-modal-head"><h2 id="med-u-t">Unggah Aset ke Pustaka Media (Dropzone)</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="dz-area" data-dropzone-upload>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+          <strong>Tarik &amp; lepaskan berkas ke area ini, atau pilih dari perangkat</strong>
+          <small class="subtle" data-dz-policy>Memuat kebijakan ukuran &amp; tipe berkas dari Portal API…</small>
+          <input type="file" name="file" required aria-label="Pilih berkas untuk diunggah">
+          <ul class="dz-list" data-dz-list></ul>
+        </div>
+        <div class="form-two-col">
+          <label>Judul Aset<input type="text" name="title" placeholder="Judul ringkas aset"></label>
+          <label>Teks Alternatif (Aksesibilitas Alt)<input type="text" name="alt_text" placeholder="Deskripsi gambar bagi pembaca layar"></label>
+        </div>
+        <label>Keterangan / Caption<input type="text" name="caption" placeholder="Keterangan tambahan opsional"></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Unggah Berkas Sekarang</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-media-rename" class="tb-modal" aria-labelledby="med-r-t">
+    <div class="tb-modal-head"><h2 id="med-r-t">Ubah Nama Tampilan &amp; Metadata Media</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <p class="subtle">Sesuai tata kelola aset (Rule 9A), hanya nama tampilan dan metadata yang diubah; berkas asli di penyimpanan objek tetap utuh.</p>
+        <div class="form-two-col">
+          <label>Nama Tampilan (display_filename) *<input type="text" name="display_filename" required minlength="2"></label>
+          <label>Judul Aset (title)<input type="text" name="title" placeholder="Judul ringkas aset"></label>
+        </div>
+        <label>Teks Alternatif (Alt)<input type="text" name="alt_text"></label>
+        <label>Caption<input type="text" name="caption"></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Metadata</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{end}}
+{{end}}
+{{end}}
+{{end}}

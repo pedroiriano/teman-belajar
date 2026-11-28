@@ -2,8 +2,10 @@ package coursereview
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 type mockRepository struct {
@@ -124,9 +126,20 @@ func (m *mockRepository) GetProgramIDBySlug(_ context.Context, slug string) (str
 	return id, nil
 }
 
+type mockEnrollmentChecker struct {
+	enrolledUsers map[string]bool
+}
+
+func (m *mockEnrollmentChecker) IsUserEnrolledInProgram(_ context.Context, userSubject, programSlug string) (bool, error) {
+	if m.enrolledUsers == nil {
+		return false, nil
+	}
+	return m.enrolledUsers[userSubject+":"+programSlug], nil
+}
+
 func TestSubmitReview(t *testing.T) {
 	repo := newMockRepository()
-	svc := NewService(repo)
+	svc := NewService(repo, nil)
 	ctx := context.Background()
 
 	// 1. Invalid rating
@@ -187,11 +200,40 @@ func TestSubmitReview(t *testing.T) {
 	if res2.Rating != 4 {
 		t.Errorf("expected updated rating 4, got %d", res2.Rating)
 	}
+
+	// 6. Enrollment gating: user not enrolled
+	checker := &mockEnrollmentChecker{
+		enrolledUsers: map[string]bool{
+			"user-enrolled:pelatihan-go": true,
+		},
+	}
+	gatedSvc := NewService(repo, checker)
+	_, err = gatedSvc.SubmitReview(ctx, "user-not-enrolled", "Joko", "pelatihan-go", ReviewInput{
+		Rating:  5,
+		Title:   "Bagus",
+		Content: "Mencoba mengirim ulasan tanpa terdaftar.",
+	})
+	if err != ErrNotEnrolled {
+		t.Fatalf("expected ErrNotEnrolled, got %v", err)
+	}
+
+	// 7. Enrollment gating: user is enrolled
+	res3, err := gatedSvc.SubmitReview(ctx, "user-enrolled", "Joko Terdaftar", "pelatihan-go", ReviewInput{
+		Rating:  5,
+		Title:   "Resmi Terdaftar",
+		Content: "Ulasan dari peserta resmi yang terkonfirmasi.",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error for enrolled user: %v", err)
+	}
+	if res3.AuthorName != "Joko Terdaftar" {
+		t.Errorf("expected author Joko Terdaftar, got %s", res3.AuthorName)
+	}
 }
 
 func TestGetPublicReviewsAndSummary(t *testing.T) {
 	repo := newMockRepository()
-	svc := NewService(repo)
+	svc := NewService(repo, nil)
 	ctx := context.Background()
 
 	_, _ = svc.SubmitReview(ctx, "user-1", "Budi", "pelatihan-go", ReviewInput{
@@ -226,7 +268,7 @@ func TestGetPublicReviewsAndSummary(t *testing.T) {
 
 func TestAdminModeration(t *testing.T) {
 	repo := newMockRepository()
-	svc := NewService(repo)
+	svc := NewService(repo, nil)
 	ctx := context.Background()
 
 	rev, _ := svc.SubmitReview(ctx, "user-1", "Budi", "pelatihan-go", ReviewInput{
@@ -256,5 +298,44 @@ func TestAdminModeration(t *testing.T) {
 	}
 	if len(adm.Reviews) != 1 || adm.Reviews[0].Status != StatusHidden {
 		t.Errorf("unexpected admin reviews: %+v", adm.Reviews)
+	}
+}
+
+func TestEditingReviewPreservesModeration(t *testing.T) {
+	for _, status := range []Status{StatusHidden, StatusFlagged, StatusPublished} {
+		t.Run(string(status), func(t *testing.T) {
+			repo := newMockRepository()
+			svc := NewService(repo, nil)
+			first, err := svc.SubmitReview(context.Background(), "reviewer", "Peserta", "pelatihan-go", ReviewInput{Rating: 4, Content: "Materi awal"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo.reviews[first.ID].Status = status
+			edited, err := svc.SubmitReview(context.Background(), "reviewer", "Peserta", "pelatihan-go", ReviewInput{Rating: 3, Content: "Materi diperbarui"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if edited.Status != status || edited.ID != first.ID || len(repo.reviews) != 1 {
+				t.Fatalf("moderation or identity lost: %+v", edited)
+			}
+		})
+	}
+}
+
+func TestReviewUnicodeValidation(t *testing.T) {
+	short := ReviewInput{Rating: 5, Content: "好好"}
+	if short.Validate() != ErrInvalidContent {
+		t.Fatal("two Unicode characters must not pass five-character minimum")
+	}
+	valid := ReviewInput{Rating: 5, Content: strings.Repeat("好", 2000), Title: strings.Repeat("好", 201)}
+	if err := valid.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if !utf8.ValidString(valid.Title) || utf8.RuneCountInString(valid.Title) != 200 {
+		t.Fatal("title must remain valid UTF-8 after truncation")
+	}
+	tooLong := ReviewInput{Rating: 5, Content: strings.Repeat("好", 2001)}
+	if tooLong.Validate() != ErrInvalidContent {
+		t.Fatal("character maximum not enforced")
 	}
 }

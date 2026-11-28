@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type Status string
@@ -21,21 +22,22 @@ var (
 	ErrInvalidStatus   = errors.New("invalid review status")
 	ErrUnauthorized    = errors.New("unauthorized to perform review operation")
 	ErrProgramNotFound = errors.New("training program not found")
+	ErrNotEnrolled     = errors.New("hanya peserta terdaftar atau yang telah menyelesaikan pelatihan yang dapat memberikan ulasan")
 )
 
 type Review struct {
-	ID             string     `json:"id"`
-	ProgramID      string     `json:"program_id"`
-	ProgramSlug    string     `json:"program_slug"`
-	MoodleCourseID *int64     `json:"moodle_course_id,omitempty"`
-	UserSubject    string     `json:"user_subject"`
-	AuthorName     string     `json:"author_name"`
-	Rating         int        `json:"rating"`
-	Title          string     `json:"title"`
-	Content        string     `json:"content"`
-	Status         Status     `json:"status"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID             string    `json:"id"`
+	ProgramID      string    `json:"program_id"`
+	ProgramSlug    string    `json:"program_slug"`
+	MoodleCourseID *int64    `json:"moodle_course_id,omitempty"`
+	UserSubject    string    `json:"user_subject"`
+	AuthorName     string    `json:"author_name"`
+	Rating         int       `json:"rating"`
+	Title          string    `json:"title"`
+	Content        string    `json:"content"`
+	Status         Status    `json:"status"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type StarDistribution struct {
@@ -60,11 +62,11 @@ func (in *ReviewInput) Validate() error {
 		return ErrInvalidRating
 	}
 	content := strings.TrimSpace(in.Content)
-	if len(content) < 5 || len(content) > 2000 {
+	if utf8.RuneCountInString(content) < 5 || utf8.RuneCountInString(content) > 2000 {
 		return ErrInvalidContent
 	}
-	if len(in.Title) > 200 {
-		in.Title = in.Title[:200]
+	if utf8.RuneCountInString(in.Title) > 200 {
+		in.Title = string([]rune(in.Title)[:200])
 	}
 	in.Content = content
 	in.Title = strings.TrimSpace(in.Title)
@@ -79,12 +81,14 @@ type ListFilter struct {
 }
 
 type AdminFilter struct {
-	ProgramSlug string
-	Status      string
-	Rating      *int
-	Query       string
-	Page        int
-	PageSize    int
+	SortBy        string
+	SortDirection string
+	ProgramSlug   string
+	Status        string
+	Rating        *int
+	Query         string
+	Page          int
+	PageSize      int
 }
 
 type Pagination struct {

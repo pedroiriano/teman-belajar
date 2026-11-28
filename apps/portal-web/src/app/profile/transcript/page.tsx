@@ -7,7 +7,10 @@ import { authOptions } from "@/lib/auth";
 import { getBackendAccessToken } from "@/lib/server-auth";
 import { getLearnerTranscript } from "@/lib/transcript";
 import { TranscriptActions } from "@/components/learning/transcript-actions";
+import { TranscriptTable } from "@/components/learning/transcript-table";
 import { PortalIcon } from "@/components/portal-icon";
+import { Pagination } from "@/components/techwind";
+import type { TranscriptCourseItem } from "@/lib/transcript";
 
 export const metadata: Metadata = {
   title: "Transkrip Pembelajaran & Kompetensi Resmi",
@@ -24,7 +27,7 @@ function formatDate(timestamp?: number) {
   });
 }
 
-export default async function LearnerTranscriptPage() {
+export default async function LearnerTranscriptPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await getServerSession(authOptions);
   if (!session) {
     redirect("/api/auth/signin?callbackUrl=/profile/transcript");
@@ -61,10 +64,26 @@ export default async function LearnerTranscriptPage() {
   }
 
   const { document_number, issued_at, learner, summary, courses } = transcript;
+  const params = await searchParams;
+  const sortColumns: { key: keyof TranscriptCourseItem; label: string }[] = [
+    {key:"short_name",label:"Kode"}, {key:"course_name",label:"Nama Kursus / Pelatihan"}, {key:"category",label:"Kategori"},
+    {key:"progress",label:"Progres"}, {key:"final_grade",label:"Nilai Akhir"}, {key:"certificate_code",label:"Kode Sertifikat"},
+  ];
+  const sortKey = sortColumns.find(col=>col.key===params.sort)?.key ?? "course_name";
+  const direction = params.direction === "desc" ? "desc" : "asc";
+  const size = [10,20,50].includes(Number(params.page_size)) ? Number(params.page_size) : 10;
+  const pages = Math.max(1, Math.ceil(courses.length / size));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.page)) || 1));
+  const sortedCourses = [...courses].sort((a,b) => {
+    const left = a[sortKey]; const right = b[sortKey];
+    const difference = typeof left === "number" && typeof right === "number" ? left - right : String(left ?? "").localeCompare(String(right ?? ""),"id",{numeric:true});
+    return difference * (direction === "asc" ? 1 : -1);
+  });
+  const tableHref = (nextPage:number, nextSize=size, key=sortKey, order=direction) => `/profile/transcript?${new URLSearchParams({page:String(nextPage),page_size:String(nextSize),sort:key,direction:order})}`;
   const issueDateFormatted = formatDate(issued_at);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-8 print:py-0 print:bg-white text-slate-900 dark:text-slate-100">
+    <div className="portal-transcript min-h-screen bg-slate-50 dark:bg-slate-950 py-8 print:py-0 print:bg-white text-slate-900 dark:text-slate-100">
       {/* Print Specific CSS Override */}
       <style dangerouslySetInnerHTML={{
         __html: `
@@ -90,6 +109,7 @@ export default async function LearnerTranscriptPage() {
         {/* Action Header: Back, Print & Copy (Hidden on Print) */}
         <TranscriptActions documentNumber={document_number} />
 
+        {transcript.warnings?.length > 0 && <div role="status" className="portal-surface p-4 text-sm"><strong>Data belum lengkap</strong><ul className="list-disc pl-5">{transcript.warnings.map(message => <li key={message}>{message}</li>)}</ul><p>Data yang tersedia tetap ditampilkan. Perbarui sebelum menggunakan cetakan sebagai bukti.</p></div>}
         {/* The Official Document Paper */}
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 md:p-12 shadow-md print:shadow-none print:border-0 print:p-4 print:bg-white print:text-black">
           {/* Institutional Kop Surat Header */}
@@ -184,23 +204,19 @@ export default async function LearnerTranscriptPage() {
               </span>
             </h3>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+            <TranscriptTable courses={courses} />
+            <div className="hidden overflow-x-auto print:block">
+              <table data-table-kind="transcript-print" className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b-2 border-slate-200 dark:border-slate-700 print:border-slate-300 bg-slate-100/70 dark:bg-slate-800/60 print:bg-slate-100 text-slate-700 dark:text-slate-300 print:text-slate-800">
-                    <th className="py-2.5 px-3 font-bold w-8 text-center">No</th>
-                    <th className="py-2.5 px-3 font-bold">Kode</th>
-                    <th className="py-2.5 px-3 font-bold">Nama Kursus / Pelatihan</th>
-                    <th className="py-2.5 px-3 font-bold">Kategori</th>
-                    <th className="py-2.5 px-3 font-bold text-center">Progres</th>
-                    <th className="py-2.5 px-3 font-bold text-center">Nilai Akhir</th>
-                    <th className="py-2.5 px-3 font-bold">Kode Sertifikat</th>
+                    <th scope="col" className="py-2.5 px-3 font-bold w-8 text-center">No</th>
+                    {sortColumns.map(col=><th key={col.key} scope="col" className="py-2.5 px-3 font-bold" aria-sort={sortKey===col.key ? direction==="asc"?"ascending":"descending" : "none"}><Link href={tableHref(1,size,col.key,sortKey===col.key&&direction==="asc"?"desc":"asc")} scroll={false} className="inline-flex items-center gap-1" aria-label={`Urutkan berdasarkan ${col.label}`}>{col.label}<span aria-hidden="true" className="print:hidden">{sortKey===col.key?direction==="asc"?"↑":"↓":"↕"}</span></Link></th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 print:divide-slate-200">
                   {courses.length > 0 ? (
-                    courses.map((c, idx) => (
-                      <tr key={c.course_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 print:hover:bg-transparent">
+                    sortedCourses.map((c, idx) => (
+                      <tr key={c.course_id} className={`${idx >= (page - 1) * size && idx < page * size ? "" : "hidden print:table-row"} hover:bg-slate-50/50 dark:hover:bg-slate-800/30 print:hover:bg-transparent`}>
                         <td className="py-3 px-3 text-center text-slate-400 print:text-slate-500 font-medium">
                           {idx + 1}
                         </td>
@@ -216,31 +232,23 @@ export default async function LearnerTranscriptPage() {
                           {c.category || "Umum"}
                         </td>
                         <td className="py-3 px-3 text-center font-bold">
-                          {c.completed ? (
-                            <span className="inline-flex items-center gap-1 text-teal-600 dark:text-teal-400 print:text-teal-700">
-                              <PortalIcon name="check" className="h-3 w-3" />
-                              <span>100% (Lulus)</span>
-                            </span>
-                          ) : (
-                            <span className="text-amber-600 dark:text-amber-400 print:text-amber-700">
-                              {Math.round(c.progress)}%
-                            </span>
-                          )}
+                          <span>{c.progress_available ? `${Math.round(c.progress)}%` : "Belum tersedia"}</span>
+                          {c.completed && <span className="block text-teal-700 dark:text-teal-300 print:text-teal-700">Selesai formal</span>}
                         </td>
                         <td className="py-3 px-3 text-center font-mono font-extrabold text-slate-800 dark:text-slate-200 print:text-slate-800">
-                          {c.final_grade && c.final_grade !== "-" ? c.final_grade : "-"}
+                          {c.final_grade && c.final_grade !== "-" ? c.final_grade : "Belum tersedia"}
                         </td>
                         <td className="py-3 px-3 font-mono text-[11px]">
-                          {c.certificate_code ? (
+                          {c.certificate_code && c.verification_url ? (
                             <Link
-                              href={`/certificates/verify?code=${encodeURIComponent(c.certificate_code)}`}
+                              href={c.verification_url}
                               target="_blank"
                               className="font-bold text-teal-600 dark:text-teal-400 hover:underline print:text-black print:no-underline"
                             >
                               {c.certificate_code}
                             </Link>
                           ) : (
-                            <span className="text-slate-400 print:text-slate-500">-</span>
+                            <span className="text-slate-400 print:text-slate-500">{c.certificate_code || "Belum tersedia"}</span>
                           )}
                         </td>
                       </tr>
@@ -255,8 +263,16 @@ export default async function LearnerTranscriptPage() {
                 </tbody>
               </table>
             </div>
+            <div className="hidden">
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span>Data per halaman</span>{[10,20,50].map(value=><Link key={value} href={tableHref(1,value)} scroll={false} aria-current={size===value?"true":undefined} className={size===value?"portal-filter-active":"portal-filter"}>{value}</Link>)}</div>
+              <Pagination path="/profile/transcript" getHref={nextPage=>tableHref(nextPage)} pagination={{page,page_size:size,total:courses.length,total_pages:pages}} />
+            </div>
           </div>
 
+          <div className="mt-4 text-xs text-[var(--portal-muted)] print:text-slate-600">
+            <p>Progres aktivitas, nilai akhir, kelulusan formal, dan tanggal penerbitan sertifikat merupakan data berbeda. Nilai akhir dinormalisasi ke skala 0–100; data tanpa bukti sumber ditandai Belum tersedia.</p>
+            <ul className="mt-2 space-y-1">{courses.map(c=><li key={c.course_id}><strong>{c.course_name}</strong>: selesai formal {c.completed_at ? new Date(c.completed_at*1000).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"}) : "Belum tersedia"}; sertifikat terbit {c.certificate_issued_at ? new Date(c.certificate_issued_at*1000).toLocaleDateString("id-ID",{timeZone:"Asia/Jakarta"}) : "Belum tersedia"}.</li>)}</ul>
+          </div>
           {/* Cumulative Metrics Box */}
           <div className="mt-8 border-t border-slate-200 dark:border-slate-800 print:border-slate-300 pt-6">
             <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 print:text-slate-800 mb-3">
@@ -276,23 +292,23 @@ export default async function LearnerTranscriptPage() {
                   Akumulasi Jam Belajar
                 </span>
                 <span className="block text-xl font-black text-slate-900 dark:text-white print:text-black mt-0.5">
-                  {summary.total_learning_hours} Jam
+                  {summary.learning_hours_available ? `${summary.total_learning_hours} Jam` : "Belum tersedia"}
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 print:bg-slate-50 print:border-slate-200">
                 <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 print:text-slate-600">
-                  Rata-rata Skor Kelulusan
+                  Rata-rata Nilai Akhir (0–100)
                 </span>
                 <span className="block text-xl font-black text-slate-900 dark:text-white print:text-black mt-0.5">
-                  {summary.average_score > 0 ? summary.average_score.toFixed(1) : "-"}
+                  {summary.average_score_available ? summary.average_score.toFixed(1) : "Belum tersedia"}
                 </span>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 print:bg-slate-50 print:border-slate-200">
                 <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 print:text-slate-600">
-                  Sertifikat Resmi Diraih
+                  Sertifikat Terbit
                 </span>
                 <span className="block text-xl font-black text-teal-600 dark:text-teal-400 print:text-teal-700 mt-0.5">
-                  {summary.total_certificates} Dokumen
+                  {summary.certificates_available ? `${summary.total_certificates} Dokumen` : "Belum tersedia"}
                 </span>
               </div>
             </div>
@@ -305,7 +321,7 @@ export default async function LearnerTranscriptPage() {
                 Catatan Keabsahan Transkrip Elektronik:
               </p>
               <p className="leading-relaxed text-[11px]">
-                Dokumen transkrip ini diterbitkan secara elektronik oleh platform <strong>Teman Belajar LXP</strong> dan terintegrasi secara otomatis dengan <strong>Moodle LMS</strong>. Keabsahan sertifikat dan kelulusan dapat diverifikasi mandiri oleh publik melalui tautan resmi:
+                Dokumen transkrip ini diterbitkan secara elektronik oleh platform <strong>Teman Belajar LXP</strong> dan terintegrasi secara otomatis dengan <strong>Moodle LMS</strong>. Verifikasi publik tersedia hanya untuk sertifikat yang diizinkan penerbit. Sertifikat privat diverifikasi melalui Moodle atau pengelola pelatihan:
               </p>
               <p className="font-mono text-[11px] text-teal-600 dark:text-teal-400 print:text-black font-semibold">
                 http://localhost:3100/certificates/verify

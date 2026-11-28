@@ -106,6 +106,12 @@ func (r *EngagementRepository) UpsertRecentView(ctx context.Context, userKey str
 		return engagement.RecentView{}, err
 	}
 	defer func() { _ = tx.Rollback() }() // #nosec G104 -- defer rollback error is safe to ignore as transaction is already committed or context is canceled
+	if target.Type == engagement.TargetKnowledge {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO engagement_knowledge_reads(user_subject,article_id,first_read_at)
+ VALUES($1,$2,NOW()) ON CONFLICT DO NOTHING`, userKey, target.ID); err != nil {
+			return engagement.RecentView{}, err
+		}
+	}
 	row := engagement.RecentView{ID: uuid.NewString(), UserKey: userKey, Target: target}
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO engagement_recent_views (id, user_subject, target_type, target_id)

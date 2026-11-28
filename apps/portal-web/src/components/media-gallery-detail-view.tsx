@@ -1,5 +1,8 @@
 "use client";
 
+import { PagedCards } from "@/components/techwind/paged-cards";
+
+
 import { useState } from "react";
 import Link from "next/link";
 import { PortalIcon } from "@/components/portal-icon";
@@ -137,7 +140,7 @@ export function MediaGalleryDetailView({ collection }: MediaGalleryDetailViewPro
                     Klik untuk memperbesar
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <PagedCards label={collection.title} className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   {items.map((item, idx) => (
                     <div
                       key={item.id}
@@ -146,6 +149,7 @@ export function MediaGalleryDetailView({ collection }: MediaGalleryDetailViewPro
                       onClick={() => openLightboxAtIndex(idx)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
                           openLightboxAtIndex(idx);
                         }
                       }}
@@ -170,7 +174,7 @@ export function MediaGalleryDetailView({ collection }: MediaGalleryDetailViewPro
                       )}
                     </div>
                   ))}
-                </div>
+                </PagedCards>
               </div>
             )}
           </div>

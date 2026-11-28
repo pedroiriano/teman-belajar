@@ -8,12 +8,17 @@ import (
 type ContentType string
 
 const (
-	ContentTypeCourse        ContentType = "course"
-	ContentTypeKnowledge     ContentType = "knowledge"
-	ContentTypeNews          ContentType = "news"
-	ContentTypeAnnouncement  ContentType = "announcement"
-	ContentTypeFAQ           ContentType = "faq"
-	ContentTypeMicrolearning ContentType = "microlearning"
+	ContentTypeCourse          ContentType = "course"
+	ContentTypeKnowledge       ContentType = "knowledge"
+	ContentTypeNews            ContentType = "news"
+	ContentTypeAnnouncement    ContentType = "announcement"
+	ContentTypeFAQ             ContentType = "faq"
+	ContentTypeMicrolearning   ContentType = "microlearning"
+	ContentTypeTrainingProgram ContentType = "training_program"
+	ContentTypeLearningPath    ContentType = "learning_path"
+	ContentTypeLearningJourney ContentType = "learning_journey"
+	ContentTypeWebinar         ContentType = "webinar"
+	ContentTypeMediaCollection ContentType = "media_collection"
 )
 
 type Sort string

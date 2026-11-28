@@ -74,7 +74,22 @@ func (f *fakeRepo) HasActiveUsages(_ context.Context, id string) (bool, error) {
 	}
 	return false, nil
 }
+func (f *fakeRepo) GetActiveUsagesDetail(_ context.Context, id string) ([]MediaUsageDetail, error) {
+	var details []MediaUsageDetail
+	for _, usage := range f.usages {
+		if usage.MediaID == id {
+			details = append(details, MediaUsageDetail{
+				EntityType:  usage.EntityType,
+				EntityID:    usage.EntityID,
+				EntityTitle: "Entitas Terkait",
+				UsageRole:   usage.UsageRole,
+			})
+		}
+	}
+	return details, nil
+}
 func (f *fakeRepo) UsageEntityExists(context.Context, string, string) (bool, error) {
+
 	return f.entityExists, nil
 }
 func (f *fakeRepo) AttachUsage(_ context.Context, usage MediaUsage) error {
@@ -247,4 +262,45 @@ func TestAttachRejectsMissingOwner(t *testing.T) {
 	}
 }
 
+func TestGetAssetUsages(t *testing.T) {
+	repo := newFakeRepo()
+	assetID := "6c661d13-1488-4af8-8bf7-72383396a130"
+	repo.assets[assetID] = &MediaAsset{ID: assetID, Status: StatusActive}
+	svc := NewService(repo, newFakeStorage(), fakeAudit{}, "media", MaxObjectBytes)
+
+	// Initially no usages
+	summary, err := svc.GetAssetUsages(context.Background(), assetID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if summary.IsInUse || summary.UsageCount != 0 || len(summary.Usages) != 0 {
+		t.Fatalf("expected no usages, got: %+v", summary)
+	}
+
+	// Attach usage
+	err = svc.AttachUsage(context.Background(), assetID, "news", "b3bd8919-a5cc-47d6-9a5b-f97cb7c4063f", "inline", 0, "actor")
+	if err != nil {
+		t.Fatalf("unexpected error attaching usage: %v", err)
+	}
+
+	// Now check usages
+	summary, err = svc.GetAssetUsages(context.Background(), assetID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !summary.IsInUse || summary.UsageCount != 1 || len(summary.Usages) != 1 {
+		t.Fatalf("expected 1 usage, got: %+v", summary)
+	}
+	if summary.Usages[0].EntityType != "news" || summary.Usages[0].UsageRole != "inline" {
+		t.Fatalf("unexpected usage detail: %+v", summary.Usages[0])
+	}
+
+	// Cannot archive while in use
+	err = svc.ArchiveAsset(context.Background(), assetID, "actor")
+	if !errors.Is(err, ErrAssetInUse) {
+		t.Fatalf("expected ErrAssetInUse, got: %v", err)
+	}
+}
+
 func pointer(value string) *string { return &value }
+

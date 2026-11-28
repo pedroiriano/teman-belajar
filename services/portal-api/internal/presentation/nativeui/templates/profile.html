@@ -1,0 +1,59 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">Profil Akun</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Identitas Terfederasi · Keycloak SSO</p>
+      <h1>{{.Profile.DisplayName}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/my-learning">Koleksi Saya</a>
+    <a class="filter" href="/dashboard">Dasbor</a>
+    <a class="filter" href="/profile" aria-current="page">Profil</a>
+    <a class="filter" href="/profile/jp">Target JP ASN</a>
+    <a class="filter" href="/profile/transcript">Transkrip</a>
+    <a class="filter" href="/notifications">Notifikasi</a>
+  </div>
+</header>
+
+<div class="card-grid catalog-overview-grid">
+  <section class="panel" aria-labelledby="identity-card-title">
+    <h2 id="identity-card-title">Informasi akun</h2>
+    <dl class="passport-facts">
+      <div><dt>Nama lengkap</dt><dd><strong>{{.Profile.DisplayName}}</strong></dd></div>
+      {{if .Profile.Username}}<div><dt>Nama pengguna</dt><dd><code>{{.Profile.Username}}</code></dd></div>{{end}}
+      {{if .Profile.Email}}<div><dt>Surel resmi</dt><dd>{{.Profile.Email}}</dd></div>{{end}}
+      <div><dt>Peran akses (RBAC)</dt><dd>
+        {{if .Profile.Roles}}{{range .Profile.Roles}}<span class="status-pill">{{.}}</span> {{end}}{{else}}Learner{{end}}
+      </dd></div>
+      <div><dt>Status sesi keamanan</dt><dd><span class="live-dot" aria-hidden="true"></span> {{if .Profile.SecurityReady}}Sesi OIDC aktif &amp; terverifikasi{{else}}Sesi aktif di Native BFF{{end}}</dd></div>
+    </dl>
+  </section>
+
+  <section class="panel" aria-labelledby="moodle-sync-title">
+    <h2 id="moodle-sync-title">Integrasi Moodle LMS</h2>
+    {{if .Profile.MoodleLinked}}
+    <dl class="passport-facts">
+      <div><dt>Status pemetaan</dt><dd><span class="live-dot" aria-hidden="true"></span> Terhubung ke Moodle LMS</dd></div>
+      <div><dt>Akun Moodle</dt><dd><code>{{.Profile.MoodleUser}}</code></dd></div>
+      {{if .Profile.MoodleEmail}}<div><dt>Surel Moodle</dt><dd>{{.Profile.MoodleEmail}}</dd></div>{{end}}
+    </dl>
+    {{else}}
+    <p class="subtle">{{if .Profile.MoodleWarning}}{{.Profile.MoodleWarning}}{{else}}Pemetaan akun Moodle akan aktif otomatis saat Anda mengikuti pelatihan formal pertama.{{end}}</p>
+    {{end}}
+    <div class="sticky-actions">
+      <a class="button button-primary" href="/profile/transcript">Buka Transkrip &amp; Sertifikat</a>
+      <form method="post" action="/auth/logout">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="button button-quiet">Keluar dari sesi SSO</button>
+      </form>
+    </div>
+  </section>
+</div>
+{{end}}

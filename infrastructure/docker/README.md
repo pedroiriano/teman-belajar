@@ -67,6 +67,8 @@ Alias Makefile: `make docker-config`, `make up`, `make status`, `make logs`, `ma
 - Grafana teknis: `http://localhost:3102`
 - Portal PostgreSQL: `127.0.0.1:25432`
 - Moodle PostgreSQL: `127.0.0.1:25433`
+- AI Vector PostgreSQL (`pgvector`): `127.0.0.1:25434`
+- Ollama (internal CPU-only): `http://ollama:11434` (tanpa port host)
 - Redis: `127.0.0.1:26379`
 
 ## Kondisi Status yang Benar

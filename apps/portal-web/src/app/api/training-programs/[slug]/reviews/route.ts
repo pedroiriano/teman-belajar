@@ -1,106 +1,26 @@
-import { NextResponse } from "next/server";
-import { getBackendAccessToken } from "@/lib/server-auth";
+import { NextRequest, NextResponse } from "next/server";
+import { proxyEngagementRequest } from "@/lib/engagement/proxy";
 
-function apiBase() {
-  return process.env.PORTAL_API_INTERNAL_URL;
-}
-
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ slug: string }> }
-) {
+type Context = { params: Promise<{ slug: string }> };
+const headers = { "Cache-Control": "no-store" };
+export async function GET(request: NextRequest, { params }: Context) {
   const { slug } = await params;
-  const base = apiBase();
-  if (!base) {
-    return NextResponse.json({ error: "Portal API base unavailable" }, { status: 503 });
-  }
-
-  const url = new URL(request.url);
-  const search = url.searchParams.toString();
-  const targetUrl = `${base}/api/v1/training-programs/${encodeURIComponent(slug)}/reviews${search ? `?${search}` : ""}`;
-
+  const base = process.env.PORTAL_API_INTERNAL_URL;
+  if (!base) return NextResponse.json({ error: "Layanan ulasan belum siap" }, { status: 503, headers });
   try {
-    const res = await fetch(targetUrl, { cache: "no-store" });
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
-  } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to fetch reviews" },
-      { status: 500 }
-    );
-  }
+    const response = await fetch(`${base}/api/v1/training-programs/${encodeURIComponent(slug)}/reviews${new URL(request.url).search}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    return NextResponse.json(await response.json(), { status: response.status, headers });
+  } catch { return NextResponse.json({ error: "Ulasan belum dapat dimuat" }, { status: 503, headers }); }
 }
-
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ slug: string }> }
-) {
+export async function POST(request: NextRequest, { params }: Context) {
   const { slug } = await params;
-  const [base, token] = [apiBase(), await getBackendAccessToken()];
-  if (!base) {
-    return NextResponse.json({ error: "Portal API base unavailable" }, { status: 503 });
-  }
-  if (!token) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    const body = await request.json();
-    const res = await fetch(
-      `${base}/api/v1/training-programs/${encodeURIComponent(slug)}/reviews`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-        cache: "no-store",
-      }
-    );
-    const data = await res.json();
-    return NextResponse.json(data, { status: res.status });
-  } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to submit review" },
-      { status: 500 }
-    );
-  }
+  if (Number(request.headers.get("content-length")) > 65536) return NextResponse.json({ error: "Ulasan terlalu panjang" }, { status: 413, headers });
+  let body: unknown;
+  try { const text = await request.text(); if (new TextEncoder().encode(text).length > 65536) return NextResponse.json({ error: "Ulasan terlalu panjang" }, { status: 413, headers }); body = JSON.parse(text); }
+  catch { return NextResponse.json({ error: "Format ulasan tidak valid" }, { status: 422, headers }); }
+  return proxyEngagementRequest(request, `/api/v1/training-programs/${encodeURIComponent(slug)}/reviews`, { method: "POST", body: JSON.stringify(body) });
 }
-
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ slug: string }> }
-) {
+export async function DELETE(request: NextRequest, { params }: Context) {
   const { slug } = await params;
-  const [base, token] = [apiBase(), await getBackendAccessToken()];
-  if (!base) {
-    return NextResponse.json({ error: "Portal API base unavailable" }, { status: 503 });
-  }
-  if (!token) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  try {
-    const res = await fetch(
-      `${base}/api/v1/training-programs/${encodeURIComponent(slug)}/reviews/my`,
-      {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-        cache: "no-store",
-      }
-    );
-    if (res.status === 204) {
-      return new NextResponse(null, { status: 204 });
-    }
-    const data = await res.json().catch(() => ({}));
-    return NextResponse.json(data, { status: res.status });
-  } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to delete review" },
-      { status: 500 }
-    );
-  }
+  return proxyEngagementRequest(request, `/api/v1/training-programs/${encodeURIComponent(slug)}/reviews/my`, { method: "DELETE" });
 }

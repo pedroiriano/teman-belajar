@@ -8,7 +8,7 @@ async function getAnnouncements() {
   if (!API_BASE) return { data: [], error: true };
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/announcements`, { next: { revalidate: 60 } });
+    const res = await fetch(`${API_BASE}/api/v1/announcements`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return { data: [], error: true };
     const payload = await res.json();
     return { ...payload, data: Array.isArray(payload.data) ? payload.data : [] };

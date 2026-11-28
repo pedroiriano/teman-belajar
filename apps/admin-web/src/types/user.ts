@@ -7,6 +7,7 @@ export interface KeycloakUser {
   enabled: boolean;
   emailVerified: boolean;
   createdTimestamp?: number;
+  requiredActions?: string[];
   attributes?: Record<string, string[]>;
 }
 

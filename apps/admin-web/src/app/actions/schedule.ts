@@ -1,5 +1,7 @@
 "use server";
 
+import { scheduleEventFromApi } from "@/lib/schedule-model";
+import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { getServerAccessToken } from "@/lib/server-auth";
@@ -37,6 +39,7 @@ export async function getScheduleEventsAction(
         "Content-Type": "application/json",
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
     });
 
     if (!res.ok) {
@@ -47,7 +50,7 @@ export async function getScheduleEventsAction(
     const payload = await res.json();
     return {
       success: true,
-      data: payload.data || [],
+      data: Array.isArray(payload.data) ? payload.data.map(scheduleEventFromApi) : [],
       conflictCount: payload.conflict_count || 0,
     };
   } catch {
@@ -82,9 +85,14 @@ export async function createScheduleEventAction(
     return { success: false, error: "Waktu publikasi wajib dipilih" };
   }
 
+  const publishTime = new Date(`${input.targetDate}T${input.targetTime}:00+07:00`).getTime();
+  if (!Number.isFinite(publishTime) || publishTime <= Date.now()) return { success: false, error: "Pilih waktu publikasi mendatang dalam WIB." };
+
   try {
     const res = await fetch(`${API_BASE}/api/v1/admin/schedules`, {
       method: "POST",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -109,7 +117,8 @@ export async function createScheduleEventAction(
     }
 
     const created = await res.json();
-    return { success: true, data: created };
+    revalidatePath("/dashboard/schedule");
+    return { success: true, data: scheduleEventFromApi(created) };
   } catch {
     return { success: false, error: "Gagal menghubungi layanan jadwal publikasi" };
   }
@@ -127,8 +136,10 @@ export async function cancelScheduleEventAction(id: string): Promise<{ success: 
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/schedules/${id}/cancel`, {
+    const res = await fetch(`${API_BASE}/api/v1/admin/schedules/${encodeURIComponent(id)}/cancel`, {
       method: "POST",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -140,6 +151,7 @@ export async function cancelScheduleEventAction(id: string): Promise<{ success: 
       return { success: false, error: err.detail || err.title || "Gagal membatalkan jadwal" };
     }
 
+    revalidatePath("/dashboard/schedule");
     return { success: true };
   } catch {
     return { success: false, error: "Gagal menghubungi layanan pembatalan jadwal" };
@@ -160,8 +172,10 @@ export async function publishNowScheduleAction(
   }
 
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/schedules/${id}/publish-now`, {
+    const res = await fetch(`${API_BASE}/api/v1/admin/schedules/${encodeURIComponent(id)}/publish-now`, {
       method: "POST",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -174,7 +188,8 @@ export async function publishNowScheduleAction(
     }
 
     const data = await res.json();
-    return { success: true, data };
+    revalidatePath("/dashboard/schedule");
+    return { success: true, data: scheduleEventFromApi(data) };
   } catch {
     return { success: false, error: "Gagal menghubungi layanan publikasi instan" };
   }
@@ -203,6 +218,7 @@ export async function getScheduleCandidatesAction(
         "Content-Type": "application/json",
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
     });
 
     if (!res.ok) {

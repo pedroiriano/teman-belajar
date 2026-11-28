@@ -27,7 +27,7 @@ if ($failures.Count -eq 0) {
     }
 
     $agents = Get-Content -LiteralPath (Join-Path $repositoryRoot "AGENTS.md") -Raw
-    foreach ($marker in @('Teman Belajar', 'Do not query Moodle database directly', 'Secrets must never be committed', 'Next.js `16.3.0`', 'Docker Local Environment', 'UI Template Governance')) {
+    foreach ($marker in @('Teman Belajar', 'Do not query Moodle database directly', 'Secrets must never be committed', 'Next.js `16.4.6`', 'Docker Local Environment', 'UI Template Governance')) {
         if (-not $agents.Contains($marker)) { $failures.Add("AGENTS.md invariant is missing: $marker") }
     }
 

@@ -1,0 +1,104 @@
+# Teman Belajar — Production Reverse Proxy (Caddy 2)
+# Governs HTTPS TLS 1.3 ingress for Portal Native UI, Admin Native UI, API, Moodle LMS, and Keycloak SSO.
+# Keep all Docker containers bound to 127.0.0.1 (AGENTS.md §3A.6); Caddy terminates TLS on public 80/443.
+#
+# Replace example domains with your approved production domains before deployment:
+#   belajar.instansi.go.id       -> Portal Publik Native UI (127.0.0.1:3100)
+#   admin.belajar.instansi.go.id -> Admin Backoffice Native UI (127.0.0.1:3101)
+#   lms.belajar.instansi.go.id   -> Moodle LMS (127.0.0.1:8182)
+#   sso.belajar.instansi.go.id   -> Keycloak OIDC IdP (127.0.0.1:8181)
+
+{
+	email security-ops@instansi.go.id
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=()"
+		-Server
+	}
+}
+
+(deny_internal_endpoints) {
+	@blocked path /metrics /metrics/* /internal/* /api/v1/internal/*
+	respond @blocked 403
+}
+
+# 1. Public Portal & Learner Native UI (+ SSE AI Assistant)
+belajar.instansi.go.id {
+	import security_headers
+	import deny_internal_endpoints
+
+	# SSE streaming endpoint: disable response buffering so tokens stream live on CPU-only Ollama
+	@ai_stream path /api/public/assistant/chat
+	handle @ai_stream {
+		reverse_proxy 127.0.0.1:3100 {
+			flush_interval -1
+			transport http {
+				response_header_timeout 120s
+				read_timeout 120s
+			}
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	reverse_proxy 127.0.0.1:3100 {
+		header_up X-Forwarded-Proto https
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# 2. Admin / Backoffice Native UI (Optional: restrict by VPN/CIDR allowlist in production)
+admin.belajar.instansi.go.id {
+	import security_headers
+	import deny_internal_endpoints
+
+	# Uncomment to restrict Admin Web strictly to internal VPN / office CIDR ranges:
+	# @not_internal not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16
+	# respond @not_internal 403
+
+	reverse_proxy 127.0.0.1:3101 {
+		flush_interval -1
+		transport http {
+			response_header_timeout 120s
+			read_timeout 120s
+		}
+		header_up X-Forwarded-Proto https
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# 3. Moodle LMS
+lms.belajar.instansi.go.id {
+	import security_headers
+
+	reverse_proxy 127.0.0.1:8182 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Port 443
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# 4. Keycloak Central Identity Provider (SSO / OIDC)
+sso.belajar.instansi.go.id {
+	import security_headers
+
+	# Block Keycloak admin console from public internet if managed only over VPN:
+	# @kc_admin path /admin /admin/*
+	# respond @kc_admin 403
+
+	reverse_proxy 127.0.0.1:8181 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Port 443
+		header_up X-Real-IP {remote_host}
+	}
+}

@@ -16,8 +16,9 @@ var (
 type TargetType string
 
 const (
-	TargetKnowledge     TargetType = "knowledge"
-	TargetMicrolearning TargetType = "microlearning"
+	TargetKnowledge       TargetType = "knowledge"
+	TargetMicrolearning   TargetType = "microlearning"
+	TargetTrainingProgram TargetType = "training_program"
 )
 
 type Target struct {

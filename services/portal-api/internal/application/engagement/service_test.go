@@ -405,3 +405,40 @@ func TestPublicRecommendationsAndEditorialPins(t *testing.T) {
 	}
 }
 
+func TestMicrolearningRatingLifecycleAndPublication(t *testing.T) {
+	target := domain.Target{Type: domain.TargetMicrolearning, ID: "77770001-0000-0000-0000-000000000003"}
+	repo := newMemoryRepository()
+	hidden := map[domain.Target]bool{}
+	service := NewService(repo, targetResolverStub{targets: map[domain.Target]domain.ResolvedTarget{target: resolved(target, "Materi", uuid.NewString(), time.Now())}, hidden: hidden}, discoveryStub{})
+	ctx := context.Background()
+	if _, _, err := service.PutRating(ctx, "user-a", target, 0); !errors.Is(err, domain.ErrInvalidRating) {
+		t.Fatalf("invalid value accepted: %v", err)
+	}
+	if _, summary, err := service.PutRating(ctx, "user-a", target, 3); err != nil || summary.Count != 1 || summary.Average != 3 {
+		t.Fatalf("create failed: %+v %v", summary, err)
+	}
+	if _, summary, err := service.PutRating(ctx, "user-a", target, 5); err != nil || summary.Count != 1 || summary.Average != 5 {
+		t.Fatalf("update duplicated rating: %+v %v", summary, err)
+	}
+	if rating, summary, err := service.GetMyRating(ctx, "user-b", target); err != nil || rating != nil || summary.Count != 1 {
+		t.Fatalf("identity isolation failed: %+v %v", rating, err)
+	}
+	if summary, err := service.GetRatingSummary(ctx, target); err != nil || summary.Average != 5 {
+		t.Fatalf("public aggregate failed: %+v %v", summary, err)
+	}
+	hidden[target] = true
+	if _, _, err := service.PutRating(ctx, "user-a", target, 4); !errors.Is(err, domain.ErrTargetUnavailable) {
+		t.Fatalf("unpublished target accepted: %v", err)
+	}
+	delete(hidden, target)
+	if err := service.DeleteRating(ctx, "user-a", target); err != nil {
+		t.Fatal(err)
+	}
+	if summary, err := service.GetRatingSummary(ctx, target); err != nil || summary.Count != 0 {
+		t.Fatalf("delete aggregate failed: %+v %v", summary, err)
+	}
+	invalid := domain.Target{Type: "news", ID: target.ID}
+	if _, _, err := service.PutRating(ctx, "user-a", invalid, 4); !errors.Is(err, domain.ErrInvalidTarget) {
+		t.Fatalf("unapproved type accepted: %v", err)
+	}
+}

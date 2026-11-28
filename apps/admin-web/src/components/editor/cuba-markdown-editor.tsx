@@ -26,6 +26,8 @@ export interface CubaMarkdownEditorProps {
   rows?: number;
   mediaPickerSlot?: ReactNode;
   disabled?: boolean;
+  initialMode?: EditorMode;
+  onSelectionChange?: (start: number, end: number) => void;
 }
 
 type EditorMode = "write" | "preview" | "split";
@@ -42,9 +44,11 @@ export function CubaMarkdownEditor({
   rows = 14,
   mediaPickerSlot,
   disabled,
+  initialMode = "write",
+  onSelectionChange,
 }: CubaMarkdownEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [mode, setMode] = useState<EditorMode>("write");
+  const [mode, setMode] = useState<EditorMode>(initialMode);
 
   /* ── Apply result helper ──────────────────────────────────────── */
   const applyResult = useCallback(
@@ -248,7 +252,7 @@ export function CubaMarkdownEditor({
             <ModeTab active={mode === "write"} onClick={() => setMode("write")} label="Tulis">
               <AdminIcon name="edit" className="h-3 w-3" />
             </ModeTab>
-            <ModeTab active={mode === "split"} onClick={() => setMode("split")} label="Bagi">
+            <ModeTab active={mode === "split"} onClick={() => setMode("split")} label="Tulis + Pratinjau">
               <span className="text-[10px] font-black leading-none">⫽</span>
             </ModeTab>
             <ModeTab active={mode === "preview"} onClick={() => setMode("preview")} label="Pratinjau">
@@ -258,7 +262,7 @@ export function CubaMarkdownEditor({
         </div>
 
         {/* Editor Body */}
-        <div className={`cuba-editor-body ${mode === "split" ? "grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800" : ""}`}>
+        <div className={`cuba-editor-body ${mode === "split" ? "grid grid-cols-1 lg:grid-cols-2 lg:divide-x divide-slate-200 dark:divide-slate-800" : ""}`}>
           {/* Textarea */}
           {showTextarea && (
             <textarea
@@ -266,6 +270,7 @@ export function CubaMarkdownEditor({
               id={id}
               value={value}
               onChange={(e) => onChange(e.target.value)}
+              onSelect={(e) => onSelectionChange?.(e.currentTarget.selectionStart, e.currentTarget.selectionEnd)}
               onKeyDown={(e) => { handleKeyDown(e); handleTab(e); }}
               required={required}
               disabled={disabled}

@@ -1,13 +1,12 @@
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { requireAccountAdministrator, isAccountAdministrator } from "@/lib/account-management";
 import { redirect } from "next/navigation";
 import { createUserAction } from "@/app/actions/users";
 import Link from "next/link";
 import { KeycloakRole, PRODUCT_ROLES } from "@/types/user";
 
 export default async function CreateUserPage() {
-  const session = await getServerSession(authOptions);
-  if (!session?.roles?.includes("Portal Administrator")) {
+  const session = await requireAccountAdministrator("create");
+  if (!isAccountAdministrator(session.roles)) {
     redirect("/dashboard");
   }
 

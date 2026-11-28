@@ -37,7 +37,7 @@ func (s *Service) SetPinProvider(provider domain.PinProvider) {
 
 func ParseTarget(targetType, targetID string) (domain.Target, error) {
 	target := domain.Target{Type: domain.TargetType(strings.TrimSpace(targetType)), ID: strings.TrimSpace(targetID)}
-	if target.Type != domain.TargetKnowledge && target.Type != domain.TargetMicrolearning {
+	if target.Type != domain.TargetKnowledge && target.Type != domain.TargetMicrolearning && target.Type != domain.TargetTrainingProgram {
 		return domain.Target{}, domain.ErrInvalidTarget
 	}
 	parsed, err := uuid.Parse(target.ID)
@@ -113,7 +113,7 @@ func (s *Service) ListBookmarks(ctx context.Context, userKey string) ([]domain.I
 }
 
 func (s *Service) PutRating(ctx context.Context, userKey string, target domain.Target, value int) (domain.Item, domain.RatingSummary, error) {
-	if target.Type != domain.TargetKnowledge {
+	if target.Type != domain.TargetKnowledge && target.Type != domain.TargetMicrolearning {
 		return domain.Item{}, domain.RatingSummary{}, domain.ErrInvalidTarget
 	}
 	userKey, err := actor(userKey)
@@ -139,7 +139,7 @@ func (s *Service) PutRating(ctx context.Context, userKey string, target domain.T
 }
 
 func (s *Service) DeleteRating(ctx context.Context, userKey string, target domain.Target) error {
-	if target.Type != domain.TargetKnowledge {
+	if target.Type != domain.TargetKnowledge && target.Type != domain.TargetMicrolearning {
 		return domain.ErrInvalidTarget
 	}
 	userKey, err := actor(userKey)
@@ -150,7 +150,7 @@ func (s *Service) DeleteRating(ctx context.Context, userKey string, target domai
 }
 
 func (s *Service) GetMyRating(ctx context.Context, userKey string, target domain.Target) (*domain.Rating, domain.RatingSummary, error) {
-	if target.Type != domain.TargetKnowledge {
+	if target.Type != domain.TargetKnowledge && target.Type != domain.TargetMicrolearning {
 		return nil, domain.RatingSummary{}, domain.ErrInvalidTarget
 	}
 	userKey, err := actor(userKey)
@@ -169,7 +169,7 @@ func (s *Service) GetMyRating(ctx context.Context, userKey string, target domain
 }
 
 func (s *Service) GetRatingSummary(ctx context.Context, target domain.Target) (domain.RatingSummary, error) {
-	if target.Type != domain.TargetKnowledge {
+	if target.Type != domain.TargetKnowledge && target.Type != domain.TargetMicrolearning {
 		return domain.RatingSummary{}, domain.ErrInvalidTarget
 	}
 	if _, err := s.resolve(ctx, target); err != nil {

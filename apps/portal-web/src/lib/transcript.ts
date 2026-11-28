@@ -5,6 +5,9 @@ export interface TranscriptSummary {
   total_learning_hours: number;
   average_score: number;
   total_certificates: number;
+  learning_hours_available: boolean;
+  average_score_available: boolean;
+  certificates_available: boolean;
 }
 
 export interface TranscriptCourseItem {
@@ -18,6 +21,10 @@ export interface TranscriptCourseItem {
   certificate_code?: string;
   verification_url?: string;
   completed_at?: number;
+  certificate_issued_at?: number;
+  progress_available: boolean;
+  grade_state: string;
+  completion_status: string;
 }
 
 export interface TranscriptLearnerInfo {
@@ -33,6 +40,7 @@ export interface LearnerTranscript {
   learner: TranscriptLearnerInfo;
   summary: TranscriptSummary;
   courses: TranscriptCourseItem[];
+  warnings: string[];
 }
 
 export interface LearnerTranscriptResponse {

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"teman-belajar-api/internal/domain/engagement"
 	"teman-belajar-api/internal/domain/knowledge"
 	"teman-belajar-api/internal/domain/learning"
 	domain "teman-belajar-api/internal/domain/learningpath"
@@ -35,7 +34,7 @@ type WebinarReader interface {
 	Get(context.Context, webinar.Identity, int) (webinar.Session, error)
 }
 type EngagementReader interface {
-	ListRecentViews(context.Context, string, int) ([]engagement.RecentView, error)
+	KnowledgeReadEvidence(context.Context, string, []string) (map[string]bool, error)
 }
 
 type SourceAdapter struct {
@@ -151,34 +150,52 @@ func (a *SourceAdapter) Options(ctx context.Context, subject string) (domain.Opt
 }
 
 func (a *SourceAdapter) Progress(ctx context.Context, items []domain.Item, subject string) (map[string]domain.ItemProgress, map[string]string) {
+	return a.ProgressForLearner(ctx, items, domain.LearnerIdentity{Subject: subject})
+}
+func (a *SourceAdapter) ProgressForLearner(ctx context.Context, items []domain.Item, identity domain.LearnerIdentity) (map[string]domain.ItemProgress, map[string]string) {
+	subject := identity.Subject
 	out := map[string]domain.ItemProgress{}
 	prov := map[string]string{"course": "fresh", "knowledge": "fresh", "microlearning": "fresh", "webinar": "blocked_task015"}
 	for _, x := range items {
 		out[x.Key] = domain.ItemProgress{Key: x.Key, State: "not_started", Progress: 0}
 	}
-	user, e := a.courses.ResolveCurrentUser(ctx, learning.FederatedIdentity{Subject: subject})
+	needsCourse, needsKnowledge := false, false
+	for _, x := range items {
+		needsCourse = needsCourse || x.Kind == domain.KindCourse
+		needsKnowledge = needsKnowledge || x.Kind == domain.KindKnowledge
+	}
 	enrolled := map[int]learning.EnrolledCourse{}
-	if e == nil {
-		list, err := a.courses.ListUserCourses(ctx, user)
-		if err == nil {
-			for _, x := range list {
-				enrolled[x.ID] = x
+	if needsCourse {
+		user, e := a.courses.ResolveCurrentUser(ctx, learning.FederatedIdentity{Subject: subject, Username: identity.Username, Email: identity.Email})
+		if e == nil {
+			list, err := a.courses.ListUserCourses(ctx, user)
+			if err == nil {
+				for _, x := range list {
+					enrolled[x.ID] = x
+				}
+			} else {
+				prov["course"] = "degraded"
 			}
 		} else {
 			prov["course"] = "degraded"
 		}
-	} else {
-		prov["course"] = "degraded"
 	}
 	recent := map[string]bool{}
-	views, e := a.engagement.ListRecentViews(ctx, subject, 100)
-	if e != nil {
-		prov["knowledge"] = "degraded"
-	} else {
-		for _, x := range views {
-			if x.Target.Type == engagement.TargetKnowledge {
-				recent[x.Target.ID] = true
+	if needsKnowledge {
+		ids := []string{}
+		for _, item := range items {
+			if item.Kind == domain.KindKnowledge {
+				ids = append(ids, item.SourceRef)
 			}
+		}
+		var e error
+		if a.engagement == nil {
+			e = domain.ErrValidation
+		} else {
+			recent, e = a.engagement.KnowledgeReadEvidence(ctx, subject, ids)
+		}
+		if e != nil {
+			prov["knowledge"] = "degraded"
 		}
 	}
 	for _, x := range items {
@@ -204,13 +221,25 @@ func (a *SourceAdapter) Progress(ctx context.Context, items []domain.Item, subje
 			if prov["knowledge"] == "degraded" {
 				v.State = "unavailable"
 				v.Detail = "knowledge_activity_unavailable"
+			} else if article, err := a.knowledge.GetArticleByID(ctx, x.SourceRef); err != nil || article == nil || article.Status != knowledge.StatusPublished {
+				v.State = "unavailable"
+				v.Detail = "knowledge_content_unavailable"
 			} else if recent[x.SourceRef] {
 				v.Progress = 100
 				v.State = "completed"
+			} else {
+				v.State = "available"
+				v.Detail = "knowledge_read_evidence_not_recorded"
 			}
 		case domain.KindMicrolearning:
+			if _, err := a.micro.GetPublishedByID(ctx, x.SourceRef); err != nil {
+				v.State = "unavailable"
+				v.Detail = "microlearning_content_unavailable"
+				out[x.Key] = v
+				continue
+			}
 			p, err := a.micro.GetProgress(ctx, subject, x.SourceRef)
-			if err != nil {
+			if err != nil || p == nil {
 				v.State = "unavailable"
 				v.Detail = "microlearning_progress_unavailable"
 				prov["microlearning"] = "degraded"
@@ -225,10 +254,10 @@ func (a *SourceAdapter) Progress(ctx context.Context, items []domain.Item, subje
 		case domain.KindWebinar:
 			id, _ := strconv.Atoi(x.SourceRef)
 			session, err := a.webinars.Get(ctx, webinar.Identity{Subject: subject}, id)
-			if err != nil || session.Capacity < 1 {
+			if err != nil || session.Capacity < 1 || session.Status == "cancelled" {
 				v.State = "unavailable"
 				v.Detail = "webinar_unavailable"
-			} else if session.AttendanceState == "attended" || session.AttendanceState == "completed" {
+			} else if session.Registered && (session.AttendanceState == "attended" || session.AttendanceState == "completed") {
 				v.Progress = 100
 				v.State = "completed"
 			} else {

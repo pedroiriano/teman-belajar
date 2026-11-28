@@ -92,4 +92,16 @@ func TestMicrolearningAuthoringPublicationAndProgressIntegration(t *testing.T) {
 	if !first.UpdatedAt.Equal(second.UpdatedAt) {
 		t.Fatalf("idempotent progress changed updated_at: %s != %s", first.UpdatedAt, second.UpdatedAt)
 	}
+	lower, err := service.SaveProgress(ctx, item.ID, "task014-integration-learner", microlearning.ProgressInput{ProgressPercent: 5, PositionSeconds: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lower.ProgressPercent != 45 || !lower.UpdatedAt.Equal(second.UpdatedAt) {
+		t.Fatalf("replay lowered progress or changed timestamp: %#v", lower)
+	}
+	other, err := service.GetProgress(ctx, item.ID, "task014-integration-other")
+	if err != nil || other.ProgressPercent != 0 {
+		t.Fatalf("learner progress leaked: %#v %v", other, err)
+	}
+
 }

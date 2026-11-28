@@ -6,9 +6,10 @@
 **Product Type:** Enterprise Digital Learning Experience Platform (LXP + LMS)
 
 **Status:** Canonical  
-**Version:** 1.0  
+**Version:** 1.1  
 **Architecture:** Composable LXP + Moodle Learning Engine  
-**Strategy:** Modular Monolith First → Selective Microservices
+**Strategy:** Modular Monolith First → Selective Microservices  
+**Active UI Foundation:** Teman Belajar Native UI (`ADR-023`, superseding Techwind/Cuba)
 
 ## 1. Tujuan
 
@@ -144,15 +145,18 @@ flowchart TB
 - competency gap analysis
 - AI-assisted content authoring
 
-### Post-TASK-012 Expansion Delivery
+### Post-TASK-012 & Training Experience Expansion Delivery
 
 TASK-013–024 menerjemahkan Growth scope dan foundation gaps menjadi bounded
 delivery units. Registry, status, dependency waves, human gates, dan aturan
 aktivasi menu `Segera` berada di
 `docs/roadmap/POST-TASK-012-EXPANSION-ROADMAP.md`.
 
+Ekspansi lanjutan untuk **Pengalaman Pelatihan, Katalog & Filter Lanjutan, Learning Journey, Alur Seleksi (Berkas/Tes Substansi/Waiting List), Anti-Skip Materi & Video, Survei & Riwayat Feedback Mentor, Integrasi LinkedIn, serta AI Chatbot (Fase A–D)** terdokumentasi di `docs/architecture/BLUEPRINT-KMS-LMS-LXP-PEMERINTAH-DIGITAL.md` (Bagian 8) dan `docs/canonical/05-feature-catalogue.md`.
+
 Roadmap tersebut tidak memindahkan formal learning ownership dari Moodle,
-tidak mengizinkan microservice/dependency baru tanpa ADR/approval, dan tidak
+tidak memodifikasi batas Keycloak/SSO/Account Management (`AGENTS.md §2A`),
+tidak mengizinkan microservice/dependency/provider AI baru tanpa ADR/approval, dan tidak
 mengubah status `PRODUCTION HOLD` TASK-012. TASK-024 hanya release gate untuk
 delta fitur ekspansi.
 
@@ -205,12 +209,8 @@ Architecture changes require:
 
 `AGENTS.md` adalah policy operasional harian. Dokumen ini adalah product/architecture north star.
 
-## 11. UI/UX Vendor Foundations
+## 11. UI/UX Foundations (Updated by ADR-023)
 
-Teman Belajar menetapkan:
-- **Techwind (Tailwind CSS)** sebagai visual foundation Public Portal dan Learner Experience.
-- **Cuba (Tailwind CSS)** sebagai visual foundation Admin/Backoffice.
-
-Vendor source adalah read-only reference. Product implementation berada di `apps/portal-web` dan `apps/admin-web`.
-
-`shadcn/ui` tidak lagi menjadi default visual foundation; hanya boleh dipakai selektif bila tidak menciptakan visual language ketiga.
+Berdasarkan **ADR-023 (Full Native UI Replacement)** yang telah disetujui dan melalui cutover:
+- **Primary Active UI (Publik & Admin):** **Teman Belajar Native UI** (`services/portal-api/internal/presentation/nativeui/`) berbasis Go `html/template`, CSS native (Tema Suasana: Pagi, Teduh, Senja), dan ES Modules lokal (zero npm/bundler/CDN runtime dependency, strict CSP, WCAG 2.2 AA).
+- **Legacy Archive (Read-Only):** Techwind (`apps/portal-web`) dan Cuba (`apps/admin-web`) beserta sumber vendor di `vendor/ui-templates/` dipertahankan semata sebagai arsip referensi berlisensi dan tidak menerima pengembangan fitur baru.

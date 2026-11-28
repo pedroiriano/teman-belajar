@@ -3,12 +3,14 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	as "teman-belajar-api/internal/domain/accountsecurity"
 )
 
 type contextKey string
@@ -20,6 +22,7 @@ type RealmAccess struct {
 }
 
 type CustomClaims struct {
+	IssuedAt          int64       `json:"iat"`
 	Subject           string      `json:"sub"`
 	PreferredUsername string      `json:"preferred_username"`
 	Email             string      `json:"email"`
@@ -36,7 +39,12 @@ func ClaimsFromContext(ctx context.Context) (CustomClaims, bool) {
 	return claims, ok
 }
 
+type SessionGuard interface {
+	CheckSession(context.Context, string, int64, []string) ([]string, error)
+}
+
 type AuthConfig struct {
+	SessionGuard  SessionGuard
 	IssuerURL     string
 	Audience      string
 	RequiredRoles []string
@@ -100,6 +108,19 @@ func AuthMiddleware(verifier OIDCVerifier, config AuthConfig) func(http.Handler)
 				}
 			}
 
+			if config.SessionGuard != nil {
+				roles, err := config.SessionGuard.CheckSession(r.Context(), claims.Subject, claims.IssuedAt, claims.RealmAccess.Roles)
+				if err != nil {
+					status := 503
+					if errors.Is(err, as.ErrRevoked) {
+						status = 401
+					}
+					w.Header().Set("Content-Type", "application/problem+json")
+					http.Error(w, `{"title":"Session unavailable","status":`+fmt.Sprint(status)+`}`, status)
+					return
+				}
+				claims.RealmAccess.Roles = roles
+			}
 			// Verify roles if any required
 			if len(config.RequiredRoles) > 0 {
 				hasRole := false

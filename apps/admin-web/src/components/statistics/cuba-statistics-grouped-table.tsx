@@ -1,7 +1,9 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import { Fragment, useMemo, useState } from "react";
 import { AdminDataTable } from "@/components/admin-data-table";
+import { useTableSort } from "@/hooks/use-table-sort";
 import type {
   ContentDaily,
   CourseUtilization,
@@ -110,16 +112,9 @@ export function CubaTrafficGroupedTable({ data }: { data: PageDaily[] }) {
   const isSomeSelected =
     allCurrentKeys.some((k) => selectedPaths.has(k)) && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedPaths((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        allCurrentKeys.forEach((k) => next.add(k));
-      } else {
-        allCurrentKeys.forEach((k) => next.delete(k));
-      }
-      return next;
-    });
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? allCurrentKeys;
+    setSelectedPaths(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (path: string) => {
@@ -136,12 +131,7 @@ export function CubaTrafficGroupedTable({ data }: { data: PageDaily[] }) {
 
   const handleToggleExpand = (path: string) => {
     setExpandedPaths((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
+      const next = new Set<string>(prev.has(path) ? [] : [path]);
       return next;
     });
   };
@@ -307,16 +297,7 @@ export function CubaTrafficGroupedTable({ data }: { data: PageDaily[] }) {
                     </div>
 
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                            <th className="py-2 px-3 font-bold">Tanggal</th>
-                            <th className="py-2 px-3 font-bold">Tayangan</th>
-                            <th className="py-2 px-3 font-bold">Pengunjung Unik Harian</th>
-                            <th className="py-2 px-3 font-bold">% Kontribusi Path</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <AdminDataTable title={`Rincian ${group.path}`} itemCount={group.records.length} headers={["Tanggal", "Tayangan", "Pengunjung Unik Harian", "% Kontribusi Path"]}>
                           {group.records.map((r) => {
                             const percentOfTotal =
                               group.totalViews > 0
@@ -350,8 +331,7 @@ export function CubaTrafficGroupedTable({ data }: { data: PageDaily[] }) {
                               </tr>
                             );
                           })}
-                        </tbody>
-                      </table>
+                      </AdminDataTable>
                     </div>
                   </div>
                 </td>
@@ -463,16 +443,9 @@ export function CubaContentGroupedTable({ data }: { data: ContentDaily[] }) {
   const isSomeSelected =
     allCurrentKeys.some((k) => selectedTargets.has(k)) && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedTargets((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        allCurrentKeys.forEach((k) => next.add(k));
-      } else {
-        allCurrentKeys.forEach((k) => next.delete(k));
-      }
-      return next;
-    });
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? allCurrentKeys;
+    setSelectedTargets(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (key: string) => {
@@ -489,12 +462,7 @@ export function CubaContentGroupedTable({ data }: { data: ContentDaily[] }) {
 
   const handleToggleExpand = (key: string) => {
     setExpandedTargets((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
+      const next = new Set<string>(prev.has(key) ? [] : [key]);
       return next;
     });
   };
@@ -628,15 +596,7 @@ export function CubaContentGroupedTable({ data }: { data: ContentDaily[] }) {
                       Rincian Harian: {group.contentType} — {group.targetId}
                     </h4>
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                            <th className="py-2 px-3 font-bold">Tanggal</th>
-                            <th className="py-2 px-3 font-bold">Tayangan</th>
-                            <th className="py-2 px-3 font-bold">Pengunjung Unik Harian</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <AdminDataTable title={`Rincian ${group.contentType} ${group.targetId}`} itemCount={group.records.length} headers={["Tanggal", "Tayangan", "Pengunjung Unik Harian"]}>
                           {group.records.map((r) => (
                             <tr
                               key={r.date}
@@ -653,8 +613,7 @@ export function CubaContentGroupedTable({ data }: { data: ContentDaily[] }) {
                               </td>
                             </tr>
                           ))}
-                        </tbody>
-                      </table>
+                      </AdminDataTable>
                     </div>
                   </div>
                 </td>
@@ -676,9 +635,7 @@ export function CubaSearchStatsTable({ data }: { data: SearchDaily[] }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const sortedData = useMemo(() => {
-    return [...data].sort((a, b) => b.date.localeCompare(a.date));
-  }, [data]);
+  const { sortedRows: sortedData, ...sorting } = useTableSort(data, "date", () => setPage(1));
 
   const paginatedData = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -692,16 +649,9 @@ export function CubaSearchStatsTable({ data }: { data: SearchDaily[] }) {
   const isSomeSelected =
     allCurrentKeys.some((k) => selectedDates.has(k)) && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedDates((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        allCurrentKeys.forEach((k) => next.add(k));
-      } else {
-        allCurrentKeys.forEach((k) => next.delete(k));
-      }
-      return next;
-    });
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? allCurrentKeys;
+    setSelectedDates(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (date: string) => {
@@ -716,13 +666,14 @@ export function CubaSearchStatsTable({ data }: { data: SearchDaily[] }) {
   return (
     <AdminDataTable
       title="Rincian Pencarian Harian"
+      {...sorting}
       description="Log pencarian harian tanpa raw query untuk menjaga privasi pengguna, terurut tanggal terbaru."
       itemCount={sortedData.length}
       headers={[
-        { label: "Tanggal", key: "date" },
-        { label: "Pencarian", key: "total_searches" },
-        { label: "Hasil Kosong", key: "zero_results" },
-        { label: "Klik Hasil", key: "result_clicks" },
+        { label: "Tanggal", key: "date", sortable: true },
+        { label: "Pencarian", key: "total_searches", sortable: true },
+        { label: "Hasil Kosong", key: "zero_results", sortable: true },
+        { label: "Klik Hasil", key: "result_clicks", sortable: true },
       ]}
       emptyState="Belum ada data pencarian untuk periode ini."
       selectable={true}
@@ -785,9 +736,7 @@ export function CubaSsoStatsTable({ data }: { data: SSODaily[] }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  const sortedData = useMemo(() => {
-    return [...data].sort((a, b) => b.date.localeCompare(a.date));
-  }, [data]);
+  const { sortedRows: sortedData, ...sorting } = useTableSort(data, "date", () => setPage(1));
 
   const paginatedData = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -801,16 +750,9 @@ export function CubaSsoStatsTable({ data }: { data: SSODaily[] }) {
   const isSomeSelected =
     allCurrentKeys.some((k) => selectedDates.has(k)) && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedDates((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        allCurrentKeys.forEach((k) => next.add(k));
-      } else {
-        allCurrentKeys.forEach((k) => next.delete(k));
-      }
-      return next;
-    });
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? allCurrentKeys;
+    setSelectedDates(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (date: string) => {
@@ -825,12 +767,13 @@ export function CubaSsoStatsTable({ data }: { data: SSODaily[] }) {
   return (
     <AdminDataTable
       title="Rincian Autentikasi SSO Harian"
+      {...sorting}
       description="Hasil login pengguna melalui SSO Keycloak, diurutkan dari tanggal terbaru."
       itemCount={sortedData.length}
       headers={[
-        { label: "Tanggal", key: "date" },
-        { label: "Login Berhasil", key: "success" },
-        { label: "Login Gagal", key: "failed" },
+        { label: "Tanggal", key: "date", sortable: true },
+        { label: "Login Berhasil", key: "successful_logins", sortable: true },
+        { label: "Login Gagal", key: "failed_logins", sortable: true },
       ]}
       emptyState="Belum ada data autentikasi untuk periode ini."
       selectable={true}
@@ -889,11 +832,12 @@ export function CubaLearningCoursesTable({ courses }: { courses: CourseUtilizati
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const { sortedRows, ...sorting } = useTableSort(courses, "accesses", () => setPage(1));
 
   const paginatedCourses = useMemo(() => {
     const start = (page - 1) * pageSize;
-    return (courses || []).slice(start, start + pageSize);
-  }, [courses, page, pageSize]);
+    return sortedRows.slice(start, start + pageSize);
+  }, [sortedRows, page, pageSize]);
 
   const allCurrentKeys = paginatedCourses.map((c) => c.course_id);
   const isAllSelected =
@@ -902,16 +846,9 @@ export function CubaLearningCoursesTable({ courses }: { courses: CourseUtilizati
   const isSomeSelected =
     allCurrentKeys.some((k) => selectedIds.has(k)) && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        allCurrentKeys.forEach((k) => next.add(k));
-      } else {
-        allCurrentKeys.forEach((k) => next.delete(k));
-      }
-      return next;
-    });
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds?.map(Number) ?? allCurrentKeys;
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: number) => {
@@ -926,12 +863,13 @@ export function CubaLearningCoursesTable({ courses }: { courses: CourseUtilizati
   return (
     <AdminDataTable
       title="Kursus Teratas Moodle"
+      {...sorting}
       description="Akses dan partisipasi unik pembelajar pada kursus formal."
       itemCount={courses?.length || 0}
       headers={[
-        { label: "Kursus", key: "course_name" },
-        { label: "Akses", key: "accesses" },
-        { label: "Pembelajar Unik", key: "unique_learners" },
+        { label: "Kursus", key: "course_name", sortable: true },
+        { label: "Akses", key: "accesses", sortable: true },
+        { label: "Pembelajar Unik", key: "unique_learners", sortable: true },
       ]}
       emptyState="Belum ada data kursus untuk periode ini."
       selectable={true}

@@ -3,14 +3,19 @@
 import { useMemo, useState } from "react";
 import type { ApexOptions } from "apexcharts";
 import { CubaApexChart } from "@/components/dashboard/cuba-apex-chart";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import type { ContentBreakdown, DashboardKPI } from "@/types/dashboard";
 
 interface DashboardChartsProps {
   kpi: DashboardKPI;
   breakdown: ContentBreakdown;
+  activityDaily: Array<{date:string;created:number;reviewed:number;published:number}>;
+  learningDaily: Array<{date:string;active_learners:number;starts:number;eligible:number;completions:number}>;
+  approved: number;
+  archived: number;
 }
 
-export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
+export function DashboardCharts({ kpi, breakdown,activityDaily,learningDaily,approved,archived }: DashboardChartsProps) {
   const [rangeDays, setRangeDays] = useState<"7" | "14" | "30">("7");
   const [viewMode, setViewMode] = useState<"trend" | "modules" | "learning">("trend");
 
@@ -24,22 +29,11 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
 
   // Activity Area Chart Configuration
   const activityOptions: ApexOptions = useMemo(() => {
-    const categories =
-      rangeDays === "7"
-        ? ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
-        : rangeDays === "14"
-          ? ["M1-1", "M1-2", "M1-3", "M1-4", "M1-5", "M1-6", "M1-7", "M2-1", "M2-2", "M2-3", "M2-4", "M2-5", "M2-6", "M2-7"]
-          : ["W1", "W2", "W3", "W4"];
-
-    // Proportional data based on current KPI metrics
-    const factor = rangeDays === "7" ? 1 : rangeDays === "14" ? 1.8 : 3.5;
-    const basePublished = Math.max(1, Math.round(kpi.total_published / (10 / factor)));
-    const baseReview = Math.max(1, Math.round(kpi.pending_review / (3 / factor)));
-    const baseDraft = Math.max(1, Math.round(kpi.total_draft / (5 / factor)));
-
-    const createdData = categories.map((_, i) => Math.round(baseDraft * (0.8 + (i % 4) * 0.25)));
-    const reviewedData = categories.map((_, i) => Math.round(baseReview * (0.7 + ((i + 1) % 3) * 0.3)));
-    const publishedData = categories.map((_, i) => Math.round(basePublished * (0.6 + ((i + 2) % 4) * 0.2)));
+    const rows=activityDaily.slice(-Number(rangeDays));
+    const categories=rows.map(row=>row.date);
+    const createdData=rows.map(row=>row.created);
+    const reviewedData=rows.map(row=>row.reviewed);
+    const publishedData=rows.map(row=>row.published);
 
     return {
       chart: {
@@ -84,7 +78,7 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
       },
       tooltip: { shared: true },
     };
-  }, [rangeDays, kpi, colors.primary, colors.cyan, colors.success]);
+  }, [rangeDays, activityDaily, colors.primary, colors.cyan, colors.success]);
 
   // Module Comparison Bar Chart Configuration
   const moduleOptions: ApexOptions = useMemo(() => {
@@ -175,22 +169,10 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
 
   // Learning Analytics Grouped Bar Chart Configuration
   const learningOptions: ApexOptions = useMemo(() => {
-    const categories = [
-      "Pelatihan ASN",
-      "Tata Kelola",
-      "Keamanan Siber",
-      "Manajerial",
-      "Analisis Data",
-    ];
-
-    const enrolledData = [
-      Math.max(12, (breakdown.training?.published || 2) * 8),
-      Math.max(8, (breakdown.knowledge?.published || 2) * 5),
-      Math.max(15, (breakdown.microlearning?.published || 2) * 7),
-      Math.max(10, (breakdown.learning_paths?.published || 1) * 6),
-      Math.max(6, 14),
-    ];
-    const completedData = enrolledData.map((val) => Math.round(val * 0.78));
+    const rows=learningDaily.slice(-Number(rangeDays));
+    const categories=rows.map(row=>row.date);
+    const enrolledData=rows.map(row=>row.eligible);
+    const completedData=rows.map(row=>row.completions);
 
     return {
       chart: {
@@ -202,7 +184,7 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
       colors: [colors.primary, colors.success],
       series: [
         {
-          name: "Peserta Terdaftar",
+          name: "Enrolment eligible harian",
           data: enrolledData,
         },
         {
@@ -236,10 +218,10 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
       },
       tooltip: { shared: true },
     };
-  }, [breakdown, colors.primary, colors.success]);
+  }, [learningDaily, rangeDays, colors.primary, colors.success]);
 
   // Donut Workflow Distribution Chart Configuration
-  const totalContent = kpi.total_draft + kpi.pending_review + kpi.total_published;
+  const totalContent = kpi.total_draft + kpi.pending_review + approved + kpi.total_published + archived;
   const workflowOptions: ApexOptions = useMemo(() => {
     return {
       chart: {
@@ -247,9 +229,9 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
         height: 220,
         fontFamily: "Rubik, Inter, system-ui, sans-serif",
       },
-      series: [kpi.total_draft, kpi.pending_review, kpi.total_published, kpi.active_programs],
-      labels: ["Draf", "Ditinjau", "Terbit", "Program Aktif"],
-      colors: [colors.primary, colors.warning, colors.success, "#0284c7"],
+      series: [kpi.total_draft, kpi.pending_review, approved, kpi.total_published, archived],
+      labels: ["Draf", "Ditinjau", "Disetujui", "Terbit", "Arsip"],
+      colors: [colors.primary, colors.warning, "#0284c7", colors.success, colors.slate],
       stroke: { width: 2 },
       plotOptions: {
         pie: {
@@ -279,7 +261,7 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
       dataLabels: { enabled: false },
       tooltip: { enabled: true },
     };
-  }, [kpi, totalContent, colors.primary, colors.warning, colors.success]);
+  }, [kpi, approved, archived, totalContent, colors.primary, colors.warning, colors.success, colors.slate]);
 
   return (
     <div className="grid gap-5 lg:grid-cols-12">
@@ -299,10 +281,10 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
             </h2>
             <p className="text-xs text-slate-500">
               {viewMode === "trend"
-                ? "Pergerakan konten yang dibuat, ditinjau, dan dipublikasikan."
+                ? "Aktivitas dari riwayat audit nyata; tanggal tanpa event bernilai nol."
                 : viewMode === "modules"
                   ? "Perbandingan materi pembelajaran antar seluruh modul aktif."
-                  : "Rasio peserta terdaftar terhadap tingkat kelulusan per bidang keahlian."}
+                  : "Snapshot harian enrolment learner eligible dan completion formal Moodle."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -343,18 +325,19 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
             </div>
 
             {viewMode === "trend" ? (
-              <label className="text-xs">
-                <span className="sr-only">Rentang Waktu</span>
-                <select
-                  className="admin-input !min-h-9 !py-1 text-xs"
+              <div className="w-28 text-xs">
+                <CubaSelect2
+                  id="dashboard-range-select"
                   value={rangeDays}
-                  onChange={(e) => setRangeDays(e.target.value as "7" | "14" | "30")}
-                >
-                  <option value="7">7 hari</option>
-                  <option value="14">14 hari</option>
-                  <option value="30">30 hari</option>
-                </select>
-              </label>
+                  onChange={(val) => setRangeDays(val as "7" | "14" | "30")}
+                  options={[
+                    { value: "7", label: "7 hari" },
+                    { value: "14", label: "14 hari" },
+                    { value: "30", label: "30 hari" },
+                  ]}
+                  clearable={false}
+                />
+              </div>
             ) : null}
           </div>
         </header>
@@ -413,10 +396,11 @@ export function DashboardCharts({ kpi, breakdown }: DashboardChartsProps) {
           </li>
           <li className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/50">
             <span className="inline-flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300">
-              <span className="h-2 w-2 rounded-full bg-sky-700" /> Program Aktif
+              <span className="h-2 w-2 rounded-full bg-sky-700" /> Disetujui
             </span>
-            <strong className="font-extrabold text-slate-900 dark:text-white">{kpi.active_programs}</strong>
+            <strong className="font-extrabold text-slate-900 dark:text-white">{approved}</strong>
           </li>
+          <li className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/50"><span>Arsip</span><strong>{archived}</strong></li>
         </ul>
       </article>
     </div>

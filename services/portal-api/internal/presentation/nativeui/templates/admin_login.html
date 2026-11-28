@@ -1,0 +1,107 @@
+{{define "content"}}
+<section class="admin-landing-shell wrap" aria-labelledby="admin-login-title">
+  <div class="admin-landing-grid">
+    <div class="admin-landing-hero">
+      <div class="admin-landing-brand-row">
+        <span class="status-pill admin-landing-badge">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>Ruang Kerja Operasional · Admin Teman Belajar</span>
+        </span>
+      </div>
+      <h1 id="admin-login-title">Pusat Kendali Kurasi, Pengetahuan, dan Pembelajaran Digital</h1>
+      <p class="admin-landing-lead">Kelola seluruh ekosistem LXP, Moodle LMS, dan Pusat Pengetahuan organisasi dalam satu ruang kerja terverifikasi dengan keamanan Keycloak SSO dan tata kelola SLA.</p>
+
+      <ul class="admin-pillar-list" aria-label="Kapabilitas utama ruang kerja admin">
+        <li class="admin-pillar-item">
+          <span class="admin-pillar-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+          <div>
+            <strong>Work Inbox &amp; Pelacakan SLA 48 Jam</strong>
+            <p>Pantau antrean peninjauan lintas modul, berikan catatan editorial, dan pastikan publikasi tepat waktu.</p>
+          </div>
+        </li>
+        <li class="admin-pillar-item">
+          <span class="admin-pillar-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span>
+          <div>
+            <strong>Paspor Pengetahuan &amp; Pemindai KIP/PDP</strong>
+            <p>Wizard 3-Langkah berstandar PerBRIN 2/2024 dengan perlindungan data pribadi UU 27/2022 pra-terbit.</p>
+          </div>
+        </li>
+        <li class="admin-pillar-item">
+          <span class="admin-pillar-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/><path d="M22 10v6"/></svg></span>
+          <div>
+            <strong>Operasional Pelatihan, Integrasi &amp; Jejak Audit</strong>
+            <p>Verifikasi pendaftaran peserta Moodle, pantau SLA kesehatan layanan, dan telusuri rekam audit penuh.</p>
+          </div>
+        </li>
+      </ul>
+
+      <div class="admin-security-note">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span>Dilindungi autentikasi terpusat Keycloak OIDC (PKCE S256), otorisasi RBAC sisi server, dan proteksi CSRF.</span>
+      </div>
+    </div>
+
+    <div class="panel admin-login-panel" role="region" aria-labelledby="admin-signin-heading">
+      <div class="admin-login-panel-head">
+        <img src="/assets/logo.png" alt="" width="44" height="44" class="admin-login-logo">
+        <div>
+          <p class="eyebrow">Akses Terproteksi · SSO Resmi</p>
+          <h2 id="admin-signin-heading">{{if .Error}}Akses Ruang Kerja Ditolak{{else}}Masuk ke Ruang Kerja Admin{{end}}</h2>
+        </div>
+      </div>
+
+      <p class="admin-login-desc">{{.Description}}</p>
+
+      {{if .Error}}
+      <div class="flash-banner is-error" role="alert">
+        <strong>Otorisasi RBAC tidak terpenuhi</strong>
+        <p>{{.Error}}</p>
+      </div>
+      {{end}}
+
+      <div class="admin-login-cta-stack">
+        {{if .User}}
+          <p class="admin-signed-as">Saat ini masuk sebagai <strong>{{.User.Name}}</strong>{{if .User.Email}} ({{.User.Email}}){{end}}.</p>
+          <form method="post" action="/auth/logout" class="admin-full-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button type="submit" class="button button-primary admin-login-submit">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+              <span>Keluar &amp; Ganti Akun Pengelola</span>
+            </button>
+          </form>
+        {{else}}
+          <a class="button button-primary admin-login-submit" href="/auth/login?next={{urlquery .SectionPath}}">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg>
+            <span>Masuk dengan SSO Teman Belajar</span>
+          </a>
+        {{end}}
+        <a class="button admin-login-secondary" href="{{if .AdminMode}}{{.Portal}}{{else}}/{{end}}">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Kembali ke Web Publik</span>
+        </a>
+      </div>
+
+      <div class="admin-roles-box">
+        <p class="admin-roles-label">Peran yang berwenang masuk:</p>
+        <div class="admin-role-chips">
+          <span class="type-tag">Super Administrator</span>
+          <span class="type-tag">Portal Administrator</span>
+          <span class="type-tag">Content Editor</span>
+          <span class="type-tag">Reviewer</span>
+          <span class="type-tag">Course Manager</span>
+          <span class="type-tag">LMS Administrator</span>
+          <span class="type-tag">Auditor</span>
+        </div>
+      </div>
+
+      <div class="admin-login-panel-foot">
+        <span class="subtle">Butuh penyesuaian tema baca?</span>
+        <button type="button" class="button button-quiet" data-open="appearance">
+          <span class="mood-dot" aria-hidden="true"></span>
+          <span>Suasana: <strong data-mood-label>Pagi</strong></span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+{{end}}

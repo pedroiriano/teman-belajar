@@ -34,7 +34,10 @@
 }
 
 .dashboard-03-layout .page-body { background-image: radial-gradient(circle at 96% 3%, var(--admin-accent-soft), transparent 18rem); }
-.cuba-course-banner { @apply relative min-h-64 overflow-hidden rounded-xl p-7 text-white shadow-xl sm:p-8; background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 54%, #38bdf8 100%); box-shadow: 0 18px 38px rgba(2, 132, 199, .2); }
+.cuba-course-banner { @apply relative min-h-64 overflow-hidden rounded-xl p-7 shadow-xl sm:p-8; color: var(--admin-on-primary); background: linear-gradient(135deg, #0ea5e9 0%, #38bdf8 100%); box-shadow: 0 18px 38px rgba(2, 132, 199, .2); }
+.admin-root .cuba-course-banner :is(h1, h2, h3, p, a, span, .text-white) { color: var(--admin-on-primary) !important; }
+.admin-root .cuba-course-banner-action { border-color: var(--admin-on-primary); }
+.admin-root .cuba-course-banner-action:focus-visible { outline-color: var(--admin-on-primary); }
 .cuba-course-banner-orb { @apply absolute -right-12 -top-16 h-64 w-64 rounded-full border-[36px] border-white/10; }
 .cuba-course-banner-action { @apply mt-7 inline-flex min-h-11 items-center rounded-lg border border-white/40 bg-white/15 px-5 text-sm font-bold text-white transition hover:bg-white/25; }
 .cuba-course-banner-visual { @apply absolute bottom-6 right-8 hidden h-36 w-36 place-items-center rounded-full border-[20px] border-white/10 text-white/80 2xl:grid; }
@@ -76,6 +79,7 @@
 }
 
 * { box-sizing: border-box; }
+.admin-root [hidden]:not([hidden="until-found"]) { display: none !important; }
 html {
   scroll-behavior: smooth;
   background: var(--admin-surface);
@@ -243,9 +247,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .admin-accent-control[aria-selected="true"] { border-color: var(--admin-accent-border); background: var(--admin-accent-soft); }
   .admin-tree-row { @apply flex items-center gap-2 rounded-xl border px-3 py-2; color: var(--admin-copy); background: var(--admin-panel); border-color: var(--admin-border); }
   .admin-tree-row[aria-selected="true"] { background: var(--admin-accent-soft); border-color: var(--admin-accent-border); }
-  .notification-popover { @apply absolute right-0 top-[calc(100%+.75rem)] z-50 w-[min(92vw,28rem)] overflow-hidden rounded-2xl border shadow-2xl; color: var(--admin-ink); background: var(--admin-panel); border-color: var(--admin-border); }
+  .notification-popover { @apply absolute top-[calc(100%+.75rem)] z-50 flex w-[min(calc(100vw-1.5rem),28rem)] flex-col overflow-hidden rounded-2xl border shadow-2xl; right: 0; max-height: calc(100dvh - 8rem); color: var(--admin-ink); background: var(--admin-panel); border-color: var(--admin-border); }
   .notification-toolbar { @apply flex items-center justify-between gap-3 border-b p-4; border-color: var(--admin-border); }
   .notification-list { @apply max-h-[26rem] overflow-y-auto; }
+  .notification-popover .notification-toolbar { flex-shrink: 0; flex-wrap: wrap; }
+  .notification-popover .notification-toolbar > div { min-width: 0; flex: 1 1 12rem; }
+  .notification-popover .cuba-live-chip { white-space: nowrap; }
+  .notification-popover .notification-list { min-height: 0; max-height: none; flex: 1 1 auto; overscroll-behavior: contain; }
+  .notification-footer { flex-shrink: 0; background: var(--admin-panel); }
   .notification-item { @apply flex items-start gap-3 border-b p-4 transition; border-color: var(--admin-border); }
   .notification-item.is-unread { background: var(--admin-accent-soft); }
   .notification-item:hover { background: var(--admin-panel-muted); }
@@ -282,6 +291,16 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .admin-root .hover\:text-sky-700:hover { color: var(--admin-accent-text) !important; }
 .admin-root .text-slate-500,
 .admin-root .text-slate-400 { color: var(--admin-muted) !important; }
+.admin-root :is(.bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-indigo-500, .bg-indigo-600).text-white,
+.admin-root :is(.bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-indigo-500, .bg-indigo-600) .text-white { color: var(--admin-on-primary) !important; }
+.admin-root :is(.text-emerald-600, .text-green-600) { color: #047857 !important; }
+:root[data-theme="dark"] .admin-root :is(.text-emerald-600, .text-green-600) { color: #6ee7b7 !important; }
+.admin-root :is(.admin-input, .admin-topbar-search) { border-color: #64748b; }
+:root[data-theme="dark"] .admin-root :is(.admin-input, .admin-topbar-search) { border-color: #8795a8; }
+.admin-root :is([role="tab"], [role="tabpanel"], summary):focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 3px; }
+.admin-root :is(.admin-table-toolbar, .admin-pagination) { min-width: 0; }
+.admin-root .admin-table-toolbar > div { min-width: 0; }
+.admin-root .admin-table td { overflow-wrap: anywhere; }
 .admin-root .focus\:border-indigo-500:focus { border-color: var(--admin-accent-border) !important; }
 .admin-root .focus\:ring-indigo-500:focus { --tw-ring-color: var(--admin-focus) !important; }
 

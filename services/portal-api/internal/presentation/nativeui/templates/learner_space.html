@@ -1,0 +1,76 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">{{.Title}}</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">{{.LearnerPortal.Eyebrow}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <span class="status-pill accent-pill">{{.LearnerPortal.Badge}}</span>
+    <a class="filter" href="/my-learning" {{if eq .SectionPath "/my-learning"}}aria-current="page"{{end}}>Koleksi Saya</a>
+    <a class="filter" href="/dashboard" {{if eq .SectionPath "/dashboard"}}aria-current="page"{{end}}>Dasbor</a>
+    <a class="filter" href="/profile" {{if eq .SectionPath "/profile"}}aria-current="page"{{end}}>Profil</a>
+    <a class="filter" href="/profile/jp" {{if eq .SectionPath "/profile/jp"}}aria-current="page"{{end}}>Target JP ASN</a>
+    <a class="filter" href="/profile/transcript" {{if eq .SectionPath "/profile/transcript"}}aria-current="page"{{end}}>Transkrip</a>
+    <a class="filter" href="/notifications" {{if eq .SectionPath "/notifications"}}aria-current="page"{{end}}>Notifikasi</a>
+  </div>
+</header>
+
+<section class="panel learner-callout">
+  <div>
+    <h2>Lanjutkan dengan sesi akun terverifikasi</h2>
+    <p class="subtle">Halaman ini menyimpan data belajar personal yang dilindungi autentikasi tunggal (Keycloak SSO). Buka sesi terautentikasi untuk melihat progres, bookmark, dan kredensial Anda.</p>
+    {{if .LearnerPortal.Highlights}}
+    <ul class="tldr-list learner-highlights">
+      {{range .LearnerPortal.Highlights}}
+      <li>
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.3"/></svg>
+        <span>{{.}}</span>
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+  </div>
+  <div class="sticky-actions">
+    <a class="button button-primary" href="{{.LearnerPortal.TargetURL}}">
+      <span>{{.LearnerPortal.PrimaryLabel}}</span>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </a>
+    <a class="button" href="/catalog">Jelajahi Katalog Publik</a>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="public-next-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Akses Tanpa Login</p>
+      <h2 id="public-next-title">Layanan publik yang dapat langsung dijelajahi</h2>
+    </div>
+  </div>
+  <div class="card-grid quick-service-grid">
+    <article class="card">
+      <h3><a href="/catalog">Katalog Pembelajaran</a></h3>
+      <p>Pelatihan penuh, microlearning, jalur belajar, dan agenda webinar.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/knowledge">Pusat Pengetahuan</a></h3>
+      <p>SOP, panduan kerja, Paspor Pengetahuan, dan kurasi topik unit.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/certificates/verify">Verifikasi Sertifikat</a></h3>
+      <p>Periksa keabsahan kode sertifikat kelulusan secara publik.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/help">Bantuan &amp; FAQ</a></h3>
+      <p>Panduan akses Moodle, sertifikat, dan kendala akun pembelajaran.</p>
+    </article>
+  </div>
+</section>
+{{end}}

@@ -16,8 +16,8 @@ Untuk perubahan UI, `docs/design-system/*` adalah source of truth. Mulai
 shell, warna, token, atau komponen Portal/Admin.
 
 Untuk frontend runtime, `TASK-003F` menggantikan catatan dependency lama:
-Portal dan Admin wajib memakai Next.js `16.3.0`, React/React DOM `19.2.8`, Node
-`22`, ESLint flat config, dan async request APIs. Jangan menyalin perintah
+Portal dan Admin memakai Next.js `16.4.6`, React/React DOM `19.3.1`, Node
+`26.13.1`, ESLint flat config, dan async request APIs. Jangan menyalin perintah
 `next lint` atau tipe synchronous `params/searchParams/cookies` dari handoff lama.
 
 Untuk baseline UI terbaru, baca `TASK-007R-UI-APPENDIX.md`. Appendix tersebut

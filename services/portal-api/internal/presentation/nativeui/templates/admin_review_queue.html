@@ -1,0 +1,157 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Alur Editorial · Batas SLA 48 Jam · Bulk Actions</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <a class="button button-primary" href="/admin/workflow">Papan Kanban</a>
+    <a class="button" href="/admin">Kembali ke Dasbor</a>
+  </div>
+</header>
+
+{{with .AdminDash}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan Kepatuhan SLA Peninjauan">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total Antrean</span></div>
+    <strong>{{len .ReviewQueue}}</strong>
+    <small>Item lintas modul editorial</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Kepatuhan SLA 48 Jam</span></div>
+    <strong>{{.SLACompliance}}%</strong>
+    <small>Target layanan editorial</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Mendekati Batas (&le;12 jam)</span></div>
+    <strong>{{.SLAWarning}}</strong>
+    <small>Prioritaskan peninjauan</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Lewat SLA (&gt;48 jam)</span></div>
+    <strong>{{.SLABreached}}</strong>
+    <small>Butuh eskalasi segera</small>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="wf-filter-title">
+  <h2 id="wf-filter-title">Saring Antrean dari Server</h2>
+  <form method="get" action="/admin/review-queue" class="admin-filter-form">
+    <label>Modul
+      <select name="module" data-select2 data-placeholder="Semua modul">
+        <option value="">Semua modul</option>
+        <option value="knowledge" {{if eq $.Query "knowledge"}}selected{{end}}>Pusat Pengetahuan</option>
+        <option value="news" {{if eq $.Query "news"}}selected{{end}}>Berita</option>
+        <option value="announcements" {{if eq $.Query "announcements"}}selected{{end}}>Pengumuman</option>
+        <option value="training_programs" {{if eq $.Query "training_programs"}}selected{{end}}>Pelatihan Penuh</option>
+      </select>
+    </label>
+    <label>Status
+      <select name="status" data-select2 data-placeholder="Semua status aktif">
+        <option value="">Semua status aktif</option>
+        <option value="in_review" {{if eq $.Category "in_review"}}selected{{end}}>Perlu ditinjau</option>
+        <option value="approved" {{if eq $.Category "approved"}}selected{{end}}>Siap terbit</option>
+        <option value="draft" {{if eq $.Category "draft"}}selected{{end}}>Draf</option>
+      </select>
+    </label>
+    <button type="submit" class="button button-primary">Terapkan Filter</button>
+    <a class="button" href="/admin/review-queue">Reset</a>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="wf-table-title" data-table data-export-name="work-inbox-sla">
+  <h2 id="wf-table-title">Daftar Kerja Peninjauan (Data Table &amp; Aksi Massal)</h2>
+  {{if .ReviewQueue}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Instan<input class="table-search-input" type="search" data-table-search placeholder="Judul, modul, SLA…"></label>
+    <label>Status<select data-table-status data-select2 data-placeholder="Semua status"><option value="">Semua status</option><option value="in_review">Perlu ditinjau</option><option value="approved">Siap terbit</option><option value="draft">Draf</option></select></label>
+    <label>Baris<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="selection-bar" data-selection hidden>
+    <span data-selected-count></span>
+    {{if $.User}}
+    <form method="post" action="/admin/bulk-transition" class="bulk-action-bar" data-bulk-form>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="next" value="/admin/review-queue">
+      <input type="hidden" name="items" data-bulk-items>
+      <select name="action" aria-label="Pilih aksi massal">
+        <option value="approve">Setujui Massal (Approve)</option>
+        <option value="publish">Terbitkan Massal (Publish)</option>
+        <option value="draft">Kembalikan ke Draf</option>
+        <option value="archive">Arsipkan Massal</option>
+      </select>
+      <button type="submit" class="button button-primary">Eksekusi Massal</button>
+    </form>
+    {{end}}
+    <button type="button" class="button button-quiet" data-table-clear>Hapus Pilihan</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel antrean peninjauan">
+    <table>
+      <thead>
+        <tr>
+          <th class="check-cell" scope="col"><input type="checkbox" data-table-all aria-label="Pilih semua baris" hidden></th>
+          <th scope="col">Judul &amp; Tanggal <button type="button" data-sort="1" hidden aria-label="Urutkan judul">↕</button></th>
+          <th scope="col">Modul <button type="button" data-sort="2" hidden aria-label="Urutkan modul">↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden aria-label="Urutkan status">↕</button></th>
+          <th scope="col">Status SLA (48j) <button type="button" data-sort="4" hidden aria-label="Urutkan SLA">↕</button></th>
+          <th scope="col" data-no-export>Aksi Transisi &amp; Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .ReviewQueue}}
+        <tr data-item="{{.ID}}" data-module="{{.Module}}" data-status="{{.Status}}">
+          <td><input type="checkbox" data-row-check aria-label="Pilih {{.Title}}" hidden></td>
+          <th scope="row" data-sort-value="{{.Title}}">
+            <a href="{{adminModuleHref .Module .ID}}">{{.Title}}</a>
+            <div class="subtle">{{dateLabel .UpdatedAt}}</div>
+          </th>
+          <td><span class="type-tag">{{adminModule .Module}}</span></td>
+          <td><span class="status-pill">{{adminStatus .Status}}</span></td>
+          <td data-sort-value="{{.SLA.AgeHours}}"><span class="sla-badge sla-{{.SLA.State}}">{{.SLA.Label}}</span></td>
+          <td>
+            {{if $.User}}
+            <form method="post" action="/admin/review-queue/transition" class="inline-action-form review-action-form">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+              <input type="hidden" name="module" value="{{.Module}}">
+              <input type="hidden" name="id" value="{{.ID}}">
+              <input type="hidden" name="next" value="/admin/review-queue">
+              <input type="text" name="note" class="review-note-input" placeholder="Catatan tinjauan (opsional)…" aria-label="Catatan untuk {{.Title}}">
+              <div class="review-action-row">
+                <select name="action" aria-label="Pilih aksi untuk {{.Title}}">
+                  <option value="approve">Setujui</option>
+                  <option value="publish">Terbitkan</option>
+                  <option value="draft">Ke Draf</option>
+                  <option value="archive">Arsipkan</option>
+                </select>
+                <button type="submit" class="button button-primary">Jalankan</button>
+                <button type="button" class="button button-quiet" data-open-review-notes="{{.Module}}" data-rn-id="{{.ID}}" data-rn-title="{{.Title}}">Riwayat Catatan</button>
+              </div>
+            </form>
+            {{else}}
+            <div class="row-actions">
+              <button type="button" class="button button-quiet" data-open-review-notes="{{.Module}}" data-rn-id="{{.ID}}" data-rn-title="{{.Title}}">Riwayat Catatan</button>
+              <span class="subtle">Masuk Admin untuk mengeksekusi transisi</span>
+            </div>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Tidak ada data untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager" aria-label="Halaman antrean"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Tidak ada item pada antrean peninjauan untuk filter ini.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

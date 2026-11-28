@@ -89,7 +89,7 @@ export function CubaDiffViewer({
       {/* Diff Table Body */}
       <div className="overflow-x-auto max-h-[600px] overflow-y-auto font-mono text-xs">
         {viewMode === "side-by-side" ? (
-          <table className="w-full border-collapse">
+          <table data-table-kind="revision-comparison" className="w-full border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 text-left">
                 <th className="w-12 px-2 py-1.5 text-center font-normal">#</th>
@@ -164,7 +164,7 @@ export function CubaDiffViewer({
           </table>
         ) : (
           /* Unified Diff View */
-          <table className="w-full border-collapse">
+          <table data-table-kind="revision-comparison" className="w-full border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 text-left">
                 <th className="w-12 px-2 py-1.5 text-center font-normal">L</th>

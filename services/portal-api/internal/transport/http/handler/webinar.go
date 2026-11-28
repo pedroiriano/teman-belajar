@@ -55,6 +55,85 @@ func parseWebinarID(r *http.Request) (int, error) {
 	return id, nil
 }
 
+func sanitizePublicWebinar(s webinar.Session) webinar.Session {
+	s.JoinURL = ""
+	s.Registered = false
+	s.CancellationAllowed = false
+	s.AttendanceSeconds = 0
+	s.AttendanceState = ""
+	s.RegistrationState = ""
+	return s
+}
+
+func (h *WebinarHandler) PublicList(w http.ResponseWriter, r *http.Request) {
+	for key := range r.URL.Query() {
+		if key != "page" && key != "page_size" && key != "status" && key != "q" {
+			h.error(w, "public_list", webinar.ErrInvalidInput)
+			return
+		}
+	}
+	page, pageSize := 1, 12
+	var err error
+	if raw := r.URL.Query().Get("page"); raw != "" {
+		page, err = strconv.Atoi(raw)
+	}
+	if err == nil {
+		if raw := r.URL.Query().Get("page_size"); raw != "" {
+			pageSize, err = strconv.Atoi(raw)
+		}
+	}
+	if err != nil {
+		h.error(w, "public_list", webinar.ErrInvalidInput)
+		return
+	}
+	status := strings.TrimSpace(r.URL.Query().Get("status"))
+	if status == "cancelled" {
+		status = ""
+	}
+	filter := webinar.Filter{
+		Page:     page,
+		PageSize: pageSize,
+		Status:   status,
+		Query:    strings.TrimSpace(r.URL.Query().Get("q")),
+	}
+	result, err := h.service.ListWithFilter(r.Context(), webinar.Identity{}, filter)
+	if err != nil {
+		h.error(w, "public_list", err)
+		return
+	}
+	sanitized := make([]webinar.Session, 0, len(result.Items))
+	for _, item := range result.Items {
+		if strings.EqualFold(item.Status, "cancelled") {
+			continue
+		}
+		sanitized = append(sanitized, sanitizePublicWebinar(item))
+	}
+	result.Items = sanitized
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	observability.RecordWebinarAction("public_list", "success")
+	respondJSON(w, http.StatusOK, result)
+}
+
+func (h *WebinarHandler) PublicGet(w http.ResponseWriter, r *http.Request) {
+	id, err := parseWebinarID(r)
+	if err != nil {
+		h.error(w, "public_get", err)
+		return
+	}
+	result, err := h.service.Get(r.Context(), webinar.Identity{}, id)
+	if err != nil {
+		h.error(w, "public_get", err)
+		return
+	}
+	if strings.EqualFold(result.Status, "cancelled") {
+		h.error(w, "public_get", webinar.ErrNotFound)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=30")
+	observability.RecordWebinarAction("public_get", "success")
+	respondJSON(w, http.StatusOK, sanitizePublicWebinar(result))
+}
+
 func (h *WebinarHandler) List(w http.ResponseWriter, r *http.Request) {
 	identity, _ := webinarIdentity(w, r)
 	for key := range r.URL.Query() {

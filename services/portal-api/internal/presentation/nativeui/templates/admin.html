@@ -1,0 +1,121 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Ruang Kerja Editorial · Native Studio</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <a class="button button-primary" href="/admin/editor">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+    <span>Buat artikel</span>
+  </a>
+</header>
+
+<section class="admin-summary" aria-label="Ringkasan antrean">
+  <a class="kpi-card" href="#queue" data-quick-status="Perlu ditinjau" data-kpi="review">
+    <div class="kpi-top">
+      <span>Perlu ditinjau</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+    </div>
+    <strong>3</strong>
+    <small>Klik untuk menyaring</small>
+  </a>
+  <a class="kpi-card" href="#queue" data-quick-status="Draf" data-kpi="draft">
+    <div class="kpi-top">
+      <span>Draf</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+    </div>
+    <strong>3</strong>
+    <small>Sedang disusun</small>
+  </a>
+  <a class="kpi-card" href="#queue" data-quick-status="Siap terbit" data-kpi="ready">
+    <div class="kpi-top">
+      <span>Siap terbit</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.3"/></svg></span>
+    </div>
+    <strong>2</strong>
+    <small>Lolos peninjauan</small>
+  </a>
+  <a class="kpi-card" href="#queue" data-quick-status="Terbit" data-kpi="published">
+    <div class="kpi-top">
+      <span>Terbit</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8"/><path d="M3.6 15h16.8"/><path d="M12 3a14 14 0 0 0 0 18"/><path d="M12 3a14 14 0 0 1 0 18"/></svg></span>
+    </div>
+    <strong>3</strong>
+    <small>Tayang di Web Publik</small>
+  </a>
+</section>
+
+<section class="panel admin-chart-panel" aria-labelledby="trend-title">
+  <div class="section-head">
+    <div class="panel-title-group">
+      <span class="panel-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span>
+      <div>
+        <h2 id="trend-title">Aktivitas editorial</h2>
+        <p class="subtle">Pilih hari untuk melihat rincian jumlah aktivitas kurasi dan publikasi.</p>
+      </div>
+    </div>
+    <span class="status-pill">35 aktivitas · 7 hari terakhir</span>
+  </div>
+  <div class="trend" data-chart aria-label="Jumlah aktivitas per hari">
+    {{range .Trends}}<button type="button" class="trend-point" data-label="{{.Label}}" data-count="{{.Count}}" aria-label="{{.Label}}, {{.Count}} aktivitas" aria-pressed="false">
+      <span class="point-value">{{.Count}}</span><meter aria-hidden="true" min="0" max="10" value="{{.Count}}"></meter><span class="point-day">{{.Label}}</span>
+    </button>{{end}}
+  </div>
+  <output class="chart-output" data-chart-output aria-live="polite">Pilih satu hari untuk melihat detailnya.</output>
+</section>
+
+<section class="panel admin-queue-panel" id="queue" aria-labelledby="queue-title" data-table>
+  <div class="section-head">
+    <div class="panel-title-group">
+      <span class="panel-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg></span>
+      <div>
+        <h2 id="queue-title">Antrean konten</h2>
+        <p class="subtle">Saring, urutkan, pilih massal, atau ekspor daftar kerja ke CSV.</p>
+      </div>
+    </div>
+  </div>
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari dalam antrean
+      <span class="search-field-wrap">
+        <svg class="ico search-leading-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input class="table-search-input" type="search" data-table-search placeholder="Judul atau jenis konten…">
+      </span>
+    </label>
+    <label>Status<select data-table-status><option value="">Semua status</option><option>Draf</option><option>Perlu ditinjau</option><option>Siap terbit</option><option>Terbit</option><option>Arsip</option></select></label>
+    <label>Data per halaman<select data-table-size><option>5</option><option selected>10</option><option>25</option><option>50</option></select></label>
+    <button type="button" class="button" data-table-export>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+      <span>Ekspor CSV</span>
+    </button>
+  </div>
+  <div class="selection-bar" data-selection hidden>
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.3"/></svg>
+    <span data-selected-count></span>
+    <button type="button" class="button button-quiet" data-table-clear>Hapus pilihan</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel antrean konten">
+    <table>
+      <thead><tr>
+        <th class="check-cell" scope="col"><input type="checkbox" data-table-all aria-label="Pilih semua baris pada halaman ini" hidden></th>
+        <th scope="col"><span>Konten</span> <button type="button" data-sort="1" hidden aria-label="Urutkan berdasarkan judul">↕</button></th>
+        <th scope="col"><span>Jenis</span> <button type="button" data-sort="2" hidden aria-label="Urutkan berdasarkan jenis">↕</button></th>
+        <th scope="col"><span>Status</span> <button type="button" data-sort="3" hidden aria-label="Urutkan berdasarkan status">↕</button></th>
+        <th scope="col"><span>Diperbarui</span> <button type="button" data-sort="4" hidden aria-label="Urutkan berdasarkan tanggal">↕</button></th>
+      </tr></thead>
+      <tbody>{{range .Queue}}<tr data-item="{{.ID}}" data-status="{{.State}}">
+        <td><input type="checkbox" data-row-check aria-label="Pilih {{.Title}}" hidden></td>
+        <th scope="row">{{.Title}}</th>
+        <td><span class="type-tag">{{.Type}}</span></td>
+        <td><span class="status-pill state-pill" data-state="{{.State}}">{{.State}}</span></td>
+        <td data-sort-value="{{.Date}}"><time datetime="{{.Date}}">{{dateLabel .Date}}</time></td>
+      </tr>{{end}}</tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Data dengan filter ini belum ditemukan.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager" aria-label="Halaman antrean"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+</section>
+{{end}}

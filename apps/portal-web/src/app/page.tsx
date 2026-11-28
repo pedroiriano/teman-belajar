@@ -1,25 +1,25 @@
 import Link from "next/link";
+import { PortalIcon } from "@/components/portal-icon";
 
 /* eslint-disable @next/next/no-img-element -- licensed Techwind assets and validated Media endpoints */
 
 import {
   formatDate,
   BrowseCategoriesSection,
-  CommunityTestimonialsSection,
   HomepageCtaSection,
   HomepageMediaSection,
   HomepageSearchSection,
   ImpactCounterSection,
   TechwindCourseCard,
   TechwindFaqSection,
-  TechwindHeroSlider,
   TechwindHorizontalNewsCard,
   TechwindPortfolioCard,
   type CategoryItem,
   type HomepageSearchItem,
   type ImpactStatItem,
-  type TechwindHeroSlide,
 } from "@/components/techwind";
+import { HomepageBanners } from "@/components/techwind/homepage-banners";
+import { getActiveBanners } from "@/lib/banners";
 import { getPublicFAQs } from "@/lib/faqs";
 import { listLearningPaths } from "@/lib/learning-paths";
 import { listMediaCollections } from "@/lib/media-gallery";
@@ -35,7 +35,7 @@ async function getNews(page: number = 1, limit: number = 4): Promise<{ data: New
   const apiBase = process.env.PORTAL_API_INTERNAL_URL;
   if (!apiBase) return { data: [], error: true };
   try {
-    const res = await fetch(`${apiBase}/api/v1/news?page=${page}&page_size=${limit}`, { next: { revalidate: 60 } });
+    const res = await fetch(`${apiBase}/api/v1/news?page=${page}&page_size=${limit}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return { data: [], error: true };
     const payload = await res.json();
     return { ...payload, data: Array.isArray(payload.data) ? payload.data : [] };
@@ -46,193 +46,17 @@ async function getAnnouncements(limit: number = 8): Promise<{ data: Announcement
   const apiBase = process.env.PORTAL_API_INTERNAL_URL;
   if (!apiBase) return { data: [], error: true };
   try {
-    const res = await fetch(`${apiBase}/api/v1/announcements?page_size=${limit}`, { next: { revalidate: 60 } });
+    const res = await fetch(`${apiBase}/api/v1/announcements?page_size=${limit}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!res.ok) return { data: [], error: true };
     const payload = await res.json();
     return { ...payload, data: Array.isArray(payload.data) ? payload.data : [] };
   } catch { return { data: [], error: true }; }
 }
 
-const heroSlides: TechwindHeroSlide[] = [
-  {
-    image: "/techwind/hero/bg01.jpg",
-    title: "Bangun Kompetensi untuk Masa Depan",
-    description: "Temukan pembelajaran terarah untuk mengembangkan keahlian, memperluas wawasan, dan mencapai tujuan profesional Anda.",
-    ctaLabel: "Jelajahi Katalog",
-    ctaHref: "/catalog",
-    align: "left",
-  },
-  {
-    image: "/techwind/hero/bg02.jpg",
-    title: "Belajar Singkat, Berdampak Nyata",
-    description: "Akses materi singkat, webinar, dan kelas praktis yang dapat diterapkan langsung dalam pekerjaan sehari-hari.",
-    ctaLabel: "Lihat Pembelajaran Singkat",
-    ctaHref: "/microlearning",
-    align: "center",
-  },
-  {
-    image: "/techwind/hero/bg03.jpg",
-    title: "Susun Jalur Belajar Anda",
-    description: "Ikuti rangkaian pembelajaran bertahap untuk membangun kompetensi yang relevan dengan peran dan tujuan karier.",
-    ctaLabel: "Jelajahi Jalur Belajar",
-    ctaHref: "/learning-paths",
-    align: "right",
-  },
-];
-
-interface PublicHeroBanner {
-  id: string;
-  title: string;
-  description: string;
-  image_url: string;
-  cta_label?: string;
-  cta_href?: string;
-  align: "left" | "center" | "right";
-  sort_order: number;
-  is_active: boolean;
+function ContentState({error,empty,label}:{error?:boolean;empty:boolean;label:string}) {
+  if (!error && !empty) return null;
+  return <p role={error ? "status" : undefined} className="portal-card my-4 p-5 text-sm text-slate-700 dark:text-slate-200">{error ? `${label} belum dapat dimuat. Bagian lain tetap tersedia. Muat ulang halaman untuk mencoba kembali.` : `Belum ada ${label.toLowerCase()} yang diterbitkan.`}</p>;
 }
-
-async function getActiveBanners(): Promise<TechwindHeroSlide[]> {
-  const apiBase = process.env.PORTAL_API_INTERNAL_URL;
-  if (!apiBase) return heroSlides;
-  try {
-    const res = await fetch(`${apiBase}/api/v1/banners`, { next: { revalidate: 60 } });
-    if (!res.ok) return heroSlides;
-    const payload = await res.json();
-    const items: PublicHeroBanner[] = Array.isArray(payload.data) ? payload.data : [];
-    if (items.length === 0) return heroSlides;
-    return items.map((b) => ({
-      image: b.image_url,
-      title: b.title,
-      description: b.description,
-      ctaLabel: b.cta_label || "Pelajari Lebih Lanjut",
-      ctaHref: b.cta_href || "/catalog",
-      align: (b.align === "center" || b.align === "right") ? b.align : "left",
-    }));
-  } catch {
-    return heroSlides;
-  }
-}
-
-const fallbackCourses = [
-  {
-    id: "fb-1",
-    href: "/training-programs",
-    image: "/techwind-hero/course/c1.jpg",
-    category: "Pemasaran Digital",
-    title: "Dasar Optimasi Mesin Pencari",
-    summary: "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan dengan kebutuhan kerja.",
-    instructorName: "Raka Pratama",
-    instructorAvatar: "/techwind-hero/client/01.jpg",
-    materialCount: 12,
-    duration: "6 jam",
-    views: "3012",
-    badge: "Gratis",
-  },
-  {
-    id: "fb-2",
-    href: "/training-programs",
-    image: "/techwind-hero/course/c2.jpg",
-    category: "Pemrograman",
-    title: "Pengembangan Web Modern dengan JavaScript",
-    summary: "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan dengan kebutuhan kerja.",
-    instructorName: "Dewi Lestari",
-    instructorAvatar: "/techwind-hero/client/02.jpg",
-    materialCount: 18,
-    duration: "10 jam",
-    views: "2450",
-    badge: "Gratis",
-  },
-  {
-    id: "fb-3",
-    href: "/training-programs",
-    image: "/techwind-hero/course/c3.jpg",
-    category: "Analisis Data",
-    title: "Analisis Data untuk Pengambilan Keputusan",
-    summary: "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan dengan kebutuhan kerja.",
-    instructorName: "Budi Santoso",
-    instructorAvatar: "/techwind-hero/client/03.jpg",
-    materialCount: 15,
-    duration: "8 jam",
-    views: "1890",
-    badge: "Gratis",
-  },
-  {
-    id: "fb-4",
-    href: "/training-programs",
-    image: "/techwind-hero/course/c4.jpg",
-    category: "Keamanan Siber",
-    title: "Dasar Keamanan Siber untuk Organisasi",
-    summary: "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan dengan kebutuhan kerja.",
-    instructorName: "Siti Rahma",
-    instructorAvatar: "/techwind-hero/client/04.jpg",
-    materialCount: 10,
-    duration: "5 jam",
-    views: "3120",
-    badge: "Gratis",
-  },
-  {
-    id: "fb-5",
-    href: "/training-programs",
-    image: "/techwind-hero/course/c5.jpg",
-    category: "Kepemimpinan",
-    title: "Kepemimpinan Strategis di Era Digital",
-    summary: "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan dengan kebutuhan kerja.",
-    instructorName: "Agus Wijaya",
-    instructorAvatar: "/techwind-hero/client/05.jpg",
-    materialCount: 14,
-    duration: "7 jam",
-    views: "2780",
-    badge: "Gratis",
-  },
-  {
-    id: "fb-6",
-    href: "/training-programs",
-    image: "/techwind-hero/course/c6.jpg",
-    category: "Kolaborasi",
-    title: "Komunikasi Efektif dan Kolaborasi Tim",
-    summary: "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan dengan kebutuhan kerja.",
-    instructorName: "Nurul Hidayah",
-    instructorAvatar: "/techwind-hero/client/06.jpg",
-    materialCount: 8,
-    duration: "4 jam",
-    views: "1950",
-    badge: "Gratis",
-  },
-];
-
-const fallbackFaqs = [
-  {
-    id: "faq-1",
-    question: "Bagaimana cara mulai belajar?",
-    answer: "Jelajahi katalog, pilih materi yang sesuai kebutuhan, lalu buka halaman detail untuk melihat cara mengikuti program dan tahapan pembelajarannya.",
-  },
-  {
-    id: "faq-2",
-    question: "Apakah saya perlu membuat akun?",
-    answer: "Sebagian materi dapat dijelajahi secara publik. Namun untuk mencatat progres, bookmark, dan mengakses kelas resmi Moodle, Anda perlu masuk menggunakan akun organisasi Anda.",
-  },
-  {
-    id: "faq-3",
-    question: "Apakah materi dapat diakses gratis?",
-    answer: "Ya, seluruh konten dan pelatihan internal disediakan untuk pengembangan kompetensi pegawai dan pembelajar resmi tanpa biaya tambahan.",
-  },
-  {
-    id: "faq-4",
-    question: "Bagaimana cara mendapatkan sertifikat?",
-    answer: "Selesaikan seluruh modul dan evaluasi pada program pelatihan formal Moodle yang bersangkutan untuk menerbitkan sertifikat kelulusan terverifikasi.",
-  },
-  {
-    id: "faq-5",
-    question: "Bagaimana jika mengalami kendala teknis?",
-    answer: "Kunjungi Pusat Bantuan kami atau gunakan formulir kontak untuk menghubungi tim pengelola sistem.",
-  },
-  {
-    id: "faq-6",
-    question: "Apakah tersedia pembelajaran berbasis video?",
-    answer: "Ya, platform kami menyediakan ragam format pembelajaran singkat interaktif termasuk modul video praktis, artikel bacaan mendalam, dan rekaman webinar.",
-  },
-];
 
 export default async function Home() {
   const [
@@ -256,13 +80,13 @@ export default async function Home() {
     getAnnouncements(8),
     listMediaCollections("", "", 1),
     getCuratedRecommendations(6),
-    getActiveBanners(),
+    getActiveBanners().catch(() => []),
   ]);
 
   const curatedRecommendations = recommendationsResult.data;
 
   const rawFaqs = faqResult.data.flatMap((group) => group.items);
-  const faqs = rawFaqs.length ? rawFaqs.slice(0, 6) : fallbackFaqs;
+  const faqs = rawFaqs.slice(0, 6);
 
   const sectionProps = (key: string, defaultOrder = 99) => {
     const section = configuration.homepage.sections.find((item) => item.key === key);
@@ -280,11 +104,8 @@ export default async function Home() {
       category: "Pelatihan Penuh",
       title: item.title,
       summary: item.summary || "Bangun keterampilan melalui materi terstruktur, praktik, dan proyek yang relevan.",
-      instructorName: item.audience || "Instruktur LMS",
-      instructorAvatar: `/techwind-hero/client/0${(idx % 6) + 1}.jpg`,
-      materialCount: item.courses?.length || 4,
+      materialCount: item.courses?.length,
       duration: "Sesuai Jadwal",
-      views: "Formal LMS",
       badge: "Moodle",
     })),
     ...microlearningResult.data.map((item, idx) => ({
@@ -294,11 +115,8 @@ export default async function Home() {
       category: "Pembelajaran Singkat",
       title: item.title,
       summary: item.summary || "Akses materi ringkas dan terkurasi untuk meningkatkan pemahaman kompetensi harian.",
-      instructorName: "Editorial Portal",
-      instructorAvatar: `/techwind-hero/client/0${((idx + 2) % 6) + 1}.jpg`,
       materialCount: 1,
       duration: `${item.duration_minutes} menit`,
-      views: "Praktis",
       badge: "Singkat",
     })),
     ...learningPathResult.data.map((item, idx) => ({
@@ -308,150 +126,36 @@ export default async function Home() {
       category: "Jalur Belajar",
       title: item.version.title,
       summary: item.version.summary || "Ikuti rangkaian pembelajaran bertahap untuk membangun kompetensi terarah.",
-      instructorName: "Kurikulum Terarah",
-      instructorAvatar: `/techwind-hero/client/0${((idx + 4) % 6) + 1}.jpg`,
       materialCount: item.version.items.length,
       duration: `Versi ${item.version.number}`,
-      views: "Roadmap",
       badge: "Jalur",
     })),
   ];
 
-  // Ensure 6 course cards are always rendered
-  const courseItems = [...realCourses, ...fallbackCourses].slice(0, 6);
+  // Only published catalog data; never fill vacant slots with demo records.
+  const courseItems = realCourses.slice(0, 6);
 
-  // Compute dynamic stats and categories
-  const totalModulesCount =
-    (trainingResult.data?.length || 0) +
-    (microlearningResult.data?.length || 0) +
-    (learningPathResult.data?.length || 0);
-
+  const count = (result:{error?:boolean;pagination?:{total:number};total?:number}) => result.error ? "Belum tersedia" : String(result.pagination?.total ?? result.total ?? 0);
   const dynamicCategories: CategoryItem[] = [
-    {
-      id: "tech",
-      title: "Teknologi & Pemrograman",
-      lessonCount: `${Math.max((microlearningResult.data?.length || 0) + 6, 18)} Pelajaran`,
-      href: "/catalog?category=teknologi",
-      iconName: "ri-code-s-slash-line",
-    },
-    {
-      id: "data",
-      title: "Sains Data & AI",
-      lessonCount: `${Math.max((trainingResult.data?.length || 0) + 4, 14)} Pelajaran`,
-      href: "/catalog?category=data",
-      iconName: "ri-pie-chart-line",
-    },
-    {
-      id: "security",
-      title: "Keamanan Siber",
-      lessonCount: "10 Pelajaran",
-      href: "/catalog?category=keamanan",
-      iconName: "ri-shield-check-line",
-    },
-    {
-      id: "leadership",
-      title: "Kepemimpinan Strategis",
-      lessonCount: "16 Pelajaran",
-      href: "/catalog?category=kepemimpinan",
-      iconName: "ri-award-line",
-    },
-    {
-      id: "marketing",
-      title: "Komunikasi & Pemasaran",
-      lessonCount: "12 Pelajaran",
-      href: "/catalog?category=komunikasi",
-      iconName: "ri-megaphone-line",
-    },
-    {
-      id: "collaboration",
-      title: "Kolaborasi & Produktivitas",
-      lessonCount: `${Math.max((learningPathResult.data?.length || 0) + 8, 15)} Pelajaran`,
-      href: "/catalog?category=kolaborasi",
-      iconName: "ri-team-line",
-    },
+    {id:"training",title:"Pelatihan Penuh",lessonCount:count(trainingResult)+" program terbit",href:"/training-programs",iconName:"ri-book-open-line"},
+    {id:"microlearning",title:"Pembelajaran Singkat",lessonCount:count(microlearningResult)+" materi terbit",href:"/microlearning",iconName:"ri-time-line"},
+    {id:"paths",title:"Jalur Belajar",lessonCount:count(learningPathResult)+" jalur terbit",href:"/learning-paths",iconName:"ri-route-line"},
   ];
-
   const impactStats: ImpactStatItem[] = [
-    {
-      id: "courses",
-      value: `${Math.max(totalModulesCount, 35)}+`,
-      label: "Program & Modul",
-      description: "Pelatihan formal LMS, microlearning, dan jalur belajar terstruktur.",
-      iconName: "ri-book-open-line",
-    },
-    {
-      id: "learners",
-      value: "1.250+",
-      label: "Pembelajar Aktif",
-      description: "Aparatur dan profesional yang terhubung dalam ekosistem belajar.",
-      iconName: "ri-user-smile-line",
-    },
-    {
-      id: "hours",
-      value: "350+",
-      label: "Jam Pembelajaran",
-      description: "Materi video praktis, bacaan mendalam, dan sesi interaktif.",
-      iconName: "ri-time-line",
-    },
-    {
-      id: "satisfaction",
-      value: "98.5%",
-      label: "Tingkat Kepuasan",
-      description: "Evaluasi positif dari pembelajar terhadap relevansi materi.",
-      iconName: "ri-star-smile-line",
-    },
+    {id:"training",value:count(trainingResult),label:"Program Terbit",description:"Jumlah program pelatihan yang tersedia di katalog publik.",iconName:"ri-book-open-line"},
+    {id:"microlearning",value:count(microlearningResult),label:"Materi Singkat Terbit",description:"Jumlah materi singkat yang tersedia di katalog publik.",iconName:"ri-time-line"},
+    {id:"paths",value:count(learningPathResult),label:"Jalur Belajar Terbit",description:"Jumlah jalur belajar yang tersedia di katalog publik.",iconName:"ri-route-line"},
+    {id:"media",value:count(mediaResult),label:"Koleksi Media Terbit",description:"Jumlah koleksi galeri yang tersedia untuk publik.",iconName:"ri-image-line"},
   ];
-
-  // News list
-  const newsList = newsResult.data.length ? newsResult.data : [
-    { id: "news-1", slug: "program-literasi-digital-diperluas", title: "Program Literasi Digital Diperluas", excerpt: "Dapatkan informasi terbaru tentang program, layanan, dan peluang pembelajaran untuk pengembangan kompetensi.", published_at: new Date().toISOString() },
-    { id: "news-2", slug: "pendaftaran-pelatihan-kepemimpinan-dibuka", title: "Pendaftaran Pelatihan Kepemimpinan Dibuka", excerpt: "Dapatkan informasi terbaru tentang program, layanan, dan peluang pembelajaran untuk pengembangan kompetensi.", published_at: new Date().toISOString() },
-    { id: "news-3", slug: "webinar-keamanan-data-untuk-pekerja-digital", title: "Webinar Keamanan Data untuk Pekerja Digital", excerpt: "Dapatkan informasi terbaru tentang program, layanan, dan peluang pembelajaran untuk pengembangan kompetensi.", published_at: new Date().toISOString() },
-    { id: "news-4", slug: "jalur-belajar-analisis-data-kini-tersedia", title: "Jalur Belajar Analisis Data Kini Tersedia", excerpt: "Dapatkan informasi terbaru tentang program, layanan, dan peluang pembelajaran untuk pengembangan kompetensi.", published_at: new Date().toISOString() },
-  ];
-
-  // Announcements list
-  const announcementItems = announcementsResult.data.length ? announcementsResult.data.slice(0, 4) : [
-    { id: "ann-1", slug: "dokumentasi-orientasi-peserta", title: "Dokumentasi Orientasi Peserta", body: "" },
-    { id: "ann-2", slug: "lokakarya-kepemimpinan-kolaboratif", title: "Lokakarya Kepemimpinan Kolaboratif", body: "" },
-    { id: "ann-3", slug: "webinar-keamanan-data", title: "Webinar Keamanan Data", body: "" },
-    { id: "ann-4", slug: "praktik-analisis-data", title: "Praktik Analisis Data", body: "" },
-  ];
-
-  // Media gallery list
-  const mediaItems = mediaResult.data.length ? mediaResult.data.map((col, idx) => {
-    const cover = col.items.find((it) => it.featured) || col.items[0];
-    return {
-      id: col.id,
-      slug: col.slug,
-      title: col.title,
-      kind: col.kind,
-      image: cover ? `/media/${encodeURIComponent(cover.media_id)}` : `/techwind-hero/portfolio/${(idx % 12) + 1}.jpg`,
-    };
-  }) : [
-    { id: "med-1", slug: "pemeliharaan-layanan-pembelajaran", title: "Pemeliharaan Layanan Pembelajaran", kind: "image_gallery", image: "/techwind-hero/portfolio/10.jpg" },
-    { id: "med-2", slug: "pendaftaran-pelatihan-kepemimpinan", title: "Pendaftaran Pelatihan Kepemimpinan", kind: "image_gallery", image: "/techwind-hero/portfolio/2.jpg" },
-    { id: "med-3", slug: "perubahan-jadwal-webinar-nasional", title: "Perubahan Jadwal Webinar Nasional", kind: "video_hub", image: "/techwind-hero/portfolio/11.jpg" },
-    { id: "med-4", slug: "sosialisasi-platform-teman-belajar", title: "Sosialisasi Platform Teman Belajar", kind: "image_gallery", image: "/techwind-hero/portfolio/4.jpg" },
-    { id: "med-5", slug: "peluncuran-kurikulum-digital", title: "Peluncuran Kurikulum Digital", kind: "video_hub", image: "/techwind-hero/portfolio/5.jpg" },
-  ];
+  const newsList = newsResult.data;
+  const announcementItems = announcementsResult.data.slice(0,4);
+  const mediaItems = mediaResult.data.map(col => {
+    const cover = col.items.find(item => item.featured) || col.items[0];
+    return {id:col.id,slug:col.slug,title:col.title,kind:col.kind,image:cover ? `/media/${encodeURIComponent(cover.media_id)}` : "/teman-belajar-social.svg"};
+  });
 
   // Search preview items across all content domains for Section 3
   const searchableItems: HomepageSearchItem[] = [
-    // 1. Courses
-    ...fallbackCourses.map((course) => ({
-      id: `srch-c-${course.id}`,
-      slug: String(course.id),
-      title: course.title,
-      summary: course.summary,
-      image: course.image,
-      domain: "course" as const,
-      domainLabel: "Kelas",
-      detailUrl: course.href,
-      actionLabel: "Lihat kelas",
-      badge: course.badge || "Kelas",
-      metaValue: `${course.materialCount} Materi`,
-    })),
     // 2. Training Programs
     ...trainingResult.data.map((prog, idx) => ({
       id: `srch-tp-${prog.id}`,
@@ -477,7 +181,7 @@ export default async function Home() {
       domainLabel: "Pembelajaran Singkat",
       detailUrl: `/microlearning/${ml.slug}`,
       actionLabel: "Pelajari materi",
-      badge: "3-15 Menit",
+      badge: "Materi singkat",
       metaValue: `${ml.duration_minutes} menit`,
     })),
     // 4. Learning Paths
@@ -545,7 +249,7 @@ export default async function Home() {
 
       {/* 1. HERO SLIDER (#beranda) */}
       <div {...sectionProps("hero", 1)} data-techwind-pattern="index-course-hero" id="beranda">
-        <TechwindHeroSlider slides={activeBanners.length > 0 ? activeBanners : heroSlides} />
+        <HomepageBanners initialSlides={activeBanners} />
       </div>
 
       {/* 2. KATEGORI PILIHAN (#kategori-pilihan) */}
@@ -563,16 +267,19 @@ export default async function Home() {
         <div className="container relative">
           <div className="grid grid-cols-1 pb-8 text-center">
             <span className="text-primary text-sm font-bold uppercase tracking-wider block mb-2">
-              Katalog Unggulan
+              Katalog Pembelajaran
             </span>
             <h2 className="mb-4 md:text-3xl md:leading-normal text-2xl leading-normal font-bold text-slate-900 dark:text-white">
-              Pelatihan Unggulan &amp; Terpopuler
+              Jelajahi Pembelajaran
             </h2>
             <p className="text-slate-400 max-w-xl mx-auto text-base">
-              Rekomendasi kelas, materi singkat praktis, dan kurikulum kompetensi pilihan yang dirancang untuk akselerasi karier Anda.
+              Program, materi singkat, dan jalur belajar yang telah diterbitkan pengelola.
             </p>
           </div>
 
+          <ContentState error={trainingResult.error} empty={trainingResult.data.length===0} label="Program pelatihan" />
+          <ContentState error={microlearningResult.error} empty={microlearningResult.data.length===0} label="Pembelajaran singkat" />
+          <ContentState error={learningPathResult.error} empty={learningPathResult.data.length===0} label="Jalur belajar" />
           <div className="grid grid-cols-1 lg:grid-cols-3 md:grid-cols-2 gap-[30px]">
             {courseItems.map((course) => (
               <TechwindCourseCard
@@ -582,11 +289,8 @@ export default async function Home() {
                 category={course.category}
                 title={course.title}
                 summary={course.summary}
-                instructorName={course.instructorName}
-                instructorAvatar={course.instructorAvatar}
                 materialCount={course.materialCount}
                 duration={course.duration}
-                views={course.views}
                 badge={course.badge}
               />
             ))}
@@ -722,6 +426,7 @@ export default async function Home() {
         </section>
       ) : null}
 
+      {recommendationsResult.error ? <div {...sectionProps("recommendations",5)} className="portal-container"><ContentState error empty label="Rekomendasi" /></div> : null}
       {/* 6. PUSAT PEMBELAJARAN DAN PENGETAHUAN (#pusat-pengetahuan & #cari) */}
       <section
         {...sectionProps("search", 6)}
@@ -762,7 +467,7 @@ export default async function Home() {
           <div className="grid md:grid-cols-12 grid-cols-1 pb-8 items-end">
             <div className="lg:col-span-8 md:col-span-6 md:text-start text-center">
               <h2 className="mb-4 md:text-3xl md:leading-normal text-2xl leading-normal font-bold text-slate-900 dark:text-white">
-                Berita Unggulan Kami
+                Berita Terbaru
               </h2>
               <p className="text-slate-400 max-w-xl text-base">
                 Ikuti kabar terbaru tentang program dan layanan pembelajaran.
@@ -781,6 +486,7 @@ export default async function Home() {
             </div>
           </div>
 
+          <ContentState error={newsResult.error} empty={newsList.length===0} label="Berita" />
           <div className="grid md:grid-cols-12 grid-cols-1 mt-8 gap-[30px]">
             {/* Left Column: Horizontal News Cards */}
             <div className="lg:col-span-8 md:col-span-6">
@@ -820,7 +526,7 @@ export default async function Home() {
                           {news.title}
                         </Link>
                         <span className="text-xs text-slate-400 mt-1 block">
-                          {news.published_at ? formatDate(news.published_at) : "Baru saja"}
+                          {news.published_at ? formatDate(news.published_at) : "Tanggal belum tersedia"}
                         </span>
                       </div>
                     </div>
@@ -889,9 +595,9 @@ export default async function Home() {
                   </li>
                 </ul>
 
-                {/* Box 3: Tag Populer */}
+                {/* Box 3: Jelajahi Topik */}
                 <h5 className="text-base font-bold bg-gray-50 dark:bg-slate-800 shadow-sm dark:shadow-gray-800 rounded-md p-3 text-center mt-8 text-slate-900 dark:text-white">
-                  Tag Populer
+                  Jelajahi Topik
                 </h5>
                 <ul className="list-none text-center mt-5 flex flex-wrap justify-center gap-2">
                   {["Pembelajaran", "Kompetensi", "Digital", "Kepemimpinan", "Kolaborasi", "Produktivitas", "Data", "Keamanan"].map((tag) => (
@@ -927,6 +633,7 @@ export default async function Home() {
             </p>
           </div>
 
+          <ContentState error={announcementsResult.error} empty={announcementItems.length===0} label="Pengumuman" />
           <div className="grid lg:grid-cols-4 md:grid-cols-2 grid-cols-1 gap-6 mt-8">
             {announcementItems.map((ann, idx) => (
               <TechwindPortfolioCard
@@ -946,22 +653,16 @@ export default async function Home() {
               href="/announcements"
             >
               <span>Selengkapnya</span>
-              <i className="ri-arrow-right-line align-middle text-lg" aria-hidden="true" />
+              <PortalIcon name="chevron-right" className="h-4 w-4" />
             </Link>
           </div>
         </div>
       </section>
 
-      {/* 9. SUARA PEMBELAJAR / TESTIMONI (#suara-pembelajar) */}
-      <CommunityTestimonialsSection
-        {...sectionProps("trust", 9)}
-      />
-
-      {/* 10. MEDIA & GALERI (#media) */}
-      <HomepageMediaSection
-        mediaItems={mediaItems}
-        sectionProps={sectionProps("media", 10)}
-      />
+      <div {...sectionProps("media",10)}>
+        <div className="portal-container"><ContentState error={mediaResult.error} empty={mediaItems.length===0} label="Koleksi media" /></div>
+        {mediaItems.length > 0 ? <HomepageMediaSection mediaItems={mediaItems} /> : null}
+      </div>
 
       {/* 11. AJAKAN BELAJAR (CTA BANNER) (#ajakan-belajar) */}
       <HomepageCtaSection
@@ -984,6 +685,7 @@ export default async function Home() {
             </p>
           </div>
 
+          <ContentState error={faqResult.error} empty={faqs.length===0} label="FAQ" />
           <TechwindFaqSection faqs={faqs} />
         </div>
       </section>

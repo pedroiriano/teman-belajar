@@ -3,7 +3,10 @@ export type ScheduleModule =
   | "Microlearning"
   | "Pengetahuan"
   | "Pengumuman"
-  | "Berita";
+  | "Berita"
+  | "Webinar"
+  | "FAQ"
+  | "Jalur Belajar";
 
 export type ScheduleStatus =
   | "scheduled"

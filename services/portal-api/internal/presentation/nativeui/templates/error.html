@@ -1,0 +1,46 @@
+{{define "content"}}
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".7" fill="currentColor"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Navigasi Pemulihan</p>
+      <h1>{{.Title}}</h1>
+      {{if .Error}}<p>{{.Error}}</p>{{end}}
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="button button-primary" href="{{if .IsAdmin}}/admin{{else}}/{{end}}">{{if .IsAdmin}}Kembali ke Ruang Kerja Admin{{else}}Kembali ke Beranda{{end}}</a>
+    {{if not .IsAdmin}}
+    <a class="button" href="/search">Pencarian Terpadu</a>
+    <a class="button button-quiet" href="/help">Bantuan &amp; FAQ</a>
+    {{else}}
+    <a class="button" href="/admin/editor">Penyunting Artikel</a>
+    {{end}}
+  </div>
+</header>
+
+{{if not .IsAdmin}}
+<section class="section" aria-label="Pintu masuk utama Teman Belajar">
+  <div class="card-grid quick-service-grid">
+    <article class="card">
+      <h3><a href="/catalog">Katalog Pembelajaran</a></h3>
+      <p>Pelatihan penuh, microlearning, jalur belajar, dan webinar.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/knowledge">Pusat Pengetahuan</a></h3>
+      <p>SOP, panduan kerja, kategori, dan topik lintas unit.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/news">Berita &amp; Pengumuman</a></h3>
+      <p>Kabar terbaru serta pemberitahuan resmi Teman Belajar.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/certificates/verify">Verifikasi Sertifikat</a></h3>
+      <p>Cek keabsahan kode sertifikat kelulusan secara publik.</p>
+    </article>
+  </div>
+</section>
+{{end}}
+{{end}}

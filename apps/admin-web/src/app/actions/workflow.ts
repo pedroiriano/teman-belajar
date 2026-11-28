@@ -33,6 +33,7 @@ export async function getWorkflowItemsAction(
         "Content-Type": "application/json",
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(12000),
     });
 
     if (!response.ok) {

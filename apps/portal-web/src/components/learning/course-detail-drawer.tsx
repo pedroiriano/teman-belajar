@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { PagedCards } from "@/components/techwind/paged-cards";
 import type { CourseCompletion, GradeItem } from "@/lib/learning/types";
 
 export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | null, onClose: () => void }) {
@@ -58,25 +60,25 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
     activeControllerRef.current?.abort();
     const controller = new AbortController();
     activeControllerRef.current = controller;
-    const signal = controller.signal;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
 
     setLoading(true);
     setData(null);
     
     Promise.allSettled([
-      fetch(`/api/learning/me/courses/${courseId}/completion`, { signal }).then(async r => {
+      fetch(`/api/learning/me/courses/${courseId}/completion`, { signal, cache:"no-store" }).then(async r => {
         const json = await r.json();
         if (!r.ok) throw new Error(json.detail || "Gagal memuat status");
         return json.data as CourseCompletion;
       }),
-      fetch(`/api/learning/me/courses/${courseId}/grades`, { signal }).then(async r => {
+      fetch(`/api/learning/me/courses/${courseId}/grades`, { signal, cache:"no-store" }).then(async r => {
         const json = await r.json();
         if (!r.ok) throw new Error(json.detail || "Gagal memuat nilai");
         return json.data as GradeItem[];
       })
     ])
     .then(([completionResult, gradesResult]) => {
-      if (signal.aborted) return;
+      if (controller.signal.aborted) return;
 
       const completionData = completionResult.status === "fulfilled" ? completionResult.value : null;
       const gradesData = gradesResult.status === "fulfilled" ? gradesResult.value : null;
@@ -93,7 +95,7 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
       setLoading(false);
     })
     .catch(() => {
-      if (!signal.aborted) {
+      if (!controller.signal.aborted) {
         setData({ error: "Terjadi kesalahan jaringan", completion: null, grades: null });
         setLoading(false);
       }
@@ -110,13 +112,13 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
     };
   }, [loadData]);
 
-  if (!courseId) return null;
+  if (!courseId || typeof document === "undefined") return null;
 
   const handleRetry = () => {
     loadData();
   };
 
-  return (
+  return createPortal(
     <>
       <div 
         className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm transition-opacity" 
@@ -172,7 +174,7 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
                   <div className="mt-4 flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
                     <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Status Modul</span>
                     <span className={`text-xs font-bold ${data.completion.completed ? 'text-green-600 dark:text-green-400' : 'text-blue-600 dark:text-blue-400'}`}>
-                      {data.completion.completed ? '✓ Selesai' : data.completion.status || 'Sedang Berjalan'}
+                      {data.completion.completed ? '✓ Selesai' : data.completion.status === 'unavailable' ? 'Belum dapat diverifikasi' : 'Belum selesai'}
                     </span>
                   </div>
                 </section>
@@ -181,12 +183,12 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
               {data?.grades && (
                 <section>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Penilaian</h3>
-                  <div className="mt-4 grid gap-3">
+                  <PagedCards label="Nilai kursus" className="mt-4 grid gap-3">
                     {data.grades.filter(item => !item.hidden).map((item) => (
                       <div key={item.id} className="flex flex-col rounded-lg border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
                         <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{item.item_name || "Penilaian"}</span>
                         <div className="mt-2 flex items-center justify-between">
-                          <span className="text-xs text-slate-500 dark:text-slate-400">Nilai: <span className="font-bold text-slate-700 dark:text-slate-300">{item.grade_formatted || item.grade || "-"}</span></span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">Nilai: <span className="font-bold text-slate-700 dark:text-slate-300">{item.grade_formatted || (item.grade ?? "—")}</span></span>
                           <span className="text-xs text-slate-400">Maks: {item.grade_max}</span>
                         </div>
                         {item.feedback && (
@@ -196,10 +198,10 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
                         )}
                       </div>
                     ))}
+                  </PagedCards>
                     {data.grades.filter(item => !item.hidden).length === 0 && (
                       <p className="text-sm text-slate-500 dark:text-slate-400">Belum ada data nilai yang tersedia.</p>
                     )}
-                  </div>
                 </section>
               )}
             </div>
@@ -215,6 +217,6 @@ export function CourseDetailDrawer({ courseId, onClose }: { courseId: string | n
           </button>
         </div>
       </div>
-    </>
+    </>, document.body
   );
 }

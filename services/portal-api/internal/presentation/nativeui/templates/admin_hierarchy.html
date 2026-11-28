@@ -1,0 +1,184 @@
+{{define "content"}}
+{{with .AdminHierarchy}}
+<header class="admin-page-head">
+  <div>
+    <p class="eyebrow">Arsitektur KMS · Maksimal {{.MaxDepth}} Tingkat</p>
+    <h1>{{$.Title}}</h1>
+    <p class="subtle">{{$.Description}}</p>
+  </div>
+  {{if $.User}}
+  <div class="row-actions">
+    <button type="button" class="button button-primary" data-open-modal="modal-node-create">+ Tambah Simpul Topik</button>
+    <a class="button button-quiet" href="/admin/knowledge">Daftar Pengetahuan</a>
+  </div>
+  {{end}}
+</header>
+
+{{if .Error}}<section class="panel" role="alert"><p>{{.Error}}</p></section>{{end}}
+
+<section class="panel" aria-labelledby="hier-table-title" data-table data-export-name="admin-pohon-topik">
+  <div class="section-head">
+    <div>
+      <h2 id="hier-table-title">Struktur Pohon Topik ({{len .Rows}} Simpul Aktif)</h2>
+      <p class="subtle">Kelola koleksi, aspek, indikator, sub-indikator, topik, dan bagian sebagai rumah klasifikasi artikel Pusat Pengetahuan.</p>
+    </div>
+  </div>
+  {{if .Rows}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Simpul<input class="table-search-input" type="search" data-table-search placeholder="Judul, slug, jenis…"></label>
+    <label>Baris<select data-table-size><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel pohon topik pengetahuan">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Struktur Simpul <button type="button" data-sort="0" hidden>↕</button></th>
+          <th scope="col">Jenis &amp; Kedalaman <button type="button" data-sort="1" hidden>↕</button></th>
+          <th scope="col">Artikel <button type="button" data-sort="2" hidden>↕</button></th>
+          <th scope="col">Urutan <button type="button" data-sort="3" hidden>↕</button></th>
+          {{if $.User}}<th scope="col" data-no-export>Pengelolaan</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Rows}}
+        <tr>
+          <th scope="row" data-sort-value="{{.Title}}">
+            {{.Indented}}
+            <div class="subtle"><code>{{.Slug}}</code>{{if .Description}} · {{.Description}}{{end}}</div>
+          </th>
+          <td><span class="status-pill">{{.TypeLabel}}</span> <span class="subtle">Tingkat {{.Depth}}</span></td>
+          <td data-sort-value="{{.ArticleCount}}">{{.ArticleCount}} artikel</td>
+          <td data-sort-value="{{.SortOrder}}">{{.SortOrder}}</td>
+          {{if $.User}}
+          <td>
+            <div class="row-actions">
+              <form method="post" action="/admin/knowledge-hierarchy/nodes/{{.ID}}/reorder" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="direction" value="up">
+                <button type="submit" class="button button-quiet" {{if .IsFirstSibling}}disabled{{end}} aria-label="Naikkan urutan {{.Title}}" title="Naikkan urutan">↑</button>
+              </form>
+              <form method="post" action="/admin/knowledge-hierarchy/nodes/{{.ID}}/reorder" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="direction" value="down">
+                <button type="submit" class="button button-quiet" {{if .IsLastSibling}}disabled{{end}} aria-label="Turunkan urutan {{.Title}}" title="Turunkan urutan">↓</button>
+              </form>
+              <button type="button" class="button button-quiet" data-open-modal="modal-node-move" data-modal-title="Pindah Induk — {{.Title}}" data-form-action="/admin/knowledge-hierarchy/nodes/{{.ID}}/move" data-prefill="{{toJSON (dict "parent_id" .ParentID "sort_order" .SortOrder "version" .Version)}}">Pindah</button>
+              <button type="button" class="button button-quiet" data-open-modal="modal-node-edit" data-form-action="/admin/knowledge-hierarchy/nodes/{{.ID}}/update" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "type" .Type "description" .Description "version" .Version)}}">Ubah</button>
+              <button type="button" class="button button-quiet" data-open-modal="modal-node-archive" data-form-action="/admin/knowledge-hierarchy/nodes/{{.ID}}/archive" data-modal-title="Arsipkan Simpul Topik?" data-modal-message="Simpul '{{.Title}}' akan diarsipkan dari pohon topik aktif." data-prefill="{{toJSON (dict "version" .Version)}}">Arsipkan</button>
+            </div>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Simpul topik tidak ditemukan untuk pencarian ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="subtle">Belum ada simpul pohon topik pengetahuan. Klik <strong>+ Tambah Simpul Topik</strong> untuk memulai struktur koleksi.</p>
+  {{end}}
+</section>
+
+{{if $.User}}
+<dialog id="modal-node-create" class="tb-modal" aria-labelledby="node-c-t">
+  <div class="tb-modal-head"><h2 id="node-c-t">Tambah Simpul Pohon Topik</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/knowledge-hierarchy/nodes" class="admin-form-grid" data-autosave="node-create" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-two-col">
+        <label>Judul Simpul *<input type="text" name="title" required minlength="2" placeholder="Contoh: Arsitektur SPBE"></label>
+        <label>Slug (opsional)<input type="text" name="slug" placeholder="otomatis-dari-judul"></label>
+      </div>
+      <div class="form-three-col">
+        <label>Jenis Simpul
+          <select name="type" data-select2>
+            <option value="collection">Koleksi</option>
+            <option value="aspect">Aspek</option>
+            <option value="indicator">Indikator</option>
+            <option value="sub_indicator">Sub-Indikator</option>
+            <option value="topic" selected>Topik</option>
+            <option value="section">Bagian</option>
+          </select>
+        </label>
+        <label>Induk (Parent)
+          <select name="parent_id" data-select2>
+            <option value="">— Akar (Root Level 1) —</option>
+            {{range .Rows}}<option value="{{.ID}}">{{.Indented}}</option>{{end}}
+          </select>
+        </label>
+        <label>Urutan<input type="number" name="sort_order" min="0" value="10"></label>
+      </div>
+      <label>Deskripsi<textarea name="description" rows="2" placeholder="Cakupan pengetahuan yang dikelompokkan dalam simpul ini…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Simpul</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-node-edit" class="tb-modal" aria-labelledby="node-e-t">
+  <div class="tb-modal-head"><h2 id="node-e-t">Ubah Simpul Pohon Topik</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="version" value="1">
+      <div class="form-two-col">
+        <label>Judul Simpul *<input type="text" name="title" required minlength="2"></label>
+        <label>Slug<input type="text" name="slug"></label>
+      </div>
+      <label>Jenis Simpul
+        <select name="type">
+          <option value="collection">Koleksi</option>
+          <option value="aspect">Aspek</option>
+          <option value="indicator">Indikator</option>
+          <option value="sub_indicator">Sub-Indikator</option>
+          <option value="topic">Topik</option>
+          <option value="section">Bagian</option>
+        </select>
+      </label>
+      <label>Deskripsi<textarea name="description" rows="2"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-node-move" class="tb-modal" aria-labelledby="node-m-t">
+  <div class="tb-modal-head"><h2 id="node-m-t" data-modal-title-text>Pindah Induk Simpul Topik</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="version" value="1">
+      <p class="subtle">Pilih induk baru untuk memindahkan simpul beserta seluruh turunannya. Sistem memvalidasi batas kedalaman maksimal {{.MaxDepth}} tingkat dan mencegah siklus hierarki.</p>
+      <div class="form-two-col">
+        <label>Induk Baru (Parent)
+          <select name="parent_id">
+            <option value="">— Akar (Root Level 1) —</option>
+            {{range .Rows}}<option value="{{.ID}}">{{.Indented}} ({{.TypeLabel}})</option>{{end}}
+          </select>
+        </label>
+        <label>Urutan pada Induk Baru
+          <input type="number" name="sort_order" min="0" value="10">
+        </label>
+      </div>
+      <div class="row-actions"><button type="submit" class="button button-primary">Pindahkan Simpul</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-node-archive" class="tb-modal" aria-labelledby="node-ar-t">
+  <div class="tb-modal-head"><h2 id="node-ar-t" data-modal-title-text>Arsipkan Simpul Topik?</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <p data-modal-message-text>Simpul topik ini akan diarsipkan dari struktur aktif.</p>
+    <form method="post" action="#" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="version" value="1">
+      <div class="row-actions"><button type="submit" class="button button-primary">Ya, Arsipkan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

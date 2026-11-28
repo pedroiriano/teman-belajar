@@ -35,6 +35,7 @@ type Item struct {
 	Body             string        `json:"body"`
 	Format           Format        `json:"format"`
 	DurationMinutes  int           `json:"duration_minutes"`
+	JPCredits        *float64      `json:"jp_credits,omitempty"`
 	VideoURL         string        `json:"video_url,omitempty"`
 	FeaturedMediaID  string        `json:"featured_media_id,omitempty"`
 	FeaturedMediaURL string        `json:"featured_media_url,omitempty"`
@@ -65,6 +66,7 @@ type Input struct {
 	Body            string   `json:"body"`
 	Format          Format   `json:"format"`
 	DurationMinutes int      `json:"duration_minutes"`
+	JPCredits       *float64 `json:"jp_credits,omitempty"`
 	VideoURL        string   `json:"video_url"`
 	FeaturedMediaID string   `json:"featured_media_id"`
 	RelatedIDs      []string `json:"related_ids"`

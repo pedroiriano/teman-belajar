@@ -7,6 +7,11 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	"teman-belajar-api/internal/domain/integrationhealth"
 )
@@ -27,7 +32,20 @@ var (
 		Name: "http_in_flight_requests",
 		Help: "Current number of in-flight requests",
 	}, []string{"method", "route"})
+
+	RedisCacheOperationsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "redis_cache_operations_total",
+		Help: "Total Redis public read-through cache lookups by outcome",
+	}, []string{"result"})
 )
+
+func RecordRedisCache(hit bool) {
+	if hit {
+		RedisCacheOperationsTotal.WithLabelValues("hit").Inc()
+	} else {
+		RedisCacheOperationsTotal.WithLabelValues("miss").Inc()
+	}
+}
 
 // responseWriter captures the status code for metrics
 type responseWriter struct {
@@ -40,25 +58,58 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
+func (rw *responseWriter) Flush() {
+	if fl, ok := rw.ResponseWriter.(http.Flusher); ok {
+		fl.Flush()
+	}
+}
+
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}
+
 func MetricsMiddleware(next http.Handler) http.Handler {
+	tracer := otel.Tracer("teman-belajar-api/http")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		route := r.Pattern
 		if route == "" {
-			route = "unknown"
+			route = r.URL.Path
+			if route == "" {
+				route = "unknown"
+			}
 		}
 
-		HttpInFlight.WithLabelValues(r.Method, route).Inc()
-		defer HttpInFlight.WithLabelValues(r.Method, route).Dec()
+		ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		ctx, span := tracer.Start(ctx, r.Method+" "+route,
+			trace.WithSpanKind(trace.SpanKindServer),
+			trace.WithAttributes(
+				attribute.String("http.request.method", r.Method),
+				attribute.String("url.path", r.URL.Path),
+			),
+		)
+		defer span.End()
+
+		metricRoute := r.Pattern
+		if metricRoute == "" {
+			metricRoute = "unknown"
+		}
+		HttpInFlight.WithLabelValues(r.Method, metricRoute).Inc()
+		defer HttpInFlight.WithLabelValues(r.Method, metricRoute).Dec()
 
 		rw := &responseWriter{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(rw, r)
+		next.ServeHTTP(rw, r.WithContext(ctx))
+
+		span.SetAttributes(attribute.Int("http.response.status_code", rw.status))
+		if rw.status >= 500 {
+			span.SetStatus(codes.Error, http.StatusText(rw.status))
+		}
 
 		duration := time.Since(start).Seconds()
 		statusClass := strconv.Itoa(rw.status/100) + "xx"
 
-		HttpRequestsTotal.WithLabelValues(r.Method, route, statusClass).Inc()
-		HttpRequestDuration.WithLabelValues(r.Method, route).Observe(duration)
+		HttpRequestsTotal.WithLabelValues(r.Method, metricRoute, statusClass).Inc()
+		HttpRequestDuration.WithLabelValues(r.Method, metricRoute).Observe(duration)
 	})
 }
 

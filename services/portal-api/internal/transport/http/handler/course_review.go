@@ -37,6 +37,8 @@ func (h *CourseReviewHandler) error(w http.ResponseWriter, err error) {
 		respondProblem(w, http.StatusUnprocessableEntity, "Validation Error", err.Error())
 	case errors.Is(err, coursereview.ErrUnauthorized):
 		respondProblem(w, http.StatusUnauthorized, "Unauthorized", "Authentication required")
+	case errors.Is(err, coursereview.ErrNotEnrolled):
+		respondProblem(w, http.StatusForbidden, "Forbidden", "Hanya peserta yang terdaftar resmi dalam program pelatihan ini yang dapat memberikan ulasan")
 	default:
 		respondProblem(w, http.StatusInternalServerError, "Internal Error", "Unable to process review operation")
 	}
@@ -217,12 +219,14 @@ func (h *CourseReviewHandler) AdminList(w http.ResponseWriter, r *http.Request) 
 	}
 
 	filter := coursereview.AdminFilter{
-		ProgramSlug: r.URL.Query().Get("program_slug"),
-		Status:      r.URL.Query().Get("status"),
-		Rating:      ratingFilter,
-		Query:       r.URL.Query().Get("q"),
-		Page:        page,
-		PageSize:    pageSize,
+		SortBy:        r.URL.Query().Get("sort"),
+		SortDirection: r.URL.Query().Get("direction"),
+		ProgramSlug:   r.URL.Query().Get("program_slug"),
+		Status:        r.URL.Query().Get("status"),
+		Rating:        ratingFilter,
+		Query:         r.URL.Query().Get("q"),
+		Page:          page,
+		PageSize:      pageSize,
 	}
 
 	result, err := h.svc.ListAdminReviews(r.Context(), filter)

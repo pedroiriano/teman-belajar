@@ -1,0 +1,138 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/admin">Ruang kerja editorial</a><span aria-current="page">Buat artikel</span></nav>
+
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Studio Penyuntingan · Markdown</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <span class="status-pill accent-pill"><span class="live-dot" aria-hidden="true"></span>Auto-simpan lokal 7 hari</span>
+</header>
+
+<form method="post" action="/admin/editor" class="editor-grid" data-editor>
+  <section class="panel form-stack editor-main-panel" aria-labelledby="content-title">
+    <div class="panel-title-group">
+      <span class="panel-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+      <div>
+        <h2 id="content-title">Isi artikel</h2>
+        <p class="subtle">Gunakan judul bagian (<code>##</code>) agar Daftar Isi otomatis terbentuk untuk pembaca.</p>
+      </div>
+    </div>
+
+    <div class="form-errors" role="alert" tabindex="-1" data-errors hidden></div>
+
+    <div class="field">
+      <label for="article-title">Judul artikel</label>
+      <input id="article-title" name="title" type="text" maxlength="120" required placeholder="Contoh: Panduan menyusun repositori dokumen lintas unit" aria-describedby="title-error">
+      <p class="field-error" id="title-error" data-field-error="title"></p>
+    </div>
+
+    <div class="field">
+      <label for="body">Badan artikel</label>
+      <div class="editor-controls editor-toolbar" data-editor-tools hidden aria-label="Format Markdown">
+        <button type="button" class="button button-quiet" data-mark="heading" title="Tambah judul bagian">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16"/><path d="M14 4v16"/><path d="M6 12h8"/><path d="M18 11v9"/><path d="M18 11h2"/></svg>
+          <span>Judul bagian</span>
+        </button>
+        <button type="button" class="button button-quiet" data-mark="bold" title="Teks tebal">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7Z"/><path d="M7 12h7a3.5 3.5 0 0 1 0 7H7Z"/></svg>
+          <span>Tebal</span>
+        </button>
+        <button type="button" class="button button-quiet" data-mark="italic" title="Teks miring">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5h8"/><path d="M6 19h8"/><path d="M14 5 10 19"/></svg>
+          <span>Miring</span>
+        </button>
+        <button type="button" class="button button-quiet" data-mark="list" title="Daftar berbutir">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>
+          <span>Daftar</span>
+        </button>
+        <button type="button" class="button button-quiet" data-mark="quote" title="Kutipan">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h5v5H7l-1 4"/><path d="M14 7h5v5h-3l-1 4"/></svg>
+          <span>Kutipan</span>
+        </button>
+        <button type="button" class="button editor-preview-btn" data-open="article-preview" data-preview-article>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Pratinjau</span>
+        </button>
+      </div>
+      <textarea id="body" name="body" rows="14" maxlength="10000" required placeholder="Tulis poin penting, langkah praktis, atau kebijakan singkat di sini…" aria-describedby="body-help body-error"></textarea>
+      <div class="field-meta"><small id="body-help">Format Markdown. Sorot teks untuk memberi format.</small><small class="word-count-pill" data-word-count></small></div>
+      <p class="field-error" id="body-error" data-field-error="body"></p>
+    </div>
+  </section>
+
+  <aside class="panel form-stack sticky-panel editor-aside" aria-labelledby="detail-editor">
+    <div class="panel-title-group">
+      <span class="panel-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/></svg></span>
+      <div>
+        <h2 id="detail-editor">Rincian artikel</h2>
+        <p class="subtle">Kategori, lampiran, dan pemeriksaan.</p>
+      </div>
+    </div>
+
+    <div class="field"><label for="category">Kategori</label>
+      <select id="category" name="category" required aria-describedby="category-error" data-combo>
+        <option value="">Pilih kategori</option><option value="pengembangan">Pengembangan kompetensi</option><option value="teknologi">Teknologi</option><option value="pelayanan">Pelayanan publik</option>
+      </select>
+      <p class="field-error" id="category-error" data-field-error="category"></p>
+    </div>
+
+    <div class="dropzone" data-dropzone>
+      <span class="dropzone-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+      <p id="dropzone-title">Tarik berkas ke sini</p>
+      <input class="sr-only" type="file" id="attachments" multiple aria-describedby="dropzone-title attachment-note">
+      <label class="button" for="attachments">Pilih berkas</label>
+      <small id="attachment-note">Berkas dipakai untuk pratinjau lokal.</small>
+      <ul data-file-list></ul>
+    </div>
+
+    <div class="draft-status-box">
+      <span class="live-dot" aria-hidden="true"></span>
+      <p class="draft-status" data-draft-status aria-live="polite">Draf akan disimpan saat Anda mengetik.</p>
+    </div>
+
+    <div class="editor-controls editor-submit-row">
+      <button type="submit" class="button button-primary">Periksa isian</button>
+      <button type="button" class="button button-quiet" data-open="discard-draft" data-reset-draft hidden>Hapus draf</button>
+    </div>
+  </aside>
+</form>
+
+<dialog id="article-preview" class="studio-dialog" aria-labelledby="preview-label">
+  <div class="dialog-head">
+    <div class="dialog-title-wrap">
+      <span class="dialog-icon-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div>
+        <h2 id="preview-label">Pratinjau artikel</h2>
+        <p class="dialog-subtitle">Tampilan baca terformat sesuai standar aman tanpa HTML mentah.</p>
+      </div>
+    </div>
+    <button class="button button-quiet dialog-close-btn" type="button" data-close aria-label="Tutup pratinjau">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      <span>Tutup</span>
+    </button>
+  </div>
+  <article class="article-body" data-editor-preview></article>
+  <div class="dialog-actions">
+    <button class="button" type="button" data-expand aria-pressed="false">Layar penuh</button>
+  </div>
+</dialog>
+
+<dialog id="discard-draft" class="studio-dialog" aria-labelledby="discard-label">
+  <div class="dialog-head">
+    <div class="dialog-title-wrap">
+      <span class="dialog-icon-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></span>
+      <div>
+        <h2 id="discard-label">Hapus draf ini?</h2>
+        <p class="dialog-subtitle">Tindakan ini mengosongkan draf lokal di perangkat Anda.</p>
+      </div>
+    </div>
+    <button class="button button-quiet dialog-close-btn" type="button" data-close>Batal</button>
+  </div>
+  <p>Isian yang tersimpan di browser akan dihapus.</p>
+  <div class="dialog-actions">
+    <button class="button button-primary" type="button" data-confirm-reset>Hapus draf</button>
+  </div>
+</dialog>
+{{end}}

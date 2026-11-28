@@ -130,8 +130,8 @@ export default async function WebinarsPage({
         {webinars.length > 0 ? (
           <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {webinars.map((item) => {
-              const isLive = item.status === "live";
-              const isCompleted = item.status === "completed";
+              const isLive = (item.activity_state === "live" || (!item.activity_state && item.status === "live"));
+              const isCompleted = (item.activity_state === "ended" || (!item.activity_state && item.status === "completed"));
               const isFull = item.registered_count >= item.capacity;
 
               return (
@@ -152,11 +152,11 @@ export default async function WebinarsPage({
                           </span>
                         ) : isCompleted ? (
                           <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                            Selesai
+                            {item.activity_label || "Selesai"}
                           </span>
                         ) : (
                           <span className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-bold text-sky-700 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-900">
-                            Akan Datang
+                            {item.activity_label || "Akan Datang"}
                           </span>
                         )}
                       </div>
@@ -167,12 +167,14 @@ export default async function WebinarsPage({
                       <span>📅</span>
                       <span>
                         {new Date(item.starts_at).toLocaleDateString("id-ID", {
+                          timeZone: "Asia/Jakarta",
                           day: "numeric",
                           month: "short",
                           year: "numeric",
                         })}{" "}
                         •{" "}
                         {new Date(item.starts_at).toLocaleTimeString("id-ID", {
+                          timeZone: "Asia/Jakarta",
                           hour: "2-digit",
                           minute: "2-digit",
                         })}{" "}

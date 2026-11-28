@@ -157,7 +157,7 @@ func (r *KnowledgeRepository) ListPublicArticles(ctx context.Context, page, page
 		const countByNode = `
 			SELECT COUNT(*) FROM knowledge_articles a
 			JOIN knowledge_article_nodes an ON an.article_id=a.id
-			WHERE a.published_revision_no IS NOT NULL AND an.node_id=$1
+			WHERE a.published_revision_no IS NOT NULL AND a.status<>'archived' AND an.node_id=$1
 			  AND ($2::uuid IS NULL OR a.category_id=$2::uuid)
 			  AND NOT EXISTS (
 				WITH RECURSIVE ancestors AS (
@@ -171,7 +171,7 @@ func (r *KnowledgeRepository) ListPublicArticles(ctx context.Context, page, page
 			       a.created_by, a.updated_at, a.updated_by, a.last_reviewed_at
 			FROM knowledge_articles a
 			JOIN knowledge_article_nodes an ON an.article_id=a.id
-			WHERE a.published_revision_no IS NOT NULL AND an.node_id=$1
+			WHERE a.published_revision_no IS NOT NULL AND a.status<>'archived' AND an.node_id=$1
 			  AND ($2::uuid IS NULL OR a.category_id=$2::uuid)
 			  AND NOT EXISTS (
 				WITH RECURSIVE ancestors AS (
@@ -201,9 +201,9 @@ func (r *KnowledgeRepository) ListPublicArticles(ctx context.Context, page, page
 	query := `
 		SELECT id, slug, title, summary, status, category_id, published_revision_no, current_revision_no, created_at, created_by, updated_at, updated_by, last_reviewed_at
 		FROM knowledge_articles 
-		WHERE published_revision_no IS NOT NULL
+		WHERE published_revision_no IS NOT NULL AND status<>'archived'
 	`
-	countQuery := `SELECT COUNT(*) FROM knowledge_articles WHERE published_revision_no IS NOT NULL`
+	countQuery := `SELECT COUNT(*) FROM knowledge_articles WHERE published_revision_no IS NOT NULL AND status<>'archived'`
 
 	args := []interface{}{}
 	countArgs := []interface{}{}
@@ -226,7 +226,7 @@ func (r *KnowledgeRepository) ListPublicArticles(ctx context.Context, page, page
 		query = `
 			SELECT id, slug, title, summary, status, category_id, published_revision_no, current_revision_no, created_at, created_by, updated_at, updated_by, last_reviewed_at
 			FROM knowledge_articles 
-			WHERE published_revision_no IS NOT NULL AND category_id = $1
+			WHERE published_revision_no IS NOT NULL AND status<>'archived' AND category_id = $1
 			ORDER BY created_at DESC LIMIT $2 OFFSET $3
 		`
 		args = append(args, pageSize, offset)
@@ -234,7 +234,7 @@ func (r *KnowledgeRepository) ListPublicArticles(ctx context.Context, page, page
 		query = `
 			SELECT id, slug, title, summary, status, category_id, published_revision_no, current_revision_no, created_at, created_by, updated_at, updated_by, last_reviewed_at
 			FROM knowledge_articles 
-			WHERE published_revision_no IS NOT NULL
+			WHERE published_revision_no IS NOT NULL AND status<>'archived'
 			ORDER BY created_at DESC LIMIT $1 OFFSET $2
 		`
 		args = append(args, pageSize, offset)

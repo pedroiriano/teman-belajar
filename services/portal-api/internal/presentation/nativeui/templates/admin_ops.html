@@ -1,0 +1,482 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Tata Kelola, SLA &amp; Sistem · Native Admin Studio</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{if and .AdminOps (eq .AdminOps.Kind "statistics")}}<button type="button" class="button button-primary" data-print-page>Cetak Laporan / PDF</button>{{end}}
+    {{if and .AdminOps (eq .AdminOps.Kind "audit")}}<a class="button button-primary" href="{{if .AdminOps.AuditExportURL}}{{.AdminOps.AuditExportURL}}{{else}}/admin/audit/export{{end}}">Unduh Ekspor CSV Resmi</a>{{end}}
+    <a class="button" href="/admin">Kembali ke Dasbor</a>
+  </div>
+</header>
+
+{{with .AdminOps}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+{{if eq .Kind "statistics"}}
+  {{with .Analytics}}
+  <section class="panel" aria-labelledby="stat-period-t">
+    <div class="section-head">
+      <div>
+        <h2 id="stat-period-t">Analitik Trafik, Pencarian &amp; Pembelajaran ({{.Days}} Hari Terakhir)</h2>
+        <p class="subtle">Data teragregasi langsung dari layanan analitik Portal API.</p>
+      </div>
+      <div class="row-actions">
+        <a class="button {{if eq .Days 7}}button-primary{{else}}button-quiet{{end}}" href="/admin/statistics?days=7">7 Hari</a>
+        <a class="button {{if eq .Days 30}}button-primary{{else}}button-quiet{{end}}" href="/admin/statistics?days=30">30 Hari</a>
+        <a class="button {{if eq .Days 90}}button-primary{{else}}button-quiet{{end}}" href="/admin/statistics?days=90">90 Hari</a>
+      </div>
+    </div>
+    <div class="admin-summary">
+      <div class="kpi-card"><div class="kpi-top"><span>Kunjungan Halaman</span></div><strong>{{.TotalPageViews}}</strong><small>{{.UniqueVisitors}} pengunjung unik periode ini</small></div>
+      <div class="kpi-card"><div class="kpi-top"><span>Pencarian Portal</span></div><strong>{{.SearchTotal}}</strong><small>{{.SearchZero}} pencarian tanpa hasil (zero-result)</small></div>
+      <div class="kpi-card"><div class="kpi-top"><span>Interaksi Pembelajar</span></div><strong>{{.BookmarksTotal}} / {{.RatingsTotal}}</strong><small>Simpanan (Bookmark) / Ulasan Rating</small></div>
+      <div class="kpi-card"><div class="kpi-top"><span>Pendaftaran &amp; Kelulusan</span></div><strong>{{.EnrolledTotal}} / {{.CompletedTotal}}</strong><small>Total pendaftaran / penyelesaian</small></div>
+    </div>
+  </section>
+  {{end}}
+  {{with .DashSummary}}
+  <section class="admin-summary" aria-label="Metrik Statistik dan SLA Editorial">
+    <div class="kpi-card"><div class="kpi-top"><span>Kepatuhan SLA 48 Jam</span></div><strong>{{.SLACompliance}}%</strong><small>{{.SLABreached}} lewat SLA · {{.SLAWarning}} mendekati batas</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Total Terbit</span></div><strong>{{.TotalPublished}}</strong><small>Lintas seluruh modul portal</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Total Draf &amp; Tinjauan</span></div><strong>{{.TotalDraft}} / {{.PendingReview}}</strong><small>Draf aktif / Menunggu tinjauan</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Kursus Moodle</span></div><strong>{{.MoodleCourses}}</strong><small>{{if .MoodleAvailable}}Sinkronisasi aktif{{else}}Terdegradasi{{end}}</small></div>
+  </section>
+
+  <div class="apex-grid-two">
+    <section class="panel" aria-labelledby="stat-bar-title">
+      <h2 id="stat-bar-title">Grafik Publikasi per Modul</h2>
+      <div class="apex-chart-box" data-apex-chart data-chart-spec="{{dashBarJSON .Breakdown}}">
+        <div class="apex-tooltip" data-chart-tooltip hidden></div>
+        <div data-chart-canvas></div>
+        <output class="subtle" data-chart-readout aria-live="polite">Arahkan kursor atau klik batang untuk membuka modul.</output>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="stat-donut-title">
+      <h2 id="stat-donut-title">Distribusi SLA 48 Jam</h2>
+      <div class="apex-chart-box" data-apex-chart data-chart-spec="{{slaDonutJSON .}}">
+        <div class="apex-tooltip" data-chart-tooltip hidden></div>
+        <div class="apex-donut-wrap" data-chart-canvas></div>
+        <output class="subtle" data-chart-readout aria-live="polite">Kepatuhan: {{.SLACompliance}}%.</output>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="stat-table-title" data-table data-export-name="statistik-publikasi">
+    <h2 id="stat-table-title">Rekap Status Publikasi per Modul</h2>
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Modul<input class="table-search-input" type="search" data-table-search placeholder="Nama modul…"></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel statistik publikasi">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Modul <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Draf <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Ditinjau <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Disetujui <button type="button" data-sort="3" hidden>↕</button></th>
+            <th scope="col">Terbit <button type="button" data-sort="4" hidden>↕</button></th>
+            <th scope="col">Arsip <button type="button" data-sort="5" hidden>↕</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Breakdown}}
+          <tr data-item="{{.Module}}" data-status="aktif">
+            <th scope="row"><a href="{{.Href}}">{{.Module}}</a></th>
+            <td>{{.Draft}}</td><td>{{.InReview}}</td><td>{{.Approved}}</td><td><strong>{{.Published}}</strong></td><td>{{.Archived}}</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="6">Data statistik tersedia saat terhubung ke Portal API.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Data tidak ditemukan.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+  </section>
+  {{end}}
+
+{{else if eq .Kind "integration_health"}}
+  <section class="admin-summary" aria-label="Ringkasan SLA Integrasi">
+    <div class="kpi-card"><div class="kpi-top"><span>Status Keseluruhan</span></div><strong>{{.OverallStatus}}</strong><small>Snapshot kesiapan dependensi</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Kepatuhan SLA Integrasi</span></div><strong>{{.SLAComplianceText}}</strong><small>{{.MetCount}} dari {{.TargetCount}} layanan memenuhi target</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Layanan Kritis (Moodle/Keycloak)</span></div><strong>{{if .CriticalMet}}Terpenuhi{{else}}Perlu Tindak Lanjut{{end}}</strong><small>Target uptime &amp; sinkronisasi</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Peringatan / Pelanggaran SLA</span></div><strong>{{.WarningCount}} / {{.BreachedCount}}</strong><small>Warning / Breached</small></div>
+  </section>
+
+  <section class="panel" aria-labelledby="health-chart-title">
+    <h2 id="health-chart-title">Grafik Kepatuhan SLA Layanan Integrasi</h2>
+    <div class="apex-chart-box" data-apex-chart data-chart-spec="{{healthDonutJSON .}}">
+      <div class="apex-tooltip" data-chart-tooltip hidden></div>
+      <div class="apex-donut-wrap" data-chart-canvas></div>
+      <output class="subtle" data-chart-readout aria-live="polite">Kepatuhan integrasi: {{.SLAComplianceText}}.</output>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="health-table-title" data-table data-export-name="kesehatan-integrasi-sla">
+    <h2 id="health-table-title">Matriks Kesehatan &amp; SLA Dependensi</h2>
+    {{if .Dependencies}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Layanan<input class="table-search-input" type="search" data-table-search placeholder="Moodle, Keycloak, PostgreSQL…"></label>
+      <label>Status SLA<select data-table-status data-select2 data-placeholder="Semua status"><option value="">Semua status</option><option value="met">Terpenuhi (Met)</option><option value="warning">Peringatan</option><option value="breached">Terlampaui</option></select></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel kesehatan dependensi">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Layanan <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Kelompok <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Status <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Target SLA <button type="button" data-sort="3" hidden>↕</button></th>
+            <th scope="col">Status SLA <button type="button" data-sort="4" hidden>↕</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Dependencies}}
+          <tr data-item="{{.Key}}" data-status="{{if .SLAStatus}}{{.SLAStatus}}{{else}}met{{end}}">
+            <th scope="row">{{.Name}} <span class="subtle">({{.Key}})</span></th>
+            <td>{{.Group}}</td>
+            <td><span class="status-pill">{{.Status}}</span></td>
+            <td>{{.SLATargetLabel}}</td>
+            <td><span class="sla-badge sla-{{if eq .SLAStatus "breached"}}breached{{else if eq .SLAStatus "warning"}}warning{{else}}ok{{end}}">{{if .SLAStatus}}{{.SLAStatus}}{{else}}met{{end}}</span></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Layanan tidak ditemukan.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Detail probe dependensi tersedia saat masuk sebagai Portal Administrator.</p>
+    {{end}}
+  </section>
+
+  {{with .MoodleInbox}}
+  <section class="panel" aria-labelledby="moodle-inbox-t" data-table data-export-name="antrean-peristiwa-moodle">
+    <div class="section-head">
+      <div>
+        <h2 id="moodle-inbox-t">Kotak Masuk Peristiwa Sinkronisasi Moodle ({{.Total}})</h2>
+        <p class="subtle">Menunggu: {{.Pending}} · Diproses: {{.Processing}} · Selesai: {{.Processed}} · Dead-Letter (Gagal): {{.DeadLetter}}</p>
+      </div>
+      <a class="button button-quiet" href="/admin/moodle-events">Buka Inspektor Penuh →</a>
+    </div>
+    {{if .Events}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Peristiwa<input class="table-search-input" type="search" data-table-search placeholder="Tipe, subjek, galat…"></label>
+      <label>Status<select data-table-status><option value="">Semua status</option><option value="pending">Menunggu</option><option value="processing">Diproses</option><option value="processed">Selesai</option><option value="dead_letter">Dead-Letter</option></select></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel peristiwa sinkronisasi Moodle">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Tipe Peristiwa</th>
+            <th scope="col">Subjek</th>
+            <th scope="col">Status &amp; Percobaan</th>
+            <th scope="col">Waktu</th>
+            <th scope="col" data-no-export>Tindakan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Events}}
+          <tr data-status="{{.Status}}">
+            <th scope="row"><code>{{.EventType}}</code><div class="subtle">#{{.ID}} · <code>{{.EventID}}</code></div></th>
+            <td><code>{{if .SubjectID}}{{.SubjectID}}{{else}}—{{end}}</code></td>
+            <td><span class="status-pill">{{.StatusText}}</span> <span class="subtle">({{.Attempts}}x)</span>{{if .LastError}}<div class="subtle">{{.LastError}}</div>{{end}}</td>
+            <td><time datetime="{{.OccurredAt}}">{{timeLabel .OccurredAt}}</time></td>
+            <td>
+              <div class="row-actions">
+                <button type="button" class="button button-quiet" data-open-moodle-event="{{.ID}}">Inspeksi</button>
+                {{if and $.User (eq .Status "dead_letter")}}
+                <form method="post" action="/admin/moodle/events/{{.ID}}/requeue" class="inline-action-form">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="next" value="/admin/integration-health">
+                  <button type="submit" class="button button-primary">Antrekan Ulang</button>
+                </form>
+                {{end}}
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Peristiwa tidak ditemukan untuk filter ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="subtle">Belum ada peristiwa sinkronisasi Moodle di antrean saat ini.</p>
+    {{end}}
+  </section>
+  {{end}}
+
+{{else if eq .Kind "audit"}}
+  <section class="admin-summary" aria-label="Ringkasan Jejak Audit">
+    <div class="kpi-card"><div class="kpi-top"><span>Log Dimuat</span></div><strong>{{len .AuditEvents}}</strong><small>Maks. {{.AuditLimit}} per halaman kursor</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Berhasil (SUCCESS / CREATED)</span></div><strong>{{.AuditSuccessCount}}</strong><small>Tindakan sah terekam</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Ditolak / Gagal</span></div><strong>{{.AuditAlertCount}}</strong><small>DENIED, FAILED, REJECTED</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Retensi &amp; Ekspor</span></div><strong>365 Hari</strong><small>Ekspor resmi maks. 31 hari UTC</small></div>
+  </section>
+
+  <section class="panel" aria-labelledby="audit-filter-t">
+    <div class="section-head">
+      <div>
+        <h2 id="audit-filter-t">Filter Server Jejak Audit</h2>
+        <p class="subtle">Tanggal tunggal otomatis dipasangkan; tombol Ekspor CSV Resmi otomatis mencakup 7 hari terakhir (maks. 10.000 baris) jika tanggal dikosongkan.</p>
+      </div>
+      {{if .AuditCursor}}<a class="button button-quiet" href="/admin/audit">← Kembali ke Log Terbaru</a>{{end}}
+    </div>
+    <form method="get" action="/admin/audit" class="admin-form-grid">
+      <div class="audit-filter-grid">
+        <label>Modul<input type="text" name="module" value="{{.AuditFilterModule}}" placeholder="audit, knowledge, news, settings…"></label>
+        <label>Nama Aksi (Event)<input type="text" name="event" value="{{.AuditFilterEvent}}" placeholder="AUDIT_CENTER_LISTED, publish…"></label>
+        <label>Hasil
+          <select name="result">
+            <option value="">Semua hasil</option>
+            <option value="SUCCESS" {{if eq .AuditFilterResult "SUCCESS"}}selected{{end}}>SUCCESS (Berhasil)</option>
+            <option value="CREATED" {{if eq .AuditFilterResult "CREATED"}}selected{{end}}>CREATED (Dibuat / Terkirim)</option>
+            <option value="DENIED" {{if eq .AuditFilterResult "DENIED"}}selected{{end}}>DENIED (Akses Ditolak)</option>
+            <option value="FAILED" {{if eq .AuditFilterResult "FAILED"}}selected{{end}}>FAILED (Gagal Sistem)</option>
+            <option value="REJECTED" {{if eq .AuditFilterResult "REJECTED"}}selected{{end}}>REJECTED (Ditolak Validasi)</option>
+            <option value="NOT_FOUND" {{if eq .AuditFilterResult "NOT_FOUND"}}selected{{end}}>NOT_FOUND (Tidak Ditemukan)</option>
+          </select>
+        </label>
+        <label>Dari Tanggal<input type="date" name="from" value="{{.AuditFilterFrom}}"></label>
+        <label>Sampai Tanggal<input type="date" name="to" value="{{.AuditFilterTo}}"></label>
+        <label>Batas Server
+          <select name="limit">
+            <option value="25" {{if eq .AuditLimit 25}}selected{{end}}>25 baris</option>
+            <option value="50" {{if eq .AuditLimit 50}}selected{{end}}>50 baris</option>
+            <option value="100" {{if eq .AuditLimit 100}}selected{{end}}>100 baris</option>
+          </select>
+        </label>
+      </div>
+      <details class="audit-adv-filter" {{if .AuditHasAdvFilter}}open{{end}}>
+        <summary>Filter Lanjutan (UUID Aktor, Tipe/ID Target, Correlation ID)</summary>
+        <div class="audit-filter-grid">
+          <label>Aktor (UUID Pengguna 36 karakter)<input type="text" name="actor" value="{{.AuditFilterActor}}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" title="Harus berupa UUID 36 karakter"></label>
+          <label>Tipe Target<input type="text" name="target_type" value="{{.AuditFilterTargetType}}" placeholder="audit_center, knowledge, news…"></label>
+          <label>ID Target<input type="text" name="target_id" value="{{.AuditFilterTargetID}}" placeholder="ID entitas atau read_only"></label>
+          <label>Correlation ID<input type="text" name="correlation_id" value="{{.AuditFilterCorrID}}" placeholder="X-Request-ID / trace ID"></label>
+        </div>
+      </details>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Terapkan Filter</button>
+        <a class="button button-quiet" href="/admin/audit">Reset Filter</a>
+        <a class="button" href="{{if .AuditExportURL}}{{.AuditExportURL}}{{else}}/admin/audit/export{{end}}">Ekspor CSV Sesuai Filter</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="audit-table-title" data-table data-export-name="jejak-audit-teman-belajar">
+    <h2 id="audit-table-title">Log Jejak Audit ({{len .AuditEvents}} peristiwa)</h2>
+    {{if .AuditEvents}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Cepat di Halaman<input class="table-search-input" type="search" data-table-search placeholder="Aksi, aktor UUID, modul, target, IP…"></label>
+      <label>Hasil<select data-table-status data-select2 data-placeholder="Semua hasil"><option value="">Semua hasil</option><option value="SUCCESS">SUCCESS</option><option value="DENIED">DENIED</option><option value="FAILED">FAILED</option><option value="REJECTED">REJECTED</option><option value="NOT_FOUND">NOT_FOUND</option></select></label>
+      <label>Baris<select data-table-size><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV Tabel</button>
+      <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel jejak audit">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Waktu (WIB) <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Aksi (Event) <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Aktor (UUID) <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Modul <button type="button" data-sort="3" hidden>↕</button></th>
+            <th scope="col">Target <button type="button" data-sort="4" hidden>↕</button></th>
+            <th scope="col">IP / Korelasi</th>
+            <th scope="col">Hasil <button type="button" data-sort="6" hidden>↕</button></th>
+            <th scope="col" data-no-export>Detail</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .AuditEvents}}
+          <tr data-item="{{.ID}}" data-status="{{.Result}}">
+            <td data-sort-value="{{.OccurredAt}}"><time datetime="{{.OccurredAt}}">{{timeLabel .OccurredAt}}</time></td>
+            <th scope="row"><code>{{.Action}}</code></th>
+            <td><code>{{if .ActorUserID}}{{.ActorUserID}}{{else}}sistem{{end}}</code></td>
+            <td><span class="type-tag">{{.Module}}</span></td>
+            <td>{{.TargetType}} <code>{{.TargetID}}</code> {{if .TargetID}}<button type="button" class="button button-quiet" data-copy="{{.TargetID}}" aria-label="Salin ID target">Salin</button>{{end}}</td>
+            <td>{{if .IPMasked}}<code>{{.IPMasked}}</code>{{else}}<span class="subtle">—</span>{{end}}{{if .CorrelationID}}<div class="subtle"><code>{{.CorrelationID}}</code></div>{{end}}</td>
+            <td><span class="sla-badge sla-{{.ResultTone}}">{{.Result}}</span></td>
+            <td><button type="button" class="button button-quiet" data-open-audit-detail="{{.ID}}">Lihat</button></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Log tidak ditemukan untuk kata kunci pencarian ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{if or .AuditCursor .AuditNextURL}}
+    <nav class="audit-cursor-bar" aria-label="Paginasi kursor server jejak audit">
+      {{if .AuditCursor}}<a class="button button-quiet" href="/admin/audit">← Kembali ke Log Terbaru</a>{{else}}<span class="subtle">Menampilkan kumpulan log terbaru</span>{{end}}
+      {{if .AuditNextURL}}<a class="button button-primary" href="{{.AuditNextURL}}">Muat Halaman Berikutnya (Log Lebih Lama) →</a>{{else}}<span class="subtle">Akhir rekaman untuk filter ini</span>{{end}}
+    </nav>
+    {{end}}
+    {{else}}
+    <p class="empty">Belum ada rekaman jejak audit yang cocok dengan filter saat ini.</p>
+    {{end}}
+  </section>
+
+{{else if eq .Kind "settings"}}
+  <section class="panel" aria-labelledby="settings-title">
+    <h2 id="settings-title">Kelola Konfigurasi Platform (v{{.ConfigVersion}} · {{if .ConfigSource}}{{.ConfigSource}}{{else}}default{{end}})</h2>
+    {{if $.User}}
+    <form method="post" action="/admin/settings/save" class="admin-form-grid" data-autosave="platform-settings" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="expected_version" value="{{.ConfigVersion}}">
+      <div class="autosave-bar">
+        <span data-autosave-status>Draf pengaturan otomatis diamankan.</span>
+        <button type="button" class="button button-quiet" data-autosave-clear hidden>Reset Draf</button>
+      </div>
+      <fieldset class="wizard-step">
+        <legend>Identitas &amp; Footer Portal</legend>
+        <div class="form-two-col">
+          <label>Tagline Identitas Portal *
+            <input type="text" name="tagline" required minlength="5" value="{{if .Tagline}}{{.Tagline}}{{else}}Platform Pengalaman Belajar Digital Teman Belajar{{end}}">
+          </label>
+          <div class="media-field-box" data-media-field="id" data-media-filter="image">
+            <label>Logo Khusus dari Pustaka Media (opsional)
+              <input type="text" name="logo_media_id" value="{{.LogoMediaID}}" placeholder="Pilih dari Pustaka Media atau unggah logo langsung">
+            </label>
+          </div>
+        </div>
+        <label>Ringkasan Footer Portal *
+          <textarea name="summary" rows="2" required minlength="10">{{if .Summary}}{{.Summary}}{{else}}Ekosistem Pembelajaran &amp; Manajemen Pengetahuan Digital (LXP + Moodle LMS + KMS).{{end}}</textarea>
+        </label>
+      </fieldset>
+      <fieldset class="wizard-step">
+        <legend>Banner Pemberitahuan Global (Tampil di Web Publik)</legend>
+        <label class="builder-check"><input type="checkbox" name="banner_enabled" value="true" {{if .BannerEnabled}}checked{{end}}> Aktifkan pita pengumuman global di atas beranda publik</label>
+        <div class="form-two-col">
+          <label>Judul Pemberitahuan<input type="text" name="banner_title" value="{{.BannerTitle}}" placeholder="Contoh: Pendaftaran Pelatihan Triwulan IV Dibuka"></label>
+          <label>Tautan Aksi (opsional)<input type="text" name="banner_href" value="{{.BannerHref}}" placeholder="/training-programs"></label>
+        </div>
+        <label>Isi Singkat Pemberitahuan<input type="text" name="banner_body" value="{{.BannerBody}}" placeholder="Keterangan singkat yang dibaca pengunjung portal"></label>
+      </fieldset>
+      <fieldset class="wizard-step">
+        <legend>Kontak Bantuan &amp; SEO Bawaan</legend>
+        <div class="form-three-col">
+          <label>Label Tautan Bantuan<input type="text" name="contact_help_label" value="{{if .ContactHelpLabel}}{{.ContactHelpLabel}}{{else}}Pusat Bantuan{{end}}"></label>
+          <label>URL Pusat Bantuan<input type="text" name="contact_help_href" value="{{if .ContactHelpHref}}{{.ContactHelpHref}}{{else}}/help{{end}}"></label>
+          <label>Email Kontak Resmi<input type="email" name="contact_email" value="{{.ContactEmail}}" placeholder="bantuan@teman-belajar.go.id"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Judul SEO Default<input type="text" name="seo_default_title" value="{{.SEODefaultTitle}}" placeholder="Teman Belajar — Portal Pembelajaran Digital"></label>
+          <label>Deskripsi Meta SEO Default<input type="text" name="seo_default_description" value="{{.SEODefaultDescription}}" placeholder="Ringkasan portal untuk hasil mesin pencari"></label>
+        </div>
+      </fieldset>
+      <label>Opsi Publikasi
+        <select name="publish_now" data-select2>
+          <option value="true" selected>Simpan &amp; Terbitkan Langsung</option>
+          <option value="false">Simpan Sebagai Draf Saja</option>
+        </select>
+      </label>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Simpan Konfigurasi Platform</button>
+      </div>
+    </form>
+    {{else}}
+    <dl class="passport-facts">
+      <div><dt>Versi Konfigurasi</dt><dd>v{{.ConfigVersion}}</dd></div>
+      <div><dt>Tagline Identitas Portal</dt><dd>{{if .Tagline}}{{.Tagline}}{{else}}Platform Pengalaman Belajar Digital Teman Belajar{{end}}</dd></div>
+      <div><dt>Ringkasan Footer</dt><dd>{{if .Summary}}{{.Summary}}{{else}}Ekosistem LXP + Moodle LMS + KMS{{end}}</dd></div>
+    </dl>
+    {{end}}
+  </section>
+
+  {{if .ConfigVersions}}
+  <section class="panel" aria-labelledby="cfg-hist-t">
+    <h2 id="cfg-hist-t">Riwayat Versi &amp; Rollback Konfigurasi ({{len .ConfigVersions}})</h2>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Riwayat versi konfigurasi platform">
+      <table>
+        <thead>
+          <tr><th scope="col">Versi</th><th scope="col">Status</th><th scope="col">Dibuat Oleh</th><th scope="col">Waktu</th>{{if $.User}}<th scope="col">Rollback</th>{{end}}</tr>
+        </thead>
+        <tbody>
+          {{range .ConfigVersions}}
+          <tr>
+            <th scope="row">v{{.Version}}</th>
+            <td><span class="status-pill">{{adminStatus .Status}}</span></td>
+            <td>{{if .CreatedBy}}{{.CreatedBy}}{{else}}sistem{{end}}</td>
+            <td><time datetime="{{.CreatedAt}}">{{dateLabel .CreatedAt}}</time></td>
+            {{if $.User}}
+            <td>
+              <button type="button" class="button button-quiet" data-open-modal="modal-settings-rollback" data-modal-title="Kembalikan Konfigurasi ke v{{.Version}}?" data-modal-message="Pengaturan portal saat ini (v{{$.AdminOps.ConfigVersion}}) akan dikembalikan ke konfigurasi versi v{{.Version}}." data-prefill="{{toJSON (dict "source_version" .Version "expected_version" $.AdminOps.ConfigVersion)}}">Kembalikan v{{.Version}}</button>
+            </td>
+            {{end}}
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{if $.User}}
+  <dialog id="modal-settings-rollback" class="tb-modal" aria-labelledby="cfg-rb-t">
+    <div class="tb-modal-head"><h2 id="cfg-rb-t" data-modal-title-text>Konfirmasi Rollback Konfigurasi</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <p data-modal-message-text>Konfigurasi platform akan dikembalikan ke versi sebelumnya.</p>
+      <form method="post" action="/admin/settings/rollback" class="admin-form-grid">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="source_version" value="">
+        <input type="hidden" name="expected_version" value="{{.ConfigVersion}}">
+        <div class="row-actions">
+          <button type="submit" class="button button-primary">Ya, Kembalikan Versi Ini</button>
+          <button type="button" class="button button-quiet" data-modal-close>Batal</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  {{end}}
+  {{end}}
+
+{{else if eq .Kind "roles"}}
+  <section class="panel" aria-labelledby="roles-acc-title">
+    <h2 id="roles-acc-title">Ringkasan Peran Kanonis RBAC (Akordeon Eksklusif)</h2>
+    <p class="subtle">Hanya satu peran yang terbuka pada satu waktu untuk memudahkan peninjauan matriks hak akses.</p>
+    {{if .Roles}}
+    <div class="tb-accordion" data-accordion="exclusive">
+      {{range $idx, $r := .Roles}}
+      <details {{if eq $idx 0}}open{{end}}>
+        <summary>
+          <span>{{$r.Name}} <small class="subtle">({{len $r.Permissions}} izin)</small></span>
+          <svg class="ico tb-acc-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="tb-acc-body">
+          <p>{{$r.Description}}</p>
+          <div class="admin-role-chips">
+            {{range $r.Permissions}}<span class="type-tag">{{.}}</span>{{end}}
+          </div>
+        </div>
+      </details>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="empty">Daftar peran RBAC dimuat dari Portal API saat masuk sebagai pengelola.</p>
+    {{end}}
+  </section>
+{{end}}
+{{end}}
+{{end}}

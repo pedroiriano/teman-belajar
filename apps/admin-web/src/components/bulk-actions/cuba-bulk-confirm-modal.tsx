@@ -3,6 +3,7 @@
 import React, { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AdminIcon } from "@/components/admin-icon";
+import { useCubaToast } from "@/components/cuba-toast";
 import {
   BULK_ACTION_CONFIGS,
   type BulkActionType,
@@ -34,7 +35,19 @@ export function CubaBulkConfirmModal({
   onConfirm,
   onClose,
 }: CubaBulkConfirmModalProps) {
+  const toast = useCubaToast();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  useEffect(() => {
+    if (!result) return;
+    if (result.failed === 0) {
+      toast.success("Operasi Massal Berhasil", `${result.succeeded} item berhasil diproses.`);
+    } else if (result.succeeded > 0) {
+      toast.warning("Operasi Massal Sebagian", `${result.succeeded} berhasil, ${result.failed} gagal diproses.`);
+    } else {
+      toast.error("Operasi Massal Gagal", `${result.failed} item gagal diproses.`);
+    }
+  }, [result, toast]);
 
   useEffect(() => {
     if (!isOpen) return;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getToken } from "next-auth/jwt";
+import { getBackendAccessToken } from "@/lib/server-auth";
 import type { NextRequest } from "next/server";
 
 /**
@@ -25,14 +25,14 @@ export async function proxyLearningRequest(
       },
       {
         status: 400,
-        headers: { "Content-Type": "application/problem+json" },
+        headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" },
       }
     );
   }
 
   // 2. Server-side token acquisition
-  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
-  if (!token || !token.accessToken) {
+  const token = await getBackendAccessToken();
+  if (!token) {
     return NextResponse.json(
       {
         type: "https://temanbelajar.com/errors/unauthorized",
@@ -42,7 +42,7 @@ export async function proxyLearningRequest(
       },
       {
         status: 401,
-        headers: { "Content-Type": "application/problem+json" },
+        headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" },
       }
     );
   }
@@ -59,7 +59,7 @@ export async function proxyLearningRequest(
       },
       {
         status: 500,
-        headers: { "Content-Type": "application/problem+json" },
+        headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" },
       }
     );
   }
@@ -69,9 +69,10 @@ export async function proxyLearningRequest(
     const upstreamUrl = `${apiUrl}/api/v1/learning/me/courses/${idNum}/${endpointSuffix}`;
     const response = await fetch(upstreamUrl, {
       headers: {
-        Authorization: `Bearer ${token.accessToken}`,
+        Authorization: `Bearer ${token}`,
       },
       cache: "no-store",
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(8000)]),
     });
 
     // 4. Safe JSON parsing with fallback
@@ -123,7 +124,7 @@ export async function proxyLearningRequest(
       },
       {
         status: 504,
-        headers: { "Content-Type": "application/problem+json" },
+        headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" },
       }
     );
   }

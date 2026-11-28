@@ -1,8 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { calendarDates, jakartaDate, isPublication, scheduleSource, publicScheduleLists } from "@/lib/schedule-presentation";
+import { useCubaToast } from "@/components/cuba-toast";
 import { AdminIcon } from "@/components/admin-icon";
+import { CubaSelect2 } from "@/components/cuba-select2";
 
 const emptySubscribe = () => () => {};
 import type { CreateScheduleInput, ScheduleCandidate, ScheduleEvent, ScheduleModule } from "@/types/schedule";
@@ -16,6 +21,9 @@ import {
 interface CubaScheduleCalendarProps {
   initialEvents: ScheduleEvent[];
   initialConflictCount: number;
+  initialDate: string;
+  focusedScheduleId?: string;
+  publicBaseUrl: string;
 }
 
 const moduleBadgeVariant: Record<ScheduleModule, "primary" | "warning" | "success"> = {
@@ -24,6 +32,9 @@ const moduleBadgeVariant: Record<ScheduleModule, "primary" | "warning" | "succes
   Microlearning: "warning",
   Pengumuman: "warning",
   Berita: "success",
+  Webinar: "primary",
+  FAQ: "primary",
+  "Jalur Belajar": "primary",
 };
 
 const statusBadgeClasses: Record<string, string> = {
@@ -37,19 +48,32 @@ const statusBadgeClasses: Record<string, string> = {
 
 export function CubaScheduleCalendar({
   initialEvents,
-  initialConflictCount,
+  initialDate,
+  focusedScheduleId,
+  publicBaseUrl,
 }: CubaScheduleCalendarProps) {
+  const toast = useCubaToast();
   const dialogId = useId();
+  const router = useRouter();
+  const [navigating, startNavigation] = useTransition();
   const [events, setEvents] = useState<ScheduleEvent[]>(initialEvents);
-  const [selectedDate, setSelectedDate] = useState<string>("2026-09-01");
-  const [currentYear, setCurrentYear] = useState<number>(2026);
-  const [currentMonthIndex, setCurrentMonthIndex] = useState<number>(8); // 0-indexed: 8 = September
+  const [selectedDate, setSelectedDate] = useState<string>(initialDate);
+  const [currentYear, setCurrentYear] = useState<number>(Number(initialDate.slice(0, 4)));
+  const [currentMonthIndex, setCurrentMonthIndex] = useState<number>(Number(initialDate.slice(5, 7)) - 1);
   const [moduleFilter, setModuleFilter] = useState<string>("all");
   const [conflictDismissed, setConflictDismissed] = useState<boolean>(false);
   const [showModal, setShowModal] = useState<boolean>(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const [sourceEvents, setSourceEvents] = useState(initialEvents);
+  if (sourceEvents !== initialEvents && !busy && !showModal) { setSourceEvents(initialEvents); setEvents(initialEvents); }
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  useEffect(() => {
+    if (!focusedScheduleId || !mounted) return;
+    const card = document.getElementById(`schedule-${focusedScheduleId}`);
+    card?.scrollIntoView({ block: "center", behavior: "smooth" });
+    card?.focus({ preventScroll: true });
+  }, [focusedScheduleId, mounted]);
 
   useEffect(() => {
     if (!showModal) return;
@@ -98,79 +122,33 @@ export function CubaScheduleCalendar({
     return `${currentYear}-${m}`;
   }, [currentYear, currentMonthIndex]);
 
+  if (!navigating && initialDate.slice(0, 7) !== currentMonthString) {
+    setCurrentYear(Number(initialDate.slice(0, 4))); setCurrentMonthIndex(Number(initialDate.slice(5, 7)) - 1);
+    setSelectedDate(initialDate);
+  }
+
   // Filter events by module
   const filteredEvents = useMemo(() => {
     return events.filter((e) => {
+      if (!e.targetDate.startsWith(currentMonthString)) return false;
       if (moduleFilter !== "all" && e.module !== moduleFilter) return false;
       return true;
     });
-  }, [events, moduleFilter]);
+  }, [events, moduleFilter, currentMonthString]);
 
   // Conflict detection
   const conflicts = useMemo(() => {
     return filteredEvents.filter((e) => e.hasConflict);
   }, [filteredEvents]);
 
-  // Compute 35 calendar cells (5 rows x 7 days) starting on Monday
-  const calendarCells = useMemo(() => {
-    const firstDayOfMonth = new Date(currentYear, currentMonthIndex, 1);
-    // Sunday is 0 in JS, make Monday 0 -> 0: Mon, 1: Tue, ..., 6: Sun
-    const startDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7;
-    const daysInCurrentMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
-    const daysInPrevMonth = new Date(currentYear, currentMonthIndex, 0).getDate();
-
-    const cells: Array<{
-      dateString: string;
-      dayNumber: number;
-      outside: boolean;
-      events: ScheduleEvent[];
-    }> = [];
-
-    // Prev month days
-    for (let i = startDayOfWeek - 1; i >= 0; i--) {
-      const d = daysInPrevMonth - i;
-      const prevM = currentMonthIndex === 0 ? 12 : currentMonthIndex;
-      const prevY = currentMonthIndex === 0 ? currentYear - 1 : currentYear;
-      const dateStr = `${prevY}-${String(prevM).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      cells.push({
-        dateString: dateStr,
-        dayNumber: d,
-        outside: true,
-        events: filteredEvents.filter((e) => e.targetDate === dateStr),
-      });
-    }
-
-    // Current month days
-    for (let d = 1; d <= daysInCurrentMonth; d++) {
-      const dateStr = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      cells.push({
-        dateString: dateStr,
-        dayNumber: d,
-        outside: false,
-        events: filteredEvents.filter((e) => e.targetDate === dateStr),
-      });
-    }
-
-    // Next month days to reach 35
-    const remaining = 35 - cells.length;
-    for (let d = 1; d <= remaining; d++) {
-      const nextM = currentMonthIndex === 11 ? 1 : currentMonthIndex + 2;
-      const nextY = currentMonthIndex === 11 ? currentYear + 1 : currentYear;
-      const dateStr = `${nextY}-${String(nextM).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      cells.push({
-        dateString: dateStr,
-        dayNumber: d,
-        outside: true,
-        events: filteredEvents.filter((e) => e.targetDate === dateStr),
-      });
-    }
-
-    return cells;
-  }, [currentYear, currentMonthIndex, filteredEvents]);
+  const calendarCells = useMemo(() => calendarDates(currentMonthString).map(dateString => ({
+    dateString, dayNumber: Number(dateString.slice(8)), outside: !dateString.startsWith(currentMonthString),
+    events: filteredEvents.filter(event => event.targetDate === dateString),
+  })), [currentMonthString, filteredEvents]);
 
   // Daily agenda for the selected date
   const selectedDateEvents = useMemo(() => {
-    return filteredEvents.filter((e) => e.targetDate === selectedDate);
+    return filteredEvents.filter((e) => e.targetDate === selectedDate).sort((a,b) => a.targetTime.localeCompare(b.targetTime));
   }, [filteredEvents, selectedDate]);
 
   // Formatted date label
@@ -189,37 +167,28 @@ export function CubaScheduleCalendar({
     }
   }, [selectedDate]);
 
-  const handlePrevMonth = () => {
-    if (currentMonthIndex === 0) {
-      setCurrentMonthIndex(11);
-      setCurrentYear((y) => y - 1);
-    } else {
-      setCurrentMonthIndex((m) => m - 1);
-    }
+  const navigateDate = (date: string) => {
+    if (Number(date.slice(0,4)) < 1900 || Number(date.slice(0,4)) > 2100) return;
+    setCurrentYear(Number(date.slice(0, 4))); setCurrentMonthIndex(Number(date.slice(5, 7)) - 1);
+    setSelectedDate(date); setConflictDismissed(false);
+    startNavigation(() => router.replace(`/dashboard/schedule?month=${date.slice(0, 7)}`, { scroll: false }));
   };
-
-  const handleNextMonth = () => {
-    if (currentMonthIndex === 11) {
-      setCurrentMonthIndex(0);
-      setCurrentYear((y) => y + 1);
-    } else {
-      setCurrentMonthIndex((m) => m + 1);
-    }
+  const shiftMonth = (difference: number) => {
+    const date = new Date(Date.UTC(currentYear, currentMonthIndex + difference, 1));
+    navigateDate(date.toISOString().slice(0, 10));
   };
+  const handlePrevMonth = () => shiftMonth(-1);
+  const handleNextMonth = () => shiftMonth(1);
+  const handleToday = () => navigateDate(jakartaDate());
 
-  const handleToday = () => {
-    setCurrentYear(2026);
-    setCurrentMonthIndex(8); // September
-    setSelectedDate("2026-09-01");
-  };
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+  const showToast = (message: string, error = false) => {
+    if (error) toast.error("Jadwal publikasi", message); else toast.success("Jadwal publikasi", message);
   };
 
   const openCreateModal = async () => {
     setFormDate(selectedDate);
+    setFormError("");
+    setCandidates([]);
     setSelectedCandidateId("");
     setFormEntityId("");
     setFormEntityType("");
@@ -229,6 +198,7 @@ export function CubaScheduleCalendar({
     const res = await getScheduleCandidatesAction();
     if (res.success && res.data) {
       setCandidates(res.data);
+    } else { setFormError(res.error || "Kandidat belum dapat dimuat");
     }
     setLoadingCandidates(false);
   };
@@ -236,6 +206,7 @@ export function CubaScheduleCalendar({
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError("");
+    if (!formEntityId || !formEntityType) { setFormError("Pilih konten yang telah disetujui untuk dijadwalkan."); return; }
     setBusy(true);
 
     const input: CreateScheduleInput = {
@@ -243,7 +214,7 @@ export function CubaScheduleCalendar({
       module: formModule,
       targetDate: formDate,
       targetTime: formTime,
-      owner: "Editor Publikasi",
+      owner: "",
       cohortLabel: formCohort || undefined,
       participantsCount: formParticipants,
       description: formDesc || undefined,
@@ -256,6 +227,7 @@ export function CubaScheduleCalendar({
 
     if (res.success) {
       setEvents((prev) => [res.data, ...prev]);
+      navigateDate(res.data.targetDate);
       setShowModal(false);
       setFormTitle("");
       setFormCohort("");
@@ -270,20 +242,7 @@ export function CubaScheduleCalendar({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div
-          role="status"
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-900 shadow-xl dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200 animate-in fade-in slide-in-from-bottom-4 duration-200"
-        >
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-emerald-500 text-white">
-            <AdminIcon name="check" className="h-4 w-4" />
-          </span>
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
+    <div className="space-y-6" aria-busy={navigating}>
       {/* Route Intro Header Cuba */}
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -291,7 +250,7 @@ export function CubaScheduleCalendar({
             Kalender konten
           </span>
           <h1 className="mt-1 text-2xl font-black text-slate-900 dark:text-white sm:text-3xl">
-            Rencanakan publikasi tanpa konflik
+            Rencanakan publikasi dan pantau agenda
           </h1>
           <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
             Jadwal menggabungkan konten, kelas, dan window publikasi dalam timezone Asia/Jakarta (WIB).
@@ -317,6 +276,8 @@ export function CubaScheduleCalendar({
         </div>
       </section>
 
+      <p className="admin-page-copy">Konten terjadwal tidak langsung tampil di Publik. Proses otomatis berjalan setiap menit; periode pengumuman dan status modul tetap menentukan ketersediaan. Waktu mulai webinar/cohort adalah agenda kegiatan, bukan bukti terbit atau kelulusan.</p>
+      {navigating && <p role="status">Memuat jadwal bulan terpilih…</p>}
       {/* Conflict Warning Banner */}
       {!conflictDismissed && conflicts.length > 0 && (
         <div
@@ -330,7 +291,7 @@ export function CubaScheduleCalendar({
             <div>
               <strong className="block text-sm font-extrabold">Konflik jadwal terdeteksi</strong>
               <p className="text-xs text-yellow-900 dark:text-yellow-300">
-                Terdapat {conflicts.length} entri jadwal dengan bentrok slot jam dan tanggal yang sama (Selasa, 09.00 WIB).
+                Terdapat {conflicts.length} entri jadwal dengan bentrok slot jam dan tanggal yang sama. Ini peringatan jadwal bersamaan, bukan larangan publikasi.
               </p>
             </div>
           </div>
@@ -339,7 +300,7 @@ export function CubaScheduleCalendar({
               type="button"
               className="rounded-lg border border-yellow-300 bg-white px-3 py-1.5 text-xs font-bold text-yellow-900 transition hover:bg-yellow-100 dark:border-yellow-800 dark:bg-slate-900 dark:text-yellow-200 dark:hover:bg-slate-800"
               onClick={() => {
-                setSelectedDate("2026-09-01");
+                if (conflicts[0]) setSelectedDate(conflicts[0].targetDate);
                 showToast("Slot konflik ditampilkan di agenda harian.");
               }}
             >
@@ -414,12 +375,12 @@ export function CubaScheduleCalendar({
                 <button
                   key={`${cell.dateString}-${idx}`}
                   type="button"
-                  tabIndex={cell.outside ? -1 : 0}
-                  onClick={() => setSelectedDate(cell.dateString)}
+                  tabIndex={0}
+                  onClick={() => cell.outside ? navigateDate(cell.dateString) : setSelectedDate(cell.dateString)}
                   className={`calendar-day ${cell.outside ? "outside" : ""} ${
                     isSelected ? "selected" : ""
                   }`}
-                  aria-label={`${cell.dayNumber} ${monthNames[currentMonthIndex]}${
+                  aria-label={`${cell.dateString}${
                     cell.events.length ? `, ${cell.events.length} agenda` : ""
                   }`}
                 >
@@ -479,21 +440,21 @@ export function CubaScheduleCalendar({
                     statusBadgeClasses[item.status] ||
                     "bg-slate-100 text-slate-700 border-slate-200";
                   return (
-                    <li key={item.id} className="py-3">
+                    <li key={item.id} id={`schedule-${item.id}`} tabIndex={-1} className={`py-3 ${focusedScheduleId === item.id ? "rounded-xl ring-2 ring-sky-400 p-3" : ""}`}>
                       <time className="font-extrabold text-xs text-sky-700 dark:text-sky-400">
                         {item.targetTime}
                       </time>
                       <div className="min-w-0 pr-2">
-                        <strong className="block truncate text-xs font-black text-slate-900 dark:text-white">
+                        <strong className="block break-words text-xs font-black text-slate-900 dark:text-white">
                           {item.title}
                         </strong>
                         <small className="block text-[10px] text-slate-500 dark:text-slate-400">
                           {item.module} · {item.owner}
                           {item.cohortLabel ? ` · ${item.cohortLabel}` : ""}
                         </small>
-                        {item.executedAt && (
+                        {isPublication(item) && item.executedAt && (
                           <small className="block text-[9px] text-emerald-600 dark:text-emerald-400">
-                            Dieksekusi: {item.executedAt.slice(0, 16).replace("T", " ")}
+                            Dieksekusi: {new Date(item.executedAt).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })} WIB
                           </small>
                         )}
                         {item.status === "failed" && item.failureReason && (
@@ -501,10 +462,42 @@ export function CubaScheduleCalendar({
                             Gagal: {item.failureReason}
                           </div>
                         )}
+                        <p className="mt-1 text-[11px] text-[var(--admin-muted)]">{scheduleSource(item)}</p>
+                        {((isPublication(item) && item.status === "published") || item.id.startsWith("webinar-") || item.id.startsWith("cohort-")) && publicScheduleLists[item.entityType || ""] && <a className="mt-1 inline-block text-xs font-bold text-[var(--admin-accent-text)]" href={`${publicBaseUrl}${publicScheduleLists[item.entityType || ""]}`} target="_blank" rel="noopener noreferrer">Lihat daftar Publik ↗</a>}
                         {item.hasConflict && (
                           <span className="mt-1 inline-flex items-center gap-1 text-[9px] font-bold text-yellow-700 dark:text-yellow-400">
                             <AdminIcon name="alert" className="h-3 w-3" /> Konflik slot waktu
                           </span>
+                        )}
+                        {(item.module === "Webinar" || item.entityType === "webinars") && (
+                          <div className="mt-1">
+                            <Link
+                              href="/dashboard/webinars"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                            >
+                              Buka di Manajemen Webinar ↗
+                            </Link>
+                          </div>
+                        )}
+                        {(item.module === "Pelatihan" || item.entityType === "training_programs") && (
+                          <div className="mt-1">
+                            <Link
+                              href="/dashboard/training-programs"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                            >
+                              Buka di Program Pelatihan ↗
+                            </Link>
+                          </div>
+                        )}
+                        {(item.module === "Pengumuman" || item.entityType === "announcements") && (
+                          <div className="mt-1">
+                            <Link
+                              href="/dashboard/announcements"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+                            >
+                              Buka di Pengumuman ↗
+                            </Link>
+                          </div>
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -513,7 +506,7 @@ export function CubaScheduleCalendar({
                         >
                           {item.statusLabel}
                         </span>
-                        {item.status === "scheduled" && (
+                        {isPublication(item) && (item.status === "scheduled" || item.status === "failed") && (
                           <>
                             <button
                               type="button"
@@ -533,6 +526,7 @@ export function CubaScheduleCalendar({
                                       ev.id === item.id
                                         ? {
                                             ...ev,
+                                            failureReason: undefined,
                                             status: "published",
                                             statusLabel: "Terbit",
                                             executedAt: res.data?.executedAt,
@@ -542,7 +536,7 @@ export function CubaScheduleCalendar({
                                   );
                                   showToast(`Konten "${item.title}" berhasil dipublikasikan sekarang.`);
                                 } else {
-                                  showToast(res.error || "Gagal mempublikasikan konten sekarang.");
+                                  showToast(res.error || "Gagal mempublikasikan konten sekarang.", true);
                                 }
                               }}
                             >
@@ -553,7 +547,7 @@ export function CubaScheduleCalendar({
                               className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                               title="Batalkan jadwal"
                               aria-label={`Batalkan jadwal ${item.title}`}
-                              disabled={busy}
+                              disabled={busy || item.status !== "scheduled"}
                               onClick={async (e) => {
                                 e.stopPropagation();
                                 if (!confirm(`Batalkan jadwal publikasi untuk "${item.title}"?`)) return;
@@ -570,7 +564,7 @@ export function CubaScheduleCalendar({
                                   );
                                   showToast(`Jadwal "${item.title}" berhasil dibatalkan.`);
                                 } else {
-                                  showToast(res.error || "Gagal membatalkan jadwal.");
+                                  showToast(res.error || "Gagal membatalkan jadwal.", true);
                                 }
                               }}
                             >
@@ -600,19 +594,24 @@ export function CubaScheduleCalendar({
                 <label htmlFor="filter-module" className="admin-label">
                   Modul konten
                 </label>
-                <select
+                <CubaSelect2
                   id="filter-module"
-                  className="admin-input"
                   value={moduleFilter}
-                  onChange={(e) => setModuleFilter(e.target.value)}
-                >
-                  <option value="all">Semua modul</option>
-                  <option value="Pelatihan">Program Pelatihan</option>
-                  <option value="Microlearning">Microlearning</option>
-                  <option value="Pengetahuan">Pusat Pengetahuan</option>
-                  <option value="Pengumuman">Pengumuman</option>
-                  <option value="Berita">Berita</option>
-                </select>
+                  onChange={(val) => setModuleFilter(val)}
+                  searchable={false}
+                  placeholder="Semua modul"
+                  options={[
+                    { value: "all", label: "Semua modul" },
+                    { value: "Webinar", label: "Webinar" },
+                      { value: "FAQ", label: "FAQ" },
+                      { value: "Jalur Belajar", label: "Jalur Belajar" },
+                    { value: "Pelatihan", label: "Program Pelatihan" },
+                    { value: "Microlearning", label: "Microlearning" },
+                    { value: "Pengetahuan", label: "Pusat Pengetahuan" },
+                    { value: "Pengumuman", label: "Pengumuman" },
+                    { value: "Berita", label: "Berita" },
+                  ]}
+                />
               </div>
 
               <div>
@@ -626,10 +625,7 @@ export function CubaScheduleCalendar({
                   value={selectedDate}
                   onChange={(e) => {
                     if (e.target.value) {
-                      setSelectedDate(e.target.value);
-                      const [y, m] = e.target.value.split("-").map(Number);
-                      setCurrentYear(y);
-                      setCurrentMonthIndex(m - 1);
+                      navigateDate(e.target.value);
                     }
                   }}
                 />
@@ -667,6 +663,7 @@ export function CubaScheduleCalendar({
               </div>
               <button
                 type="button"
+                aria-label="Tutup form penjadwalan"
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 onClick={() => setShowModal(false)}
               >
@@ -683,15 +680,13 @@ export function CubaScheduleCalendar({
             <form onSubmit={handleCreateSubmit} className="mt-5 space-y-4">
               <div>
                 <label htmlFor="sched-candidate" className="admin-label">
-                  Pilih Draf / Materi Siap Terbit (Opsional)
+                  Pilih Konten Siap Terbit (Disetujui)
                 </label>
-                <select
+                <CubaSelect2
                   id="sched-candidate"
-                  className="admin-input"
                   disabled={loadingCandidates}
                   value={selectedCandidateId}
-                  onChange={(e) => {
-                    const id = e.target.value;
+                  onChange={(id) => {
                     setSelectedCandidateId(id);
                     if (!id) {
                       setFormEntityId("");
@@ -706,14 +701,19 @@ export function CubaScheduleCalendar({
                       setFormEntityType(cand.entity_type);
                     }
                   }}
-                >
-                  <option value="">-- Masukkan Manual / Agenda Umum --</option>
-                  {candidates.map((cand) => (
-                    <option key={cand.id} value={cand.id}>
-                      [{cand.module}] {cand.title} ({cand.status})
-                    </option>
-                  ))}
-                </select>
+                  searchable={true}
+                  searchPlaceholder="Cari konten yang telah disetujui..."
+                  placeholder="-- Pilih konten yang telah disetujui --"
+                  options={[
+                    { value: "", label: "-- Pilih konten yang telah disetujui --" },
+                    ...candidates.map((cand) => ({
+                      value: cand.id,
+                      label: `[${cand.module}] ${cand.title}`,
+                      sublabel: "Status: Disetujui",
+                    })),
+                  ]}
+                />
+                {!loadingCandidates && candidates.length === 0 && <p className="mt-2 text-xs text-[var(--admin-muted)]">Belum ada konten Disetujui yang belum dijadwalkan (maksimal 20 terbaru per modul). Selesaikan peninjauan melalui <Link href="/dashboard/workflow" className="font-bold underline">Alur Kerja</Link> terlebih dahulu. Webinar dijadwalkan melalui modul Webinar.</p>}
                 {loadingCandidates && (
                   <p className="mt-1 text-[10px] text-slate-400">Memuat daftar draf materi...</p>
                 )}
@@ -739,18 +739,31 @@ export function CubaScheduleCalendar({
                   <label htmlFor="sched-module" className="admin-label">
                     Modul
                   </label>
-                  <select
+                  <CubaSelect2
                     id="sched-module"
-                    className="admin-input"
+                    disabled={!!formEntityId}
                     value={formModule}
-                    onChange={(e) => setFormModule(e.target.value as ScheduleModule)}
-                  >
-                    <option value="Pelatihan">Pelatihan</option>
-                    <option value="Microlearning">Microlearning</option>
-                    <option value="Pengetahuan">Pusat Pengetahuan</option>
-                    <option value="Pengumuman">Pengumuman</option>
-                    <option value="Berita">Berita</option>
-                  </select>
+                    onChange={(val) => setFormModule(val as ScheduleModule)}
+                    searchable={false}
+                    options={[
+                      { value: "Webinar", label: "Webinar" },
+                      { value: "FAQ", label: "FAQ" },
+                      { value: "Jalur Belajar", label: "Jalur Belajar" },
+                      { value: "Pelatihan", label: "Pelatihan" },
+                      { value: "Microlearning", label: "Microlearning" },
+                      { value: "Pengetahuan", label: "Pusat Pengetahuan" },
+                      { value: "Pengumuman", label: "Pengumuman" },
+                      { value: "Berita", label: "Berita" },
+                    ]}
+                  />
+                  {formModule === "Webinar" && (
+                    <p className="mt-1 text-[11px] text-sky-600 dark:text-sky-400 font-medium">
+                      Butuh pengaturan Zoom/GMeet, kuota, dan presensi?{" "}
+                      <Link href="/dashboard/webinars" className="underline font-bold hover:text-sky-700">
+                        Buka Manajemen Webinar ↗
+                      </Link>
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -773,6 +786,7 @@ export function CubaScheduleCalendar({
                     Tanggal Publikasi *
                   </label>
                   <input
+                    min={jakartaDate()}
                     id="sched-date"
                     required
                     type="date"
@@ -821,7 +835,7 @@ export function CubaScheduleCalendar({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || loadingCandidates || !selectedCandidateId}
                   className="admin-button"
                 >
                   {busy ? "Menyimpan…" : "Simpan Jadwal"}

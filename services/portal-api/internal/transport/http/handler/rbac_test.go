@@ -1,4 +1,4 @@
-﻿package handler
+package handler
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"teman-belajar-api/internal/domain/rbac"
+	"teman-belajar-api/internal/transport/http/middleware"
 )
 
 type mockRBACRepo struct {
@@ -69,6 +70,7 @@ func TestRBACHandler_List(t *testing.T) {
 	h := NewRBACHandler(svc)
 
 	req := httptest.NewRequest("GET", "/api/v1/admin/rbac/roles", nil)
+	req = req.WithContext(context.WithValue(req.Context(), middleware.ClaimsContextKey, middleware.CustomClaims{Subject: "actor", RealmAccess: middleware.RealmAccess{Roles: []string{"Portal Administrator"}}}))
 	w := httptest.NewRecorder()
 	h.List(w, req)
 
@@ -95,10 +97,28 @@ func TestRBACHandler_Create(t *testing.T) {
 		Description: "Custom role for content curators",
 	})
 	req := httptest.NewRequest("POST", "/api/v1/admin/rbac/roles", bytes.NewReader(body))
+	req = req.WithContext(context.WithValue(req.Context(), middleware.ClaimsContextKey, middleware.CustomClaims{Subject: "actor", RealmAccess: middleware.RealmAccess{Roles: []string{"Portal Administrator"}}}))
 	w := httptest.NewRecorder()
 	h.Create(w, req)
 
 	if w.Code != http.StatusCreated {
 		t.Fatalf("expected 201, got %d: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestRBACHandlerRejectsNonAdministrators(t *testing.T) {
+	h := NewRBACHandler(rbac.NewService(&mockRBACRepo{}))
+	for _, role := range []string{"", "Content Editor", "Reviewer"} {
+		req := httptest.NewRequest("GET", "/api/v1/admin/rbac/roles", nil)
+		want := 401
+		if role != "" {
+			want = 403
+			req = req.WithContext(context.WithValue(req.Context(), middleware.ClaimsContextKey, middleware.CustomClaims{Subject: "actor", RealmAccess: middleware.RealmAccess{Roles: []string{role}}}))
+		}
+		w := httptest.NewRecorder()
+		h.List(w, req)
+		if w.Code != want {
+			t.Fatalf("%s: %d", role, w.Code)
+		}
 	}
 }

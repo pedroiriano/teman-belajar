@@ -1,0 +1,510 @@
+{{define "content"}}
+<div class="reading-progress" data-reading-progress aria-hidden="true"><div class="reading-progress-bar"></div></div>
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/catalog">Katalog</a><a href="{{.SectionPath}}">{{.Section}}</a><span aria-current="page">{{.Title}}</span></nav>
+
+<header class="learning-intro">
+  <div class="learning-intro-top">
+    <span class="banner-emblem" aria-hidden="true">
+      {{if eq .SectionPath "/microlearning"}}<svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7Z"/></svg>
+      {{else if eq .SectionPath "/learning-paths"}}<svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H13a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h4.5"/></svg>
+      {{else}}<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/></svg>{{end}}
+    </span>
+    <p class="learning-type">{{.Section}}{{if .Learning.Format}} · {{.Learning.Format}}{{end}}{{if .Article.Minutes}} · {{.Article.Minutes}} menit{{end}}</p>
+  </div>
+  <h1>{{.Title}}</h1>
+  {{if .Description}}<p class="learning-lead">{{.Description}}</p>{{end}}
+  <div class="learning-chips">
+    {{if eq .SectionPath "/training-programs"}}
+      <span class="status-pill{{if .Learning.RegistrationOpen}} accent-pill{{end}}">{{if .Learning.RegistrationOpen}}Pendaftaran Buka{{else}}Pendaftaran Tutup{{end}}</span>
+      {{if .Learning.AcademyName}}<span class="meta-chip">{{.Learning.AcademyName}}</span>{{end}}
+      {{if .Learning.DeliveryLabel}}<span class="meta-chip">{{.Learning.DeliveryLabel}}</span>{{end}}
+      {{if gt .Learning.ProgramYear 0}}<span class="meta-chip">Tahun {{.Learning.ProgramYear}}</span>{{end}}
+      {{if .Learning.LocationName}}<span class="meta-chip">{{.Learning.LocationName}}</span>{{end}}
+    {{end}}
+    {{if .Learning.JPLabel}}<span class="status-pill jp-badge">{{.Learning.JPLabel}}{{if .Learning.JPChannelLabel}} · {{.Learning.JPChannelLabel}}{{end}}</span>{{end}}
+    {{if .Learning.Steps}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg><span>{{len .Learning.Steps}} {{if eq .SectionPath "/training-programs"}}kursus{{else}}langkah belajar{{end}}</span></span>{{end}}
+    {{if .Learning.Cohorts}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg><span>{{len .Learning.Cohorts}} jadwal gelombang</span></span>{{end}}
+    {{if .Article.Minutes}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Estimasi {{.Article.Minutes}} menit</span></span>{{end}}
+    <div class="reading-tools">
+      <button type="button" class="button button-quiet reading-tool-btn" data-copy-url aria-label="Salin tautan materi">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span>Salin tautan</span>
+      </button>
+      <button type="button" class="button button-quiet reading-tool-btn" data-print-page aria-label="Cetak atau simpan PDF">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        <span>Cetak / PDF</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="learning-layout">
+  <aside class="card learning-action sticky-panel" aria-labelledby="next-title">
+    <div class="aside-head">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg>
+      <h2 id="next-title">Langkah berikutnya</h2>
+    </div>
+    {{if .Learning.JPLabel}}
+    <div class="action-fact">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/></svg>
+      <p><strong>Bobot JP ASN</strong><br><span class="status-pill jp-badge">{{.Learning.JPLabel}}</span>{{if .Learning.JPChannelLabel}} · {{.Learning.JPChannelLabel}}{{end}}{{if .User}}<br><a href="/profile/jp">Pantau Rekap JP Saya →</a>{{end}}</p>
+    </div>
+    {{end}}
+    {{if .Learning.Audience}}
+    <div class="action-fact">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 20a5 5 0 0 1 5-4"/></svg>
+      <p><strong>Untuk siapa</strong><br>{{.Learning.Audience}}</p>
+    </div>
+    {{end}}
+    {{if .Learning.Eligibility}}
+    <div class="action-fact">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+      <p><strong>Persyaratan</strong><br>{{.Learning.Eligibility}}</p>
+    </div>
+    {{end}}
+    {{if and (eq .SectionPath "/training-programs") (or .Learning.OrganizerName .Learning.LocationName)}}
+    <div class="action-fact">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
+      <p><strong>Penyelenggara &amp; Lokasi</strong><br>{{if .Learning.OrganizerName}}{{.Learning.OrganizerName}}{{end}}{{if .Learning.LocationName}}<br>{{.Learning.LocationName}}{{if .Learning.DeliveryLabel}} ({{.Learning.DeliveryLabel}}){{end}}{{end}}</p>
+    </div>
+    {{end}}
+    {{if and (eq .SectionPath "/training-programs") .Enrollment (not .Enrollment.PrerequisitesMet) .Enrollment.MissingPrerequisites}}
+    <div class="prereq-warning-box" role="alert">
+      <strong class="prereq-warn-pill">⚠ Belum Memenuhi Syarat</strong>
+      <p>Anda wajib menuntaskan pelatihan prasyarat berikut sebelum mendaftar:</p>
+      <ul class="prereq-missing-list">
+        {{range .Enrollment.MissingPrerequisites}}<li><a href="/training-programs/{{.Slug}}">{{.Title}}</a></li>{{end}}
+      </ul>
+    </div>
+    {{else if and (eq .SectionPath "/training-programs") .Learning.PrerequisiteProgramSlugs (not .User)}}
+    <div class="prereq-warning-box">
+      <strong class="prereq-warn-pill">Pelatihan Berjenjang (Ada Prasyarat)</strong>
+      <p>Program ini mensyaratkan kelulusan pelatihan sebelumnya: {{range $i, $ps := .Learning.PrerequisiteProgramSlugs}}{{if gt $i 0}}, {{end}}<a href="/training-programs/{{$ps}}">{{$ps}}</a>{{end}}.</p>
+    </div>
+    {{end}}
+    {{if .User}}
+      {{if eq .SectionPath "/training-programs"}}
+        {{if .Learning.HasProgress}}
+          <div class="action-fact">
+            <p><strong>Progres Kurikulum Moodle</strong><br>{{.Learning.ProgressPercent}}% ({{.Learning.CompletedItems}}/{{.Learning.TotalItems}} kursus selesai)</p>
+            <meter class="progress-meter" min="0" max="100" value="{{.Learning.ProgressPercent}}">{{.Learning.ProgressPercent}}%</meter>
+          </div>
+        {{end}}
+        {{if and .Enrollment .Enrollment.Enrolled}}
+          <div class="action-fact selection-box">
+            <p>
+              <strong>Status Pendaftaran &amp; Seleksi</strong><br>
+              <span class="status-pill accent-pill">{{.Enrollment.StatusLabel}}</span>
+              {{if gt .Enrollment.WaitlistPosition 0}}<span class="prereq-warn-pill">Antrean Waiting List #{{.Enrollment.WaitlistPosition}}</span>{{end}}
+              {{if .Enrollment.CohortLabel}}<br>{{.Enrollment.CohortLabel}}{{end}}
+            </p>
+            {{if .Enrollment.DocumentStatus}}
+              <p class="subtle">Berkas: <strong>{{.Enrollment.DocumentStatus}}</strong>{{if .Enrollment.DocumentFilename}} ({{.Enrollment.DocumentFilename}}){{end}}{{if .Enrollment.DocumentNotes}} · {{.Enrollment.DocumentNotes}}{{end}}</p>
+            {{end}}
+            {{if .Enrollment.SubstanceScore}}
+              <p class="subtle">Tes Substansi: <strong>{{.Enrollment.SubstanceScore}}</strong>{{if .Enrollment.SubstancePassed}} · {{.Enrollment.SubstancePassed}}{{end}}</p>
+            {{end}}
+          </div>
+          {{if or (eq .Enrollment.Status "pending") (eq .Enrollment.Status "document_review") (eq .Enrollment.Status "waitlisted")}}
+          <form method="post" action="/actions/enroll/{{.Article.Slug}}/document" class="enroll-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <label for="doc-filename">Nama berkas persyaratan (Surat Tugas / SK)</label>
+            <input id="doc-filename" name="document_filename" type="text" required maxlength="180" value="{{.Enrollment.DocumentFilename}}" placeholder="Contoh: Surat_Tugas_ASN_2026.pdf">
+            <label for="doc-url">Tautan dokumen (URL berkas)</label>
+            <input id="doc-url" name="document_url" type="url" required maxlength="500" placeholder="https://…">
+            <label for="doc-notes">Catatan berkas (opsional)</label>
+            <input id="doc-notes" name="notes" type="text" maxlength="300" placeholder="Nomor surat tugas / keterangan">
+            <button type="submit" class="button button-quiet action-cta">Kirim Berkas Seleksi</button>
+          </form>
+          {{end}}
+          <a class="button button-primary action-cta" href="/my-learning"><span>Buka di Koleksi Saya</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+        {{else if and .Enrollment (not .Enrollment.PrerequisitesMet)}}
+          <button type="button" class="button action-cta" disabled aria-disabled="true">Belum Memenuhi Syarat</button>
+        {{else if .Learning.HasOpenCohorts}}
+          <form method="post" action="/actions/enroll/{{.Article.Slug}}" class="enroll-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <label for="cohort-select">Pilih gelombang pendaftaran</label>
+            <select id="cohort-select" name="cohort_id" required>
+              {{range .Learning.Cohorts}}{{if and .ID .Selectable}}<option value="{{.ID}}">{{.Label}} ({{.Status}})</option>{{end}}{{end}}
+            </select>
+            <label for="enroll-notes">Catatan / Unit Kerja (opsional)</label>
+            <textarea id="enroll-notes" name="notes" rows="2" maxlength="500" placeholder="Sebutkan unit kerja atau kebutuhan belajar Anda…"></textarea>
+            <button type="submit" class="button button-primary action-cta">Daftar gelombang ini</button>
+          </form>
+        {{else}}
+          <p class="subtle">Belum ada gelombang pendaftaran aktif untuk program ini.</p>
+        {{end}}
+        {{if .Engagement}}
+          <form method="post" action="/actions/bookmark" class="wishlist-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="target_type" value="training_program">
+            <input type="hidden" name="target_id" value="{{.Engagement.TargetID}}">
+            <input type="hidden" name="mode" value="{{if .Engagement.Bookmarked}}remove{{else}}save{{end}}">
+            <input type="hidden" name="next" value="{{.CurrentPath}}">
+            <button type="submit" class="button {{if .Engagement.Bookmarked}}button-quiet is-wishlisted{{else}}button-quiet{{end}} action-cta wishlist-btn">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg>
+              <span>{{if .Engagement.Bookmarked}}Tersimpan di Wishlist (Hapus){{else}}Simpan ke Wishlist Pelatihan{{end}}</span>
+            </button>
+          </form>
+        {{end}}
+      {{else if eq .SectionPath "/microlearning"}}
+        {{if .Learning.Video}}
+          <div class="antiskip-video-wrap" data-antiskip-host>
+            <video class="antiskip-video" controls preload="metadata" controlslist="nodownload noplaybackrate" data-antiskip-video data-target-type="microlearning" data-target-id="{{if .MicroProgress}}{{.MicroProgress.ItemID}}{{else}}{{.Article.Slug}}{{end}}">
+              <source src="{{.Learning.Video}}">
+            </video>
+            <p class="antiskip-bar" data-antiskip-status>Anti-Skip Video Aktif · Maks 1,5x · Tonton minimal 90% untuk verifikasi.</p>
+          </div>
+          <a class="button button-primary action-cta" href="{{.Learning.Video}}" target="_blank" rel="noopener noreferrer"><span>Buka Video di Tab Baru</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg></a>
+        {{end}}
+        {{if .MicroProgress}}
+          <p><strong>Progres Anda:</strong> {{.MicroProgress.StateLabel}}</p>
+          <meter class="progress-meter" min="0" max="100" value="{{pctInt .MicroProgress.ProgressPercent}}">{{pctInt .MicroProgress.ProgressPercent}}%</meter>
+          <div class="sticky-actions">
+            <form method="post" action="/actions/microlearning/{{.MicroProgress.ItemID}}/progress">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <input type="hidden" name="progress_percent" value="50">
+              <input type="hidden" name="next" value="{{.CurrentPath}}">
+              <button type="submit" class="button button-quiet">Catat 50%</button>
+            </form>
+            <form method="post" action="/actions/microlearning/{{.MicroProgress.ItemID}}/progress" data-antiskip-read-form data-min-seconds="15">
+              <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+              <input type="hidden" name="progress_percent" value="100">
+              <input type="hidden" name="next" value="{{.CurrentPath}}">
+              <button type="submit" class="button button-primary" {{if ge .MicroProgress.ProgressPercent 100}}data-already-done="true"{{end}}>Tandai selesai</button>
+              <p class="subtle antiskip-hint" data-antiskip-timer></p>
+            </form>
+          </div>
+        {{end}}
+        {{if .Engagement}}
+          <form method="post" action="/actions/bookmark">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="target_type" value="microlearning">
+            <input type="hidden" name="target_id" value="{{.Engagement.TargetID}}">
+            <input type="hidden" name="mode" value="{{if .Engagement.Bookmarked}}remove{{else}}save{{end}}">
+            <input type="hidden" name="next" value="{{.CurrentPath}}">
+            <button type="submit" class="button button-quiet action-cta">{{if .Engagement.Bookmarked}}Hapus dari Koleksi{{else}}Simpan ke Koleksi Saya{{end}}</button>
+          </form>
+          <form method="post" action="/actions/rating" class="rating-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="target_type" value="microlearning">
+            <input type="hidden" name="target_id" value="{{.Engagement.TargetID}}">
+            <input type="hidden" name="next" value="{{.CurrentPath}}">
+            <p class="subtle">Penilaian materi{{if gt .Engagement.RatingCount 0}} ({{.Engagement.AverageRating}}/5 · {{.Engagement.RatingCount}}){{end}}</p>
+            <div class="rating-stars">
+              <button type="submit" name="rating" value="1" class="button button-quiet{{if eq .Engagement.CurrentUserRating 1}} is-selected{{end}}" aria-label="Beri 1 bintang">1★</button>
+              <button type="submit" name="rating" value="2" class="button button-quiet{{if eq .Engagement.CurrentUserRating 2}} is-selected{{end}}" aria-label="Beri 2 bintang">2★</button>
+              <button type="submit" name="rating" value="3" class="button button-quiet{{if eq .Engagement.CurrentUserRating 3}} is-selected{{end}}" aria-label="Beri 3 bintang">3★</button>
+              <button type="submit" name="rating" value="4" class="button button-quiet{{if eq .Engagement.CurrentUserRating 4}} is-selected{{end}}" aria-label="Beri 4 bintang">4★</button>
+              <button type="submit" name="rating" value="5" class="button button-quiet{{if eq .Engagement.CurrentUserRating 5}} is-selected{{end}}" aria-label="Beri 5 bintang">5★</button>
+              {{if gt .Engagement.CurrentUserRating 0}}<button type="submit" name="mode" value="clear" class="button button-quiet" aria-label="Hapus penilaian">Hapus</button>{{end}}
+            </div>
+          </form>
+        {{end}}
+      {{else}}
+        {{if .Learning.HasProgress}}
+          <div class="action-fact">
+            <p><strong>Progres Jalur Belajar{{if gt .Learning.BoundVersion 0}} (v{{.Learning.BoundVersion}}){{end}}</strong><br>{{.Learning.ProgressPercent}}% ({{.Learning.CompletedItems}}/{{.Learning.TotalItems}} tahap selesai)</p>
+            <meter class="progress-meter" min="0" max="100" value="{{.Learning.ProgressPercent}}">{{.Learning.ProgressPercent}}%</meter>
+          </div>
+          {{if .Learning.NextStepLabel}}
+          <div class="action-fact">
+            <p><strong>Langkah Berikutnya</strong><br>{{.Learning.NextStepLabel}}</p>
+          </div>
+          {{end}}
+        {{else}}
+          <p>Anda masuk sebagai <strong>{{.User.Name}}</strong>. Pantau langkah yang telah diselesaikan pada Koleksi Saya.</p>
+        {{end}}
+        <a class="button button-primary action-cta" href="/my-learning"><span>Buka Koleksi Saya</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+      {{end}}
+    {{else if .Learning.Original}}
+      {{if eq .SectionPath "/training-programs"}}
+        <p>Masuk dengan akun Teman Belajar untuk memilih gelombang, mendaftar, atau menyimpan ke Wishlist Pelatihan.</p>
+        <a class="button button-primary action-cta" href="{{if .AuthEnabled}}/auth/login?next={{urlquery .CurrentPath}}{{else}}{{.Learning.Original}}{{end}}"><span>Buka pendaftaran</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+        <a class="button button-quiet action-cta wishlist-btn" href="{{if .AuthEnabled}}/auth/login?next={{urlquery .CurrentPath}}{{else}}{{.Learning.Original}}{{end}}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg><span>Simpan ke Wishlist</span></a>
+      {{else if eq .SectionPath "/learning-paths"}}
+        <p>Buka jalur untuk melihat langkah yang sudah selesai dan materi yang berikutnya bisa diakses.</p>
+        <a class="button button-primary action-cta" href="{{if .AuthEnabled}}/auth/login?next={{urlquery .CurrentPath}}{{else}}{{.Learning.Original}}{{end}}"><span>Buka jalur dan progres</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+      {{else}}
+        <p>Simpan materi atau lanjutkan dari posisi terakhir melalui akun Anda.</p>
+        <a class="button button-primary action-cta" href="{{if .AuthEnabled}}/auth/login?next={{urlquery .CurrentPath}}{{else}}{{.Learning.Original}}{{end}}"><span>{{if .Learning.Video}}Tonton dan lanjutkan{{else}}Buka aktivitas belajar{{end}}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+      {{end}}
+    {{else}}
+      <p>Materi contoh untuk pratinjau tampilan detail pembelajaran.</p>
+      <a class="button button-quiet" href="{{.SectionPath}}">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+        <span>Kembali ke daftar</span>
+      </a>
+    {{end}}
+  </aside>
+
+  <div class="learning-main">
+    {{if .Learning.Media}}<img class="learning-image" src="{{.Learning.Media}}" data-image-fallback="/assets/visuals/{{.Article.Artwork}}-800.webp" alt="" width="960" height="540" decoding="async">
+    {{else}}<div class="learning-cover">{{template "card-artwork" .Article.Artwork}}</div>{{end}}
+
+    {{if .Blocks}}<section class="panel learning-overview article-body" aria-labelledby="overview-title">
+      <div class="aside-head"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><h2 id="overview-title">Ikhtisar</h2></div>
+      {{template "body-blocks" .Blocks}}
+    </section>{{end}}
+
+    {{if .Learning.Steps}}<section class="section" aria-labelledby="steps-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Kurikulum Terstruktur</p>
+          <h2 id="steps-title">{{if eq .SectionPath "/training-programs"}}Kursus dalam program{{else}}Urutan belajar{{end}}</h2>
+        </div>
+      </div>
+      <ol class="learning-steps">
+      {{range $idx, $step := .Learning.Steps}}<li class="{{if $step.Locked}}is-locked-stage{{end}}">
+        <span class="step-num" aria-hidden="true">{{slideNum $idx}}</span>
+        <div class="step-detail">
+          <h3>{{if and $step.URL (not $step.Locked)}}<a href="{{$step.URL}}"{{if $step.External}} target="_blank" rel="noopener noreferrer"{{end}}>{{$step.Title}}</a>{{else}}{{$step.Title}}{{end}}</h3>
+          <p>{{$step.Kind}} · {{if $step.Required}}Wajib{{else}}Pilihan{{end}}{{if $step.Milestone}} · Tonggak belajar{{end}}</p>
+          {{if $step.Summary}}<p>{{$step.Summary}}</p>{{end}}
+          {{if $step.Locked}}<p class="prereq-inline-note"><strong>Belum Memenuhi Syarat</strong> — Selesaikan tahapan sebelumnya untuk membuka langkah ini.</p>{{end}}
+        </div>
+        <span class="{{if $step.Locked}}prereq-warn-pill{{else}}status-pill{{end}}">{{$step.Availability}}</span>
+      </li>{{end}}
+      </ol>
+    </section>{{end}}
+
+    {{if eq .SectionPath "/training-programs"}}<section class="section" aria-labelledby="cohort-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Penjadwalan WIB</p>
+          <h2 id="cohort-title">Jadwal gelombang</h2>
+        </div>
+      </div>
+      {{if not .Learning.Cohorts}}<p class="empty">Jadwal gelombang belum tersedia.</p>{{else}}
+      <div class="card-grid cohort-grid">{{range .Learning.Cohorts}}<article class="card cohort-card">
+        <div class="cohort-head">
+          <span class="status-pill">{{.Status}}</span>
+          {{if gt .Capacity 0}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/></svg><span>{{.Capacity}} kursi</span></span>{{end}}
+        </div>
+        <h3>{{.Label}}</h3>
+        <dl class="learning-facts">
+          {{if .Starts}}<div><dt>Mulai</dt><dd>{{.Starts}}</dd></div>{{end}}
+          {{if .Ends}}<div><dt>Selesai</dt><dd>{{.Ends}}</dd></div>{{end}}
+          {{if .Opens}}<div><dt>Pendaftaran dibuka</dt><dd>{{.Opens}}</dd></div>{{end}}
+          {{if .Closes}}<div><dt>Pendaftaran ditutup</dt><dd>{{.Closes}}</dd></div>{{end}}
+        </dl>
+      </article>{{end}}</div>
+      {{end}}
+    </section>{{end}}
+
+    {{if .Reviews}}
+    <section class="section" aria-labelledby="reviews-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Penilaian Peserta Terverifikasi</p>
+          <h2 id="reviews-title">Ulasan peserta ({{.Reviews.TotalReviews}})</h2>
+        </div>
+        <span class="status-pill accent-pill">★ {{.Reviews.AverageRating}} / 5,0</span>
+      </div>
+      <div class="card-grid review-grid">
+        {{range .Reviews.Reviews}}
+        <article class="card review-card">
+          <div class="card-meta-row">
+            <strong>{{.AuthorName}}</strong>
+            <span class="status-pill">★ {{.Rating}}/5</span>
+          </div>
+          {{if .Title}}<h3>{{.Title}}</h3>{{end}}
+          <p>{{.Content}}</p>
+          {{if .CreatedAt}}<small>{{dateLabel .CreatedAt}}</small>{{end}}
+        </article>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if and (eq .SectionPath "/training-programs") .Mentors}}
+    <section class="section" aria-labelledby="mentors-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Tim Pengajar &amp; Widyaiswara</p>
+          <h2 id="mentors-title">Mentor &amp; Fasilitator Program</h2>
+        </div>
+      </div>
+      <div class="card-grid mentor-grid">
+        {{range .Mentors}}
+        <article class="card mentor-card">
+          <div class="card-meta-row">
+            <span class="status-pill">{{if .RoleLabel}}{{.RoleLabel}}{{else}}Mentor{{end}}</span>
+            {{if .RatingLabel}}<span class="meta-chip">★ {{.RatingLabel}}/5 ({{.FeedbackCount}} feedback)</span>{{end}}
+          </div>
+          <h3>{{.FullName}}</h3>
+          {{if .TitleRole}}<p class="subtle">{{.TitleRole}}{{if .Organization}} · {{.Organization}}{{end}}</p>{{end}}
+          {{if .Expertise}}<p>{{.Expertise}}</p>{{end}}
+        </article>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if and .User (eq .SectionPath "/training-programs")}}
+    <section class="panel section" aria-labelledby="survey-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Evaluasi Kualitas Pelatihan</p>
+          <h2 id="survey-title">{{if .MySurvey}}Perbarui Survei Digital Pascapelatihan{{else}}Survei Digital Pascapelatihan{{end}}</h2>
+        </div>
+        {{if .MySurvey}}<span class="status-pill accent-pill">Sudah diisi · NPS {{.MySurvey.NPSScore}}/10</span>{{end}}
+      </div>
+      <form method="post" action="/actions/survey/{{.Article.Slug}}" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="program_title" value="{{.Title}}">
+        <div class="survey-grid">
+          <div class="field">
+            <label for="sv-mat">Kualitas Materi (1–5)</label>
+            <select id="sv-mat" name="material_score" required>
+              <option value="5" {{if and .MySurvey (eq .MySurvey.MaterialScore 5)}}selected{{end}}>5 — Sangat Relevan</option>
+              <option value="4" {{if and .MySurvey (eq .MySurvey.MaterialScore 4)}}selected{{end}}>4 — Relevan</option>
+              <option value="3" {{if and .MySurvey (eq .MySurvey.MaterialScore 3)}}selected{{end}}>3 — Cukup</option>
+              <option value="2" {{if and .MySurvey (eq .MySurvey.MaterialScore 2)}}selected{{end}}>2 — Kurang</option>
+              <option value="1" {{if and .MySurvey (eq .MySurvey.MaterialScore 1)}}selected{{end}}>1 — Sangat Kurang</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sv-del">Penyelenggaraan (1–5)</label>
+            <select id="sv-del" name="delivery_score" required>
+              <option value="5" {{if and .MySurvey (eq .MySurvey.DeliveryScore 5)}}selected{{end}}>5 — Sangat Baik</option>
+              <option value="4" {{if and .MySurvey (eq .MySurvey.DeliveryScore 4)}}selected{{end}}>4 — Baik</option>
+              <option value="3" {{if and .MySurvey (eq .MySurvey.DeliveryScore 3)}}selected{{end}}>3 — Cukup</option>
+              <option value="2" {{if and .MySurvey (eq .MySurvey.DeliveryScore 2)}}selected{{end}}>2 — Kurang</option>
+              <option value="1" {{if and .MySurvey (eq .MySurvey.DeliveryScore 1)}}selected{{end}}>1 — Sangat Kurang</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sv-fac">Fasilitas &amp; Platform (1–5)</label>
+            <select id="sv-fac" name="facility_score" required>
+              <option value="5" {{if and .MySurvey (eq .MySurvey.FacilityScore 5)}}selected{{end}}>5 — Sangat Baik</option>
+              <option value="4" {{if and .MySurvey (eq .MySurvey.FacilityScore 4)}}selected{{end}}>4 — Baik</option>
+              <option value="3" {{if and .MySurvey (eq .MySurvey.FacilityScore 3)}}selected{{end}}>3 — Cukup</option>
+              <option value="2" {{if and .MySurvey (eq .MySurvey.FacilityScore 2)}}selected{{end}}>2 — Kurang</option>
+              <option value="1" {{if and .MySurvey (eq .MySurvey.FacilityScore 1)}}selected{{end}}>1 — Sangat Kurang</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sv-imp">Dampak ke Pekerjaan (1–5)</label>
+            <select id="sv-imp" name="impact_score" required>
+              <option value="5" {{if and .MySurvey (eq .MySurvey.ImpactScore 5)}}selected{{end}}>5 — Sangat Berdampak</option>
+              <option value="4" {{if and .MySurvey (eq .MySurvey.ImpactScore 4)}}selected{{end}}>4 — Berdampak</option>
+              <option value="3" {{if and .MySurvey (eq .MySurvey.ImpactScore 3)}}selected{{end}}>3 — Cukup</option>
+              <option value="2" {{if and .MySurvey (eq .MySurvey.ImpactScore 2)}}selected{{end}}>2 — Kurang</option>
+              <option value="1" {{if and .MySurvey (eq .MySurvey.ImpactScore 1)}}selected{{end}}>1 — Tidak Berdampak</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sv-nps">Skor Rekomendasi NPS (0–10)</label>
+            <input id="sv-nps" name="nps_score" type="number" min="0" max="10" required value="{{if .MySurvey}}{{.MySurvey.NPSScore}}{{else}}9{{end}}">
+          </div>
+        </div>
+        <div class="field">
+          <label for="sv-comments">Komentar &amp; Pengalaman Pelatihan</label>
+          <textarea id="sv-comments" name="comments" rows="2" maxlength="2000" placeholder="Hal apa yang paling bermanfaat dari pelatihan ini?">{{if .MySurvey}}{{.MySurvey.Comments}}{{end}}</textarea>
+        </div>
+        <div class="field">
+          <label for="sv-suggestions">Saran Perbaikan</label>
+          <textarea id="sv-suggestions" name="suggestions" rows="2" maxlength="2000" placeholder="Masukan untuk kurikulum, jadwal, atau penyelenggaraan berikutnya…">{{if .MySurvey}}{{.MySurvey.Suggestions}}{{end}}</textarea>
+        </div>
+        <div class="sticky-actions">
+          <button type="submit" class="button button-primary">Simpan Survei Pascapelatihan</button>
+        </div>
+      </form>
+    </section>
+
+    {{if .Mentors}}
+    <section class="panel section" aria-labelledby="mentor-fb-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Umpan Balik Narasumber</p>
+          <h2 id="mentor-fb-title">Kirim Feedback untuk Mentor</h2>
+        </div>
+      </div>
+      <form method="post" action="/actions/mentor-feedback/{{.Article.Slug}}" class="form-stack">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="program_title" value="{{.Title}}">
+        <div class="survey-grid">
+          <div class="field">
+            <label for="mf-mentor">Pilih Mentor *</label>
+            <select id="mf-mentor" name="mentor_id" required>
+              {{range .Mentors}}<option value="{{.ID}}">{{.FullName}} ({{if .RoleLabel}}{{.RoleLabel}}{{else}}Mentor{{end}})</option>{{end}}
+            </select>
+          </div>
+          <div class="field">
+            <label for="mf-mast">Penguasaan Materi (1–5)</label>
+            <select id="mf-mast" name="mastery_score" required><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select>
+          </div>
+          <div class="field">
+            <label for="mf-comm">Komunikasi (1–5)</label>
+            <select id="mf-comm" name="communication_score" required><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select>
+          </div>
+          <div class="field">
+            <label for="mf-resp">Responsivitas (1–5)</label>
+            <select id="mf-resp" name="responsiveness_score" required><option value="5">5</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option></select>
+          </div>
+          <div class="field">
+            <label for="mf-ov">Nilai Keseluruhan (1–5)</label>
+            <select id="mf-ov" name="overall_rating" required><option value="5">5 — Sangat Baik</option><option value="4">4 — Baik</option><option value="3">3 — Cukup</option><option value="2">2 — Kurang</option><option value="1">1 — Sangat Kurang</option></select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="mf-text">Catatan &amp; Feedback ke Mentor *</label>
+          <textarea id="mf-text" name="feedback_text" rows="2" required minlength="5" maxlength="2000" placeholder="Tuliskan apresiasi atau saran untuk metode pendampingan mentor…"></textarea>
+        </div>
+        <div class="sticky-actions">
+          <button type="submit" class="button button-primary">Kirim Feedback Mentor</button>
+        </div>
+      </form>
+      {{if .MyMentorFeedbacks}}
+      <div class="mentor-fb-history">
+        <h3>Riwayat Feedback Anda untuk Program Ini</h3>
+        <ul>
+          {{range .MyMentorFeedbacks}}
+          <li><strong>{{.MentorName}}</strong> — ★ {{.OverallRating}}/5 (Materi {{.MasteryScore}} · Komunikasi {{.CommunicationScore}} · Responsivitas {{.ResponsivenessScore}}): {{.FeedbackText}}</li>
+          {{end}}
+        </ul>
+      </div>
+      {{end}}
+    </section>
+    {{end}}
+    {{end}}
+
+    {{if and .User (eq .SectionPath "/training-programs")}}
+    <section class="panel section" aria-labelledby="my-review-title">
+      <h2 id="my-review-title">{{if and .MyReview .MyReview.HasReview}}Perbarui ulasan Anda{{else}}Tulis ulasan peserta{{end}}</h2>
+      <form method="post" action="/actions/reviews/{{.Article.Slug}}" class="form-stack review-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <div class="field">
+          <label for="rev-rating">Penilaian (1–5)</label>
+          <select id="rev-rating" name="rating" required>
+            <option value="5" {{if and .MyReview (eq .MyReview.Rating 5)}}selected{{end}}>★★★★★ (5 — Sangat Baik)</option>
+            <option value="4" {{if and .MyReview (eq .MyReview.Rating 4)}}selected{{end}}>★★★★ (4 — Baik)</option>
+            <option value="3" {{if and .MyReview (eq .MyReview.Rating 3)}}selected{{end}}>★★★ (3 — Cukup)</option>
+            <option value="2" {{if and .MyReview (eq .MyReview.Rating 2)}}selected{{end}}>★★ (2 — Kurang)</option>
+            <option value="1" {{if and .MyReview (eq .MyReview.Rating 1)}}selected{{end}}>★ (1 — Sangat Kurang)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="rev-title">Judul singkat (opsional)</label>
+          <input id="rev-title" name="title" type="text" maxlength="160" value="{{if .MyReview}}{{.MyReview.Title}}{{end}}" placeholder="Ringkasan pengalaman Anda">
+        </div>
+        <div class="field">
+          <label for="rev-content">Ulasan Anda</label>
+          <textarea id="rev-content" name="content" rows="3" maxlength="2000" required placeholder="Bagikan manfaat materi dan masukan untuk penyelenggaraan program…">{{if .MyReview}}{{.MyReview.Content}}{{end}}</textarea>
+        </div>
+        <div class="sticky-actions">
+          <button type="submit" class="button button-primary">Simpan ulasan</button>
+        </div>
+      </form>
+      {{if and .MyReview .MyReview.HasReview}}
+      <form method="post" action="/actions/reviews/{{.Article.Slug}}/delete" class="delete-review-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="button button-quiet">Hapus ulasan saya</button>
+      </form>
+      {{end}}
+    </section>
+    {{end}}
+  </div>
+</div>
+{{end}}

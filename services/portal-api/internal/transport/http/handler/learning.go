@@ -17,14 +17,16 @@ import (
 )
 
 type LearningHandler struct {
-	svc       *learning.Service
-	auditRepo audit.Repository
+	svc           *learning.Service
+	auditRepo     audit.Repository
+	verifyLimiter *notificationActionLimiter
 }
 
 func NewLearningHandler(svc *learning.Service, auditRepo audit.Repository) *LearningHandler {
 	return &LearningHandler{
-		svc:       svc,
-		auditRepo: auditRepo,
+		svc:           svc,
+		auditRepo:     auditRepo,
+		verifyLimiter: newNotificationActionLimiter(30, time.Minute),
 	}
 }
 
@@ -267,6 +269,20 @@ func (h *LearningHandler) ListMyCertificates(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *LearningHandler) VerifyCertificate(w http.ResponseWriter, r *http.Request) {
+	if h.verifyLimiter != nil {
+		if allowed, retry := h.verifyLimiter.allow(clientRateLimitKey(r)); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(retry))
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusTooManyRequests)
+			json.NewEncoder(w).Encode(map[string]interface{}{ // #nosec G104 -- response writer error after commit is non-actionable in HTTP handler
+				"type":   "about:blank",
+				"title":  "Too Many Requests",
+				"status": http.StatusTooManyRequests,
+				"detail": "Terlalu banyak permintaan verifikasi sertifikat. Mohon tunggu sebentar.",
+			})
+			return
+		}
+	}
 	code := strings.TrimSpace(r.URL.Query().Get("code"))
 	correlationID := r.Header.Get("X-Correlation-ID")
 	if correlationID == "" {

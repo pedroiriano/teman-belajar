@@ -1,5 +1,6 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import React, { useState, useMemo, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,12 +106,9 @@ export function CubaNewsTable({
   const isAllSelected = news.length > 0 && selectedIds.size === news.length;
   const isSomeSelected = selectedIds.size > 0 && selectedIds.size < news.length;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(news.map((n) => n.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? news.map((n) => n.id);
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: string) => {

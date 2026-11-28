@@ -21,6 +21,7 @@ func NewDashboardHandler(svc *dashboard.Service) *DashboardHandler {
 // GetSummary handles GET /api/v1/admin/dashboard/summary.
 // It returns aggregated KPI metrics, content breakdown, and review queue.
 func (h *DashboardHandler) GetSummary(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	summary, err := h.svc.GetSummary(r.Context())
 	if err != nil {
 		respondProblem(w, http.StatusInternalServerError, "Internal Error", "Failed to load dashboard summary")
@@ -32,6 +33,7 @@ func (h *DashboardHandler) GetSummary(w http.ResponseWriter, r *http.Request) {
 // GetWorkflow handles GET /api/v1/admin/workflow.
 // It returns editorial workflow items matching optional module, status, and limit query filters.
 func (h *DashboardHandler) GetWorkflow(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	filter := dashboard.WorkflowFilter{
 		Module: strings.TrimSpace(q.Get("module")),
@@ -52,4 +54,3 @@ func (h *DashboardHandler) GetWorkflow(w http.ResponseWriter, r *http.Request) {
 		"data": items,
 	})
 }
-

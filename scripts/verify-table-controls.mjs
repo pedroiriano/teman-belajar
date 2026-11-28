@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {createRequire} from "node:module";
+const root=path.resolve(import.meta.dirname,"..");
+const require=createRequire(path.join(root,"apps/admin-web/package.json"));
+const ts=require("typescript"),React=require("react"),{renderToStaticMarkup}=require("react-dom/server");
+const cache=new Map();
+function load(file){
+  if(cache.has(file))return cache.get(file).exports;
+  const module={exports:{}};cache.set(file,module);
+  const output=ts.transpileModule(fs.readFileSync(path.join(root,file),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+  const resolve=name=>{if(cache.has(name))return cache.get(name).exports;if(!name.startsWith("@/")&&!name.startsWith("."))return require(name);const app=file.startsWith("apps/portal-web")?"portal-web":"admin-web";const base=name.startsWith("@/")?`apps/${app}/src/${name.slice(2)}`:path.join(path.dirname(file),name);const found=[base,`${base}.ts`,`${base}.tsx`].find(value=>fs.existsSync(path.join(root,value)));if(!found)throw Error(name);return load(found);};
+  new Function("exports","module","require",output)(module.exports,module,resolve);return module.exports;
+}
+const {tableGroups,tableValue,rowCheckbox,tableCsv,updatePageSelection}=load("apps/admin-web/src/lib/admin-table-model.tsx");
+const {compareTableValues}=load("apps/admin-web/src/lib/table-presentation.ts");
+const h=React.createElement;
+const input=h("input",{type:"checkbox",checked:true,readOnly:true});
+const groups=tableGroups(h(React.Fragment,null,h(React.Fragment,{key:"group-a"},h("tr",null,h("td",null,"A"),h("td",{"data-sort-value":0},"0")),h("tr",null,h("td",{colSpan:2},"Rincian A"))),h("tr",{key:"group-b"},h("td",null,"B"),h("td",null,input))));
+assert.equal(groups.length,2);assert.equal(groups[0].id,"group-a");assert.equal(groups[0].details.length,1);
+assert.equal(tableValue(groups[0].row,1),0);assert.equal(rowCheckbox(groups[1].row).props.checked,true);
+assert.deepEqual([...updatePageSelection(new Set(["hidden","a"]),["a","b"],false)],["hidden"]);
+assert.deepEqual([...updatePageSelection(new Set(["hidden"]),["a","b"],true)],["hidden","a","b"]);
+assert.deepEqual([...updatePageSelection(new Set([9]),[1,2],true)],[9,1,2]);
+assert.ok(compareTableValues(4.9,4.1)>0);assert.ok(compareTableValues("1.200","950")>0);assert.ok(compareTableValues("4.9","4.10")>0);
+assert.ok(compareTableValues("31/12/2025","01/01/2026")<0);
+const csv=tableCsv(["Judul","Nilai"],[["=CMD()",0],["+SUM(A1)",5],["kata, dengan \"kutip\"",1]]);
+assert.match(csv,/"'=CMD\(\)"/);assert.match(csv,/"'\+SUM/);assert.match(csv,/"0"/);assert.match(csv,/"kata, dengan ""kutip"""/);
+const {AdminDataTable}=load("apps/admin-web/src/components/admin-data-table.tsx");
+const rows=Array.from({length:25},(_,i)=>h("tr",{key:`row-${i}`},h("td",null,`Materi ${i}`),h("td",null,i%2?"Terbit":"Draf")));
+const html=renderToStaticMarkup(h(AdminDataTable,{title:"Contoh",itemCount:25,headers:["Judul","Status"]},rows));
+assert.equal((html.match(/aria-label="Pilih baris /g)||[]).length,10);
+assert.match(html,/Cari data di tabel Contoh/);assert.match(html,/Filter status/);assert.match(html,/Pilih semua baris di halaman ini/);
+assert.match(html,/Urutkan berdasarkan Judul/);assert.match(html,/Menampilkan 1–10 dari 25 data/);assert.match(html,/Data per halaman/);
+const grouped=renderToStaticMarkup(h(AdminDataTable,{title:"Berkelompok",itemCount:2,headers:["Nama","Nilai"]},h(React.Fragment,null,...groups.flatMap(group=>[React.cloneElement(group.row,{key:group.id}),...group.details]))));
+assert.match(grouped,/Rincian A/);assert.match(grouped,/colSpan="3"|colspan="3"/);
+const empty=renderToStaticMarkup(h(AdminDataTable,{title:"Kosong",itemCount:0,headers:["Nama"]}));assert.match(empty,/Menampilkan 0–0 dari 0 data/);
+const {TranscriptTable,transcriptCsv,transcriptStatus}=load("apps/portal-web/src/components/learning/transcript-table.tsx");
+const course={course_id:1,course_name:"Materi",short_name:"K01",category:"Teknik",completed:false,progress:0,final_grade:"0"};
+assert.equal(transcriptStatus(course),"Belum dimulai");assert.equal(transcriptStatus({...course,completed:true,progress:100}),"Selesai");
+const transcript=renderToStaticMarkup(h(TranscriptTable,{courses:[course]}));assert.match(transcript,/Cari pelatihan/);assert.match(transcript,/Semua status/);assert.match(transcript,/Ekspor|Pilih pelatihan/);assert.match(transcript,/>0/);
+assert.match(transcriptCsv([{...course,course_name:"@SUM(A1)"}]),/"'@SUM/);
+const inventory=[];
+function visitFolder(dir){for(const entry of fs.readdirSync(path.join(root,dir),{withFileTypes:true})){const file=path.join(dir,entry.name).replaceAll("\\","/");if(entry.isDirectory())visitFolder(file);else if(file.endsWith(".tsx")){const source=fs.readFileSync(path.join(root,file),"utf8"),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);function visit(node){if(ts.isJsxOpeningElement(node)||ts.isJsxSelfClosingElement(node)){const tag=node.tagName.getText(ast);if(tag==="AdminDataTable"||tag==="table"){const attributes=Object.fromEntries(node.attributes.properties.filter(ts.isJsxAttribute).map(attr=>[attr.name.getText(ast),attr.initializer?.getText(ast)||"true"]));inventory.push({file,line:ast.getLineAndCharacterOfPosition(node.getStart(ast)).line+1,tag,attributes});if(tag==="table")assert.ok(file.endsWith("admin-data-table.tsx")||file.endsWith("transcript-table.tsx")||attributes["data-table-kind"],`Unmanaged data table: ${file}`);} }ts.forEachChild(node,visit);}visit(ast);}}}
+visitFolder("apps/admin-web/src");visitFolder("apps/portal-web/src");
+fs.mkdirSync(path.join(root,".tmp"),{recursive:true});fs.writeFileSync(path.join(root,".tmp/table-audit-20261016.json"),JSON.stringify(inventory,null,2));
+console.log(`PASS: table grouping, numeric/date sorting, page-only selection, CSV safety, empty/count/pager, transcript controls and inventory (${inventory.filter(row=>row.tag==="AdminDataTable").length} Admin consumers; ${inventory.filter(row=>row.tag==="table").length} native table renderers)`);
+// Verify IAM list presentation remains bounded and forwards dataset filters.
+let roles=["Portal Administrator"],iamCalls=[];
+cache.set("apps/admin-web/src/lib/account-management.ts",{exports:{requireAccountAdministrator:async()=>({roles}),isAccountAdministrator:()=>true}});
+cache.set("apps/admin-web/src/lib/keycloak-admin.ts",{exports:{kcAdminFetch:async endpoint=>{iamCalls.push(endpoint);return Response.json(endpoint.startsWith("/users/count")?42:[{id:"test-user",username:"tester",enabled:true}]);}}});
+cache.set("next/navigation",{exports:{redirect:url=>{throw Error(`REDIRECT:${url}`);}}});
+const usersModule=load("apps/admin-web/src/app/dashboard/users/page.tsx");
+const usersPage=await usersModule.default({searchParams:Promise.resolve({page:"2",page_size:"10",q:"uji",status:"active"})});
+assert.equal(iamCalls.length,2);
+const usersQuery=new URL(`http://iam.test${iamCalls.find(value=>!value.startsWith("/users/count"))}`).searchParams;
+assert.equal(usersQuery.get("first"),"10");assert.equal(usersQuery.get("max"),"10");assert.equal(usersQuery.get("search"),"uji");assert.equal(usersQuery.get("enabled"),"true");
+assert.match(iamCalls.find(value=>value.startsWith("/users/count")),/enabled=true/);
+function findTable(node){if(!React.isValidElement(node))return;if(node.type===AdminDataTable)return node;for(const child of React.Children.toArray(node.props.children)){const found=findTable(child);if(found)return found;}}
+assert.equal(findTable(usersPage).props.total,42);
+roles=[];iamCalls=[];
+await assert.rejects(()=>usersModule.default({searchParams:Promise.resolve({})}),/REDIRECT:\/dashboard/);assert.equal(iamCalls.length,0);
+console.log("PASS: bounded IAM user pagination/search/status/count; existing role denial preserved (mocked)");

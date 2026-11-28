@@ -13,13 +13,18 @@ import (
 )
 
 type KnowledgeHandler struct {
-	svc       *knowledge.Service
-	hierarchy *knowledge.HierarchyService
-	discovery *discoverability.Service
+	svc        *knowledge.Service
+	hierarchy  *knowledge.HierarchyService
+	discovery  *discoverability.Service
+	governance *knowledge.GovernanceService
 }
 
 func NewKnowledgeHandler(svc *knowledge.Service, hierarchy *knowledge.HierarchyService, discovery *discoverability.Service) *KnowledgeHandler {
 	return &KnowledgeHandler{svc: svc, hierarchy: hierarchy, discovery: discovery}
+}
+
+func (h *KnowledgeHandler) SetGovernance(governance *knowledge.GovernanceService) {
+	h.governance = governance
 }
 
 // Request & Response Types
@@ -34,6 +39,7 @@ type ArticlePublicResponse struct {
 	LastReviewedAt *time.Time                  `json:"last_reviewed_at,omitempty"`
 	Hierarchy      *knowledge.ArticleHierarchy `json:"hierarchy,omitempty"`
 	SEO            *discoverability.Metadata   `json:"seo,omitempty"`
+	Passport       *knowledge.Passport         `json:"passport,omitempty"`
 }
 
 type ArticleAdminResponse struct {
@@ -50,6 +56,15 @@ type ArticleAdminResponse struct {
 	Body                string                      `json:"body,omitempty"`
 	CurrentRevisionID   string                      `json:"current_revision_id,omitempty"`
 	Hierarchy           *knowledge.ArticleHierarchy `json:"hierarchy,omitempty"`
+	Passport            *knowledge.Passport         `json:"passport,omitempty"`
+}
+
+type PrepublishScanRequest struct {
+	Title             string `json:"title"`
+	Summary           string `json:"summary"`
+	TLDRSummary       string `json:"tldr_summary"`
+	Body              string `json:"body"`
+	KIPClassification string `json:"kip_classification"`
 }
 
 type CreateArticleRequest struct {
@@ -117,9 +132,20 @@ func (h *KnowledgeHandler) ListPublicArticles(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	data := make([]ArticlePublicResponse, len(result.Data))
-	for i, article := range result.Data {
-		data[i] = publicArticleResponse(article)
+	var passports map[string]*knowledge.Passport
+	if h.governance != nil {
+		passports = h.governance.GetPassportsMap(r.Context(), result.Data)
+	}
+	data := make([]ArticlePublicResponse, 0, len(result.Data))
+	for _, article := range result.Data {
+		resp := publicArticleResponse(article)
+		if p, ok := passports[article.ID]; ok {
+			if p.KIPClassification != knowledge.KIPPublic {
+				continue
+			}
+			resp.Passport = p
+		}
+		data = append(data, resp)
 	}
 	respondJSON(w, http.StatusOK, struct {
 		Data       []ArticlePublicResponse `json:"data"`
@@ -155,6 +181,15 @@ func (h *KnowledgeHandler) GetPublicArticle(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
+	var passport *knowledge.Passport
+	if h.governance != nil {
+		passport, _ = h.governance.GetPassport(r.Context(), article.ID, article.UpdatedAt)
+		if passport != nil && passport.KIPClassification != knowledge.KIPPublic {
+			respondProblem(w, http.StatusNotFound, "Not Found", "Article is not classified for public access")
+			return
+		}
+	}
+
 	res := struct {
 		ArticlePublicResponse
 		Related []ArticlePublicResponse `json:"related"`
@@ -167,6 +202,7 @@ func (h *KnowledgeHandler) GetPublicArticle(w http.ResponseWriter, r *http.Reque
 			Body:           rev.Body,
 			PublishedAt:    &rev.CreatedAt,
 			LastReviewedAt: article.LastReviewedAt,
+			Passport:       passport,
 		},
 		Related: make([]ArticlePublicResponse, len(related)),
 	}
@@ -197,9 +233,17 @@ func (h *KnowledgeHandler) ListAdminArticles(w http.ResponseWriter, r *http.Requ
 		respondProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to load knowledge articles")
 		return
 	}
+	var passports map[string]*knowledge.Passport
+	if h.governance != nil {
+		passports = h.governance.GetPassportsMap(r.Context(), result.Data)
+	}
 	data := make([]ArticleAdminResponse, len(result.Data))
 	for i, article := range result.Data {
-		data[i] = adminArticleResponse(article)
+		resp := adminArticleResponse(article)
+		if p, ok := passports[article.ID]; ok {
+			resp.Passport = p
+		}
+		data[i] = resp
 	}
 	respondJSON(w, http.StatusOK, struct {
 		Data       []ArticleAdminResponse `json:"data"`
@@ -222,6 +266,9 @@ func (h *KnowledgeHandler) GetAdminArticle(w http.ResponseWriter, r *http.Reques
 	response.CurrentRevisionID = revision.ID
 	if h.hierarchy != nil {
 		response.Hierarchy, _ = h.hierarchy.ArticleHierarchy(r.Context(), article.ID, false)
+	}
+	if h.governance != nil {
+		response.Passport, _ = h.governance.GetPassport(r.Context(), article.ID, article.UpdatedAt)
 	}
 	respondJSON(w, http.StatusOK, response)
 }
@@ -349,8 +396,29 @@ func (h *KnowledgeHandler) TransitionStatus(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	userID := claims.Subject
+	targetStatus := knowledge.ArticleStatus(req.Status)
 
-	err := h.svc.TransitionStatusAuthorized(r.Context(), id, knowledge.ArticleStatus(req.Status), claims.RealmAccess.Roles, &userID)
+	if h.governance != nil && targetStatus == knowledge.StatusPublished {
+		article, _, getErr := h.svc.GetAdminArticleWithRevision(r.Context(), id)
+		if getErr == nil && knowledge.CanTransitionWithRoles(article.Status, targetStatus, claims.RealmAccess.Roles) {
+			if scanRes, shieldErr := h.governance.EnforcePrePublishShield(r.Context(), id, &userID); shieldErr != nil {
+				if errors.Is(shieldErr, knowledge.ErrPrePublishShieldFailed) {
+					respondJSON(w, http.StatusUnprocessableEntity, map[string]any{
+						"type":     "about:blank",
+						"title":    "KIP & PDP Pre-Publish Shield",
+						"status":   http.StatusUnprocessableEntity,
+						"code":     "KIP_PDP_SHIELD_BLOCKED",
+						"detail":   "Publikasi ditahan: terdeteksi data pribadi (UU PDP) atau penanda dokumen terbatas (UU KIP) pada konten berklasifikasi Publik.",
+						"scan":     scanRes,
+						"findings": scanRes.Findings,
+					})
+					return
+				}
+			}
+		}
+	}
+
+	err := h.svc.TransitionStatusAuthorized(r.Context(), id, targetStatus, claims.RealmAccess.Roles, &userID)
 	if err != nil {
 		if errors.Is(err, knowledge.ErrForbidden) {
 			respondProblem(w, http.StatusForbidden, "Forbidden", "Invalid transition or insufficient permissions")
@@ -369,6 +437,101 @@ func (h *KnowledgeHandler) TransitionStatus(w http.ResponseWriter, r *http.Reque
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+func (h *KnowledgeHandler) UpsertPassport(w http.ResponseWriter, r *http.Request) {
+	if h.governance == nil {
+		respondProblem(w, http.StatusServiceUnavailable, "Service Unavailable", "Knowledge governance service is not configured")
+		return
+	}
+	id := r.PathValue("id")
+	if id == "" {
+		respondProblem(w, http.StatusBadRequest, "Bad Request", "Missing ID")
+		return
+	}
+	claims, ok := r.Context().Value(middleware.ClaimsContextKey).(middleware.CustomClaims)
+	if !ok {
+		respondProblem(w, http.StatusUnauthorized, "Unauthorized", "Missing claims")
+		return
+	}
+	if !hasAnyRole(claims.RealmAccess.Roles, "Portal Administrator", "Content Editor", "Reviewer") {
+		respondProblem(w, http.StatusForbidden, "Forbidden", "Editorial role required")
+		return
+	}
+	var req knowledge.PassportInput
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondProblem(w, http.StatusBadRequest, "Bad Request", "Invalid JSON payload")
+		return
+	}
+	userID := claims.Subject
+	passport, err := h.governance.UpsertPassport(r.Context(), id, req, &userID)
+	if err != nil {
+		if errors.Is(err, knowledge.ErrArticleNotFound) {
+			respondProblem(w, http.StatusNotFound, "Not Found", "Knowledge article not found")
+			return
+		}
+		if errors.Is(err, knowledge.ErrInvalidPassport) {
+			respondProblem(w, http.StatusUnprocessableEntity, "Validation Error", err.Error())
+			return
+		}
+		respondProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to save knowledge passport")
+		return
+	}
+	respondJSON(w, http.StatusOK, passport)
+}
+
+func (h *KnowledgeHandler) ScanCompliance(w http.ResponseWriter, r *http.Request) {
+	claims, ok := r.Context().Value(middleware.ClaimsContextKey).(middleware.CustomClaims)
+	if !ok {
+		respondProblem(w, http.StatusUnauthorized, "Unauthorized", "Missing claims")
+		return
+	}
+	if !hasAnyRole(claims.RealmAccess.Roles, "Portal Administrator", "Content Editor", "Reviewer") {
+		respondProblem(w, http.StatusForbidden, "Forbidden", "Editorial role required")
+		return
+	}
+	var req PrepublishScanRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondProblem(w, http.StatusBadRequest, "Bad Request", "Invalid JSON payload")
+		return
+	}
+	kip := req.KIPClassification
+	if kip == "" {
+		kip = knowledge.KIPPublic
+	}
+	if kip != knowledge.KIPPublic && kip != knowledge.KIPInternal && kip != knowledge.KIPRestricted {
+		respondProblem(w, http.StatusUnprocessableEntity, "Validation Error", "kip_classification must be public, internal, or restricted")
+		return
+	}
+	result := knowledge.ScanForKIPAndPDP(req.Title, req.Summary, req.TLDRSummary, req.Body, kip)
+	respondJSON(w, http.StatusOK, result)
+}
+
+func (h *KnowledgeHandler) ListComplianceLogs(w http.ResponseWriter, r *http.Request) {
+	if h.governance == nil {
+		respondProblem(w, http.StatusServiceUnavailable, "Service Unavailable", "Knowledge governance service is not configured")
+		return
+	}
+	claims, ok := r.Context().Value(middleware.ClaimsContextKey).(middleware.CustomClaims)
+	if !ok {
+		respondProblem(w, http.StatusUnauthorized, "Unauthorized", "Missing claims")
+		return
+	}
+	if !knowledge.HasEditorialRole(claims.RealmAccess.Roles) {
+		respondProblem(w, http.StatusForbidden, "Forbidden", "Editorial role required")
+		return
+	}
+	id := r.PathValue("id")
+	logs, err := h.governance.ListComplianceLogs(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, knowledge.ErrArticleNotFound) {
+			respondProblem(w, http.StatusNotFound, "Not Found", "Knowledge article not found")
+			return
+		}
+		respondProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to load compliance logs")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{"data": logs})
 }
 
 func hasAnyRole(userRoles []string, allowed ...string) bool {

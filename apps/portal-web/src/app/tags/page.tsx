@@ -1,6 +1,6 @@
 ﻿import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, PageHero } from "@/components/techwind";
+import { EmptyState, PageHero, Pagination } from "@/components/techwind";
 import { PortalIcon } from "@/components/portal-icon";
 import type { TaxonomyTerm } from "@/lib/discovery/types";
 
@@ -27,8 +27,11 @@ async function getTags(): Promise<TermWithUsage[]> {
   }
 }
 
-export default async function TagsIndexPage() {
+export default async function TagsIndexPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const tags = await getTags();
+  const params = await searchParams;
+  const totalPages = Math.max(1, Math.ceil(tags.length / 12));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params.page)) || 1));
 
   return (
     <div>
@@ -55,8 +58,8 @@ export default async function TagsIndexPage() {
             description="Tag pembelajaran akan tampil setelah materi terkait dipublikasikan oleh tim editorial."
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {tags.map((tag) => (
+          <div><div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {tags.slice((page - 1) * 12, page * 12).map((tag) => (
               <Link
                 key={tag.id || tag.slug}
                 href={`/tags/${tag.slug}`}
@@ -78,7 +81,7 @@ export default async function TagsIndexPage() {
                 <PortalIcon name="chevron-right" className="h-4 w-4 shrink-0 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-0.5 transition-transform" />
               </Link>
             ))}
-          </div>
+          </div><Pagination path="/tags" pagination={{ page, page_size: 12, total: tags.length, total_pages: totalPages }} /></div>
         )}
       </section>
     </div>

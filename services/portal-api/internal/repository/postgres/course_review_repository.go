@@ -13,13 +13,27 @@ type CourseReviewRepository struct {
 	db *sql.DB
 }
 
+// Only these constant identifiers may enter ORDER BY; query values remain bound.
+func courseReviewAdminOrder(filter coursereview.AdminFilter) string {
+	column := "created_at"
+	switch filter.SortBy {
+	case "author_name", "program_slug", "rating", "created_at", "status":
+		column = filter.SortBy
+	}
+	direction := "DESC"
+	if filter.SortDirection == "asc" {
+		direction = "ASC"
+	}
+	return column + " " + direction + ", id ASC"
+}
+
 func NewCourseReviewRepository(db *sql.DB) *CourseReviewRepository {
 	return &CourseReviewRepository{db: db}
 }
 
 func (r *CourseReviewRepository) GetProgramIDBySlug(ctx context.Context, slug string) (string, error) {
 	var id string
-	err := r.db.QueryRowContext(ctx, `SELECT id::text FROM training_programs WHERE slug = $1`, slug).Scan(&id)
+	err := r.db.QueryRowContext(ctx, `SELECT id::text FROM training_programs WHERE slug = $1 AND status = 'published'`, slug).Scan(&id)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return "", coursereview.ErrProgramNotFound
@@ -177,14 +191,15 @@ func (r *CourseReviewRepository) Upsert(ctx context.Context, review *courserevie
 			title = EXCLUDED.title,
 			content = EXCLUDED.content,
 			author_name = EXCLUDED.author_name,
-			status = EXCLUDED.status,
+			status = training_program_reviews.status,
 			updated_at = EXCLUDED.updated_at
+		RETURNING id::text, status, created_at, updated_at
 	`
-	_, err := r.db.ExecContext(ctx, query,
+	err := r.db.QueryRowContext(ctx, query,
 		review.ID, review.ProgramID, review.ProgramSlug, review.MoodleCourseID,
 		review.UserSubject, review.AuthorName, review.Rating, review.Title,
 		review.Content, string(review.Status), review.CreatedAt, review.UpdatedAt,
-	)
+	).Scan(&review.ID, &review.Status, &review.CreatedAt, &review.UpdatedAt)
 	return err
 }
 
@@ -229,7 +244,7 @@ func (r *CourseReviewRepository) ListAdmin(ctx context.Context, filter courserev
 
 	if strings.TrimSpace(filter.Query) != "" {
 		q := "%" + strings.TrimSpace(filter.Query) + "%"
-		whereClauses = append(whereClauses, fmt.Sprintf("(author_name ILIKE $%d OR title ILIKE $%d OR content ILIKE $%d)", argIdx, argIdx, argIdx))
+		whereClauses = append(whereClauses, fmt.Sprintf("(author_name ILIKE $%d OR title ILIKE $%d OR content ILIKE $%d OR program_slug ILIKE $%d)", argIdx, argIdx, argIdx, argIdx))
 		args = append(args, q)
 		argIdx++
 	}
@@ -249,9 +264,9 @@ func (r *CourseReviewRepository) ListAdmin(ctx context.Context, filter courserev
 		SELECT id::text, program_id::text, program_slug, moodle_course_id, user_subject, author_name, rating, title, content, status, created_at, updated_at
 		FROM training_program_reviews
 		WHERE %s
-		ORDER BY created_at DESC
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, whereSQL, argIdx, argIdx+1)
+	`, whereSQL, courseReviewAdminOrder(filter), argIdx, argIdx+1)
 	listArgs := append(args, filter.PageSize, offset)
 
 	rows, err := r.db.QueryContext(ctx, listQuery, listArgs...)

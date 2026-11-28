@@ -1,0 +1,110 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/profile">Profil</a><span aria-current="page">Transkrip &amp; Sertifikat</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">{{if .Transcript.Institution}}{{.Transcript.Institution}}{{else}}Transkrip Kompetensi · Moodle LMS{{end}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{if .Transcript.DocumentNumber}}Nomor dokumen: <code>{{.Transcript.DocumentNumber}}</code>{{if .Transcript.IssuedLabel}} · Diterbitkan {{.Transcript.IssuedLabel}}{{end}}{{else}}{{.Description}}{{end}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <button type="button" class="button button-primary" data-print-page>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      <span>Cetak / Simpan PDF</span>
+    </button>
+    <a class="filter" href="/my-learning">Koleksi Saya</a>
+    <a class="filter" href="/profile">Profil Akun</a>
+    <a class="filter" href="/profile/jp">Target JP ASN</a>
+    <a class="filter" href="/certificates/verify">Verifikasi Sertifikat</a>
+  </div>
+</header>
+
+{{if .Transcript.Unavailable}}
+<p class="empty" role="alert">Data transkrip dari Moodle LMS sedang tidak dapat dimuat. Coba kembali beberapa saat lagi.</p>
+{{else}}
+  {{range .Transcript.Warnings}}<p class="notice">{{.}}</p>{{end}}
+  <section class="admin-summary" aria-label="Ringkasan transkrip">
+    <div class="kpi-card"><div class="kpi-top"><span>Total kursus</span></div><strong>{{.Transcript.TotalCourses}}</strong><small>Tercatat di LMS</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Lulus / Selesai</span></div><strong>{{.Transcript.CompletedCourses}}</strong><small>Memenuhi kriteria</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Sedang berjalan</span></div><strong>{{.Transcript.InProgressCourses}}</strong><small>Aktif dikerjakan</small></div>
+    <div class="kpi-card"><div class="kpi-top"><span>Sertifikat resmi</span></div><strong>{{.Transcript.TotalCertificates}}</strong><small>Terverifikasi</small></div>
+  </section>
+
+  <section class="panel section" aria-labelledby="transcript-table-title" data-table data-export-name="transkrip-teman-belajar">
+    <h2 id="transcript-table-title">Daftar mata latih &amp; kelulusan</h2>
+    {{if .Transcript.Courses}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Kursus<input class="table-search-input" type="search" data-table-search placeholder="Nama kursus atau kode…"></label>
+      <label>Status<select data-table-status><option value="">Semua status</option><option value="lulus">Lulus</option><option value="berjalan">Berjalan</option></select></label>
+      <label>Baris<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel transkrip kursus">
+      <table>
+        <thead><tr>
+          <th scope="col">Kursus / Pelatihan <button type="button" data-sort="0" hidden aria-label="Urutkan kursus">↕</button></th>
+          <th scope="col">Progres <button type="button" data-sort="1" hidden aria-label="Urutkan progres">↕</button></th>
+          <th scope="col">Nilai Akhir <button type="button" data-sort="2" hidden aria-label="Urutkan nilai">↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden aria-label="Urutkan status">↕</button></th>
+          <th scope="col">Verifikasi</th>
+        </tr></thead>
+        <tbody>
+          {{range .Transcript.Courses}}
+          <tr data-item="{{.CourseName}}" data-status="{{if .Completed}}lulus{{else}}berjalan{{end}}">
+            <th scope="row">{{.CourseName}}</th>
+            <td data-sort-value="{{pctInt .Progress}}">{{pctInt .Progress}}%</td>
+            <td>{{if .FinalGrade}}{{.FinalGrade}}{{else}}—{{end}}</td>
+            <td><span class="status-pill{{if .Completed}} accent-pill{{end}}">{{if .Completed}}Lulus{{else}}Berjalan{{end}}</span></td>
+            <td>{{if .CertificateCode}}<a href="/certificates/verify?code={{urlquery .CertificateCode}}">Cek <code>{{.CertificateCode}}</code></a>{{else}}—{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Kursus tidak ditemukan untuk filter ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager" aria-label="Halaman transkrip"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada riwayat kursus formal pada transkrip Anda.</p>
+    {{end}}
+  </section>
+
+  {{if .Transcript.Certificates}}
+  <section class="section" aria-labelledby="certs-title">
+    <div class="section-head">
+      <div><p class="eyebrow">Kredensial Terbit</p><h2 id="certs-title">Sertifikat saya</h2></div>
+    </div>
+    <div class="card-grid quick-service-grid">
+      {{range .Transcript.Certificates}}
+      <article class="card">
+        <div class="card-meta-row">
+          <span class="status-pill accent-pill">Sertifikat Sah</span>
+          {{if .PublicVerification}}<span class="meta-chip">Verifikasi Publik</span>{{else}}<span class="meta-chip">Privat</span>{{end}}
+        </div>
+        <h3>{{.CertificateName}}</h3>
+        <p>{{.CourseName}}</p>
+        <p class="subtle">Kode: <code>{{.Code}}</code>{{if .IssuedLabel}} · Terbit {{.IssuedLabel}}{{end}}</p>
+        <div class="sticky-actions">
+          {{if .DownloadURL}}<a class="button button-primary" href="{{.DownloadURL}}" target="_blank" rel="noopener noreferrer">Unduh PDF Resmi</a>{{end}}
+          <a class="button{{if not .DownloadURL}} button-primary{{end}}" href="/certificates/verify?code={{urlquery .Code}}">Verifikasi publik</a>
+          {{if .LinkedInAddURL}}<a class="button btn-linkedin" href="{{.LinkedInAddURL}}" target="_blank" rel="noopener noreferrer" aria-label="Tambahkan sertifikat {{.CourseName}} ke Profil LinkedIn">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6Z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
+            <span>Tambahkan ke LinkedIn</span>
+          </a>{{end}}
+          {{if .LinkedInShareURL}}<a class="button button-quiet" href="{{.LinkedInShareURL}}" target="_blank" rel="noopener noreferrer">Bagikan LinkedIn</a>{{end}}
+          <button type="button" class="button button-quiet" data-copy="{{.Code}}">Salin Kode</button>
+        </div>
+      </article>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+{{end}}
+{{end}}

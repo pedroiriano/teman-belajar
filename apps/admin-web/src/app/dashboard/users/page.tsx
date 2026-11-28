@@ -1,26 +1,39 @@
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { requireAccountAdministrator, isAccountAdministrator } from "@/lib/account-management";
 import { redirect } from "next/navigation";
 import { kcAdminFetch } from "@/lib/keycloak-admin";
 import Link from "next/link";
 import type { KeycloakUser } from "@/types/user";
 import { AdminDataTable } from "@/components/admin-data-table";
+import { AdminPagination } from "@/components/admin-pagination";
 
-export default async function UsersPage() {
-  const session = await getServerSession(authOptions);
+export default async function UsersPage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}) {
+  const session = await requireAccountAdministrator();
   const roles = session?.roles || [];
-  const hasAccess = roles.some((role: string) => ["Portal Administrator", "Content Editor", "Reviewer"].includes(role));
-  const isPortalAdmin = roles.includes("Portal Administrator");
+  const hasAccess = roles.some((role: string) => ["Portal Administrator", "Super Administrator"].includes(role));
+  const isPortalAdmin = isAccountAdministrator(roles);
 
   if (!hasAccess) {
     redirect("/dashboard");
   }
 
-  const res = await kcAdminFetch("/users?max=100");
-  if (!res.ok) {
+  const params=await searchParams;
+  const page=Math.max(1,Math.min(1000000,Math.floor(Number(params.page))||1));
+  const pageSize=[10,20,50,100].includes(Number(params.page_size))?Number(params.page_size):20;
+  const query=(params.q||"").trim().slice(0,200);
+  const status=params.status==="active"||params.status==="inactive"?params.status:"all";
+  const filter=new URLSearchParams();
+  if(query)filter.set("search",query);
+  if(status!=="all")filter.set("enabled",String(status==="active"));
+  const listQuery=new URLSearchParams(filter);listQuery.set("first",String((page-1)*pageSize));listQuery.set("max",String(pageSize));
+  const [res,countResponse]=await Promise.all([kcAdminFetch(`/users?${listQuery}`),kcAdminFetch(`/users/count?${filter}`)]);
+  if (!res.ok || !countResponse.ok) {
     throw new Error("Failed to fetch users");
   }
   const users: KeycloakUser[] = await res.json();
+  const total:number=await countResponse.json();
+  if(!Number.isSafeInteger(total)||total<0)throw new Error("Invalid account pagination response");
+  const pages=Math.max(1,Math.ceil(total/pageSize));
+  if(page>pages)redirect(`/dashboard/users?${new URLSearchParams({q:query,status,page:String(pages),page_size:String(pageSize)})}`);
 
   const headerActions = isPortalAdmin ? (
     <Link
@@ -44,11 +57,21 @@ export default async function UsersPage() {
         {headerActions && <div>{headerActions}</div>}
       </div>
 
+      <form action="/dashboard/users" method="get" className="admin-card flex flex-wrap items-end gap-3 p-4">
+        <label className="min-w-0 flex-1 text-sm font-bold">Cari akun<input type="search" name="q" defaultValue={query} maxLength={200} className="admin-input mt-1 w-full" placeholder="Nama, username, atau email" /></label>
+        <label className="text-sm font-bold">Status akun<select name="status" defaultValue={status} className="admin-input mt-1 block"><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></label>
+        <input type="hidden" name="page_size" value={pageSize}/><button type="submit" className="admin-button">Cari akun</button>
+      </form>
       <AdminDataTable
         title="Daftar pengguna"
         description="Akun dan profil pengguna terdaftar dalam sistem IAM"
         titleAlign="center"
         itemCount={users.length}
+        total={total}
+        searchable={false}
+        statusOptions={[]}
+        sortScope="page"
+        paginationSlot={<AdminPagination page={page} pages={pages} total={total} pageSize={pageSize} pathname="/dashboard/users" query={{q:query,status}} pageSizeOptions={[10,20,50,100]} />}
         headers={[
           { label: "Nama", key: "name" },
           { label: "Nama Pengguna", key: "username" },

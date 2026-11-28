@@ -20,62 +20,62 @@ export interface NavigationGroup {
 export const navigationGroups: NavigationGroup[] = [
   {
     id: "workspace",
-    label: "Ruang Kerja",
+    label: "Ruang Kerja & Operasional",
     items: [
       { id: "dashboard", href: "/dashboard", label: "Ringkasan", icon: "dashboard" },
-      { id: "workflow", href: "/dashboard/workflow", label: "Alur Kerja", icon: "audit" },
-      { id: "review-queue", href: "/dashboard/review-queue", label: "Antrean Peninjauan", icon: "check" },
+      { id: "workflow", href: "/dashboard/workflow", label: "Alur Kerja", icon: "grid" },
+      { id: "review-queue", href: "/dashboard/review-queue", label: "Antrean Peninjauan", icon: "eye" },
       { id: "schedule", href: "/dashboard/schedule", label: "Jadwal Publikasi", icon: "calendar" },
-      { id: "statistics", href: "/dashboard/statistics", label: "Statistik", icon: "grid" },
+      { id: "statistics", href: "/dashboard/statistics", label: "Statistik", icon: "arrow-up" },
       { id: "reports", href: "/dashboard/reports", label: "Pusat Pelaporan", icon: "file" },
     ],
   },
   {
     id: "learning",
-    label: "Pembelajaran",
+    label: "Program & Pembelajaran",
     items: [
       { id: "training-programs", href: "/dashboard/training-programs", label: "Program Pelatihan", icon: "book" },
-      { id: "enrollments", href: "/dashboard/enrollments", label: "Konfirmasi Pendaftaran", icon: "check" },
-      { id: "course-reviews", href: "/dashboard/course-reviews", label: "Ulasan Pelatihan", icon: "check" },
-      { id: "microlearning", href: "/dashboard/microlearning", label: "Pembelajaran Singkat", icon: "video" },
-      { id: "learning-paths", href: "/dashboard/learning-paths", label: "Jalur Belajar", icon: "knowledge" },
+      { id: "learning-paths", href: "/dashboard/learning-paths", label: "Jalur Belajar", icon: "arrow" },
+      { id: "microlearning", href: "/dashboard/microlearning", label: "Pembelajaran Singkat", icon: "clock" },
       { id: "webinars", href: "/dashboard/webinars", label: "Webinar & Live", icon: "video" },
+      { id: "enrollments", href: "/dashboard/enrollments", label: "Konfirmasi Pendaftaran", icon: "check" },
+      { id: "course-reviews", href: "/dashboard/course-reviews", label: "Ulasan Pelatihan", icon: "message" },
     ],
   },
   {
     id: "content",
-    label: "Konten & Informasi",
+    label: "Manajemen Konten (CMS)",
     items: [
-      { id: "knowledge", href: "/dashboard/knowledge", label: "Pusat Pengetahuan", icon: "file" },
+      { id: "knowledge", href: "/dashboard/knowledge", label: "Pusat Pengetahuan", icon: "knowledge" },
       { id: "news", href: "/dashboard/news", label: "Berita", icon: "news" },
       { id: "announcements", href: "/dashboard/announcements", label: "Pengumuman", icon: "announcement" },
       { id: "faqs", href: "/dashboard/faqs", label: "FAQ", icon: "help" },
-      { id: "banners", href: "/dashboard/banners", label: "Manajemen Banner", icon: "media" },
-      { id: "recommendations", href: "/dashboard/recommendations", label: "Kurasi Rekomendasi", icon: "check" },
+      { id: "banners", href: "/dashboard/banners", label: "Manajemen Banner", icon: "external" },
+      { id: "recommendations", href: "/dashboard/recommendations", label: "Kurasi Rekomendasi", icon: "plus" },
     ],
   },
   {
     id: "assets",
-    label: "Struktur & Aset",
+    label: "Media & Taksonomi",
     items: [
-      { id: "knowledge-hierarchy", href: "/dashboard/knowledge-hierarchy", label: "Struktur Pengetahuan", icon: "folder" },
-      { id: "taxonomy", href: "/dashboard/taxonomy", label: "Taksonomi & SEO", icon: "folder" },
       { id: "media", href: "/dashboard/media", label: "Pustaka Media", icon: "media" },
-      { id: "media-gallery", href: "/dashboard/media-gallery", label: "Galeri Media", icon: "media" },
+      { id: "media-gallery", href: "/dashboard/media-gallery", label: "Galeri Media", icon: "folder" },
+      { id: "knowledge-hierarchy", href: "/dashboard/knowledge-hierarchy", label: "Struktur Pengetahuan", icon: "list" },
+      { id: "taxonomy", href: "/dashboard/taxonomy", label: "Taksonomi & SEO", icon: "filter" },
     ],
   },
   {
     id: "platform",
     label: "Administrasi Platform",
     items: [
-      { id: "users", href: "/dashboard/users", label: "Pengguna & Profil", icon: "users" },
+      { id: "users", href: "/dashboard/users", label: "Pengguna & Profil", icon: "users", requiredAnyRole: ["Portal Administrator","Super Administrator"] },
       {
         id: "roles",
         href: "/dashboard/roles",
         label: "Peran & Izin Akses",
-        icon: "users",
+        icon: "lock",
         requiredRole: "Portal Administrator",
-        requiredAnyRole: ["Portal Administrator"],
+        requiredAnyRole: ["Portal Administrator","Super Administrator"],
       },
       {
         id: "platform-configuration",
@@ -111,7 +111,7 @@ export const navigationGroups: NavigationGroup[] = [
         id: "moodle-events",
         href: "/dashboard/moodle-events",
         label: "Moodle Event Inbox",
-        icon: "health",
+        icon: "refresh",
         requiredRole: "Portal Administrator",
         requiredAnyRole: ["Portal Administrator"],
       },
@@ -123,6 +123,7 @@ export const titleBySegment: Record<string, string> = {
   dashboard: "Dasbor",
   workflow: "Alur Kerja",
   "review-queue": "Antrean Peninjauan",
+  "content-change-requests": "Permintaan Perubahan Data",
   schedule: "Jadwal Publikasi",
   statistics: "Statistik",
   reports: "Pusat Pelaporan",
@@ -138,6 +139,7 @@ export const titleBySegment: Record<string, string> = {
   "media-gallery": "Galeri Media & Video Hub",
   taxonomy: "Taksonomi & SEO",
   faqs: "FAQ",
+  account: "Profil & Keamanan Akun",
   users: "Pengguna & Profil",
   roles: "Peran & Izin Akses",
   "training-programs": "Program Pelatihan",
@@ -147,6 +149,9 @@ export const titleBySegment: Record<string, string> = {
   recommendations: "Kurasi Rekomendasi",
   notifications: "Pusat Notifikasi",
   create: "Buat baru",
+  enrollments: "Konfirmasi Pendaftaran",
+  banners: "Manajemen Banner",
+  "course-reviews": "Ulasan Pelatihan",
 };
 
 export function isItemActive(href: string | undefined, pathname: string): boolean {
@@ -166,25 +171,8 @@ export function canAccessItem(item: NavigationItem, userRoles?: string[] | null,
   return true;
 }
 
-const NAVIGATION_GROUPS_STORAGE_KEY = "teman-belajar-navigation-groups-v1";
-
-export function readNavigationGroupsState(): Record<string, boolean> {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(NAVIGATION_GROUPS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-export function writeNavigationGroupsState(state: Record<string, boolean>): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(NAVIGATION_GROUPS_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Non-critical persistence
-  }
+export function activeNavigationGroup(pathname: string, userRoles?: string[] | null, fallbackRole?: string): string | undefined {
+  return navigationGroups.find(group => group.items.some(item =>
+    !item.disabled && canAccessItem(item, userRoles, fallbackRole) && isItemActive(item.href, pathname),
+  ))?.id;
 }

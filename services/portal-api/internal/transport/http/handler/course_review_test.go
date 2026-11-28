@@ -109,7 +109,7 @@ func withUserClaims(ctx context.Context, sub, name string) context.Context {
 
 func TestCourseReviewHandler_PublicList(t *testing.T) {
 	repo := newMockReviewRepo()
-	svc := coursereview.NewService(repo)
+	svc := coursereview.NewService(repo, nil)
 	auditMock := &mockAuditRepo{}
 	h := NewCourseReviewHandler(svc, auditMock)
 
@@ -141,9 +141,20 @@ func TestCourseReviewHandler_PublicList(t *testing.T) {
 	}
 }
 
+type mockEnrollmentChecker struct {
+	enrolledUsers map[string]bool
+}
+
+func (m *mockEnrollmentChecker) IsUserEnrolledInProgram(_ context.Context, userSubject, programSlug string) (bool, error) {
+	if m.enrolledUsers == nil {
+		return false, nil
+	}
+	return m.enrolledUsers[userSubject+":"+programSlug], nil
+}
+
 func TestCourseReviewHandler_SubmitReview(t *testing.T) {
 	repo := newMockReviewRepo()
-	svc := coursereview.NewService(repo)
+	svc := coursereview.NewService(repo, nil)
 	auditMock := &mockAuditRepo{}
 	h := NewCourseReviewHandler(svc, auditMock)
 
@@ -175,13 +186,35 @@ func TestCourseReviewHandler_SubmitReview(t *testing.T) {
 	}
 }
 
+func TestCourseReviewHandler_SubmitReview_ForbiddenNotEnrolled(t *testing.T) {
+	repo := newMockReviewRepo()
+	checker := &mockEnrollmentChecker{
+		enrolledUsers: map[string]bool{},
+	}
+	svc := coursereview.NewService(repo, checker)
+	auditMock := &mockAuditRepo{}
+	h := NewCourseReviewHandler(svc, auditMock)
+
+	body := []byte(`{"rating":5,"title":"Mantap","content":"Materi komprehensif dan aplikatif"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/training-programs/pelatihan-test/reviews", bytes.NewReader(body))
+	req.SetPathValue("slug", "pelatihan-test")
+	req = req.WithContext(withUserClaims(req.Context(), "user-not-enrolled", "Budi Santoso"))
+	rec := httptest.NewRecorder()
+
+	h.SubmitReview(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestCourseReviewHandler_AdminUpdateStatus(t *testing.T) {
 	repo := newMockReviewRepo()
 	repo.reviews["rev-1"] = &coursereview.Review{
 		ID:     "rev-1",
 		Status: "published",
 	}
-	svc := coursereview.NewService(repo)
+	svc := coursereview.NewService(repo, nil)
 	auditMock := &mockAuditRepo{}
 	h := NewCourseReviewHandler(svc, auditMock)
 

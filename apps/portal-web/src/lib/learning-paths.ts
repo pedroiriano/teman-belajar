@@ -1,4 +1,5 @@
 import "server-only";
+import {allowedLearningPathUrl} from "@/lib/learning-path-url";
 
 import { getBackendAccessToken } from "@/lib/server-auth";
 
@@ -14,25 +15,14 @@ export function isLearningPathSlug(value: string) {
   return value.length <= 100 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
 
-export function isAllowedLearningPathUrl(value?: string) {
-  if (!value) return false;
-  if (value.startsWith("/")) return true;
-  try {
-    const target = new URL(value);
-    const configured = process.env.MOODLE_PUBLIC_BASE_URL;
-    if (!configured) return false;
-    return (target.protocol === "http:" || target.protocol === "https:") && target.origin === new URL(configured).origin;
-  } catch {
-    return false;
-  }
-}
+export function isAllowedLearningPathUrl(value?:string){return allowedLearningPathUrl(value,process.env.MOODLE_PUBLIC_BASE_URL);}
 
 export async function listLearningPaths(query: string, page: number): Promise<LearningPathList> {
   const api = base();
   if (!api) return { data: [], pagination: { page: 1, page_size: 9, total: 0, total_pages: 0 }, error: true };
   const params = new URLSearchParams({ q: query.slice(0, 100), page: String(page), page_size: "9" });
   try {
-    const response = await fetch(`${api}/api/v1/learning-paths?${params}`, {cache:"no-store"});
+    const response = await fetch(`${api}/api/v1/learning-paths?${params}`, {cache:"no-store",signal:AbortSignal.timeout(8_000)});
     if (!response.ok) throw new Error("unavailable");
     return response.json();
   } catch {

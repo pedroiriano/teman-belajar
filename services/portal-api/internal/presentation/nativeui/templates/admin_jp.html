@@ -1,0 +1,333 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Pengembangan Kompetensi ASN · UU 20/2023 · PP 11/2017 · PP 49/2018</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{with .AdminJP}}
+    {{range .Years}}
+    <a class="button {{if eq . $.AdminJP.Year}}button-primary{{else}}button-quiet{{end}}" href="/admin/jp?year={{.}}">Tahun {{.}}</a>
+    {{end}}
+    <a class="button" href="/admin/jp/export?year={{.Year}}&scope=opd">Ekspor OPD (CSV)</a>
+    <a class="button" href="/admin/jp/export?year={{.Year}}&scope=learners">Ekspor Pegawai (CSV)</a>
+    {{if $.User}}<button type="button" class="button button-quiet" data-open-modal="modal-jp-revoke">Cabut Entri JP</button>{{end}}
+    {{end}}
+    <button type="button" class="button button-quiet" data-print-page>Cetak / PDF</button>
+  </div>
+</header>
+
+{{with .AdminJP}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan Kepatuhan JP Instansi">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Kepatuhan Target {{.Year}}</span></div>
+    <strong>{{pctInt .Overview.ComplianceRate}}%</strong>
+    <small>{{.Overview.MetCount}} dari {{.Overview.ObligatedCount}} ASN wajib JP terpenuhi</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Rata-rata Capaian JP</span></div>
+    <strong>{{jpFmt .Overview.AverageJP}} JP</strong>
+    <small>Total {{.Overview.TotalLearners}} pegawai terdata</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Perlu Perhatian / Belum Terpenuhi</span></div>
+    <strong>{{.Overview.AtRiskCount}} / {{.Overview.UnmetCount}}</strong>
+    <small>Berisiko defisit / Belum mencapai target</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Antrean Klaim Eksternal</span></div>
+    <strong>{{.Overview.PendingClaims}}</strong>
+    <small>Menunggu verifikasi BKPSDM / Admin</small>
+  </div>
+</section>
+
+<section class="panel report-hub" aria-label="Pusat Pengelolaan Target JP Tahunan ASN" data-report-tabs>
+  <div class="gsearch-tabs report-tab-bar" role="tablist" aria-label="Tab pengelolaan JP ASN">
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="opd" aria-selected="true">1. Kepatuhan per OPD ({{len .Overview.OPDBreakdown}})</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="claims" aria-selected="false">2. Verifikasi Klaim Eksternal ({{len .Claims}})</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="learners" aria-selected="false">3. Daftar Pegawai ASN ({{len .Learners}})</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="policy" aria-selected="false">4. Kebijakan &amp; Plafon {{.Year}}</button>
+  </div>
+
+  <!-- Tab 1: OPD Compliance Heatmap -->
+  <div class="report-pane" data-report-pane="opd" data-table data-export-name="kepatuhan-jp-opd-{{.Year}}">
+    <div class="section-head">
+      <div>
+        <h2>Rekap Kepatuhan JP per Perangkat Daerah (OPD) — Tahun {{.Year}}</h2>
+        <p class="subtle">Total Jalur Klasikal: <strong>{{jpFmt .Overview.KlasikalJP}} JP</strong> · Total Jalur Nonklasikal: <strong>{{jpFmt .Overview.NonklasikalJP}} JP</strong></p>
+      </div>
+    </div>
+    {{if .Overview.OPDBreakdown}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari OPD<input class="table-search-input" type="search" data-table-search placeholder="Nama atau kode OPD…"></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel kepatuhan JP per OPD">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Perangkat Daerah (OPD) <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Pegawai <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Terpenuhi <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Berisiko / Belum</th>
+            <th scope="col">Rata-rata JP <button type="button" data-sort="4" hidden>↕</button></th>
+            <th scope="col">% Kepatuhan <button type="button" data-sort="5" hidden>↕</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Overview.OPDBreakdown}}
+          <tr data-item="{{.OPDName}}">
+            <th scope="row">{{.OPDName}}{{if .OPDCode}} <span class="subtle">({{.OPDCode}})</span>{{end}}</th>
+            <td>{{.TotalLearners}}</td>
+            <td><strong>{{.MetCount}}</strong></td>
+            <td>{{.AtRiskCount}} berisiko · {{.UnmetCount}} belum</td>
+            <td>{{jpFmt .AverageJP}} JP</td>
+            <td><span class="sla-badge sla-{{if ge .ComplianceRate 80.0}}ok{{else if ge .ComplianceRate 50.0}}warning{{else}}breached{{end}}">{{pctInt .ComplianceRate}}%</span></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>OPD tidak ditemukan untuk pencarian ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada profil pegawai ASN yang tercatat pada tahun {{.Year}}. Data otomatis terisi saat ASN membuka halaman `/profile/jp` atau diperbarui Admin.</p>
+    {{end}}
+  </div>
+
+  <!-- Tab 2: External JP Claims Queue -->
+  <div class="report-pane" data-report-pane="claims" hidden data-table data-export-name="klaim-jp-eksternal-{{.Year}}">
+    <div class="section-head">
+      <div>
+        <h2>Antrean Verifikasi Klaim Sertifikat JP Eksternal</h2>
+        <p class="subtle">Persetujuan klaim secara atomik mencatat JP ke Buku Besar pegawai, mengirim notifikasi, dan merekam Jejak Audit.</p>
+      </div>
+    </div>
+    {{if .Claims}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Klaim<input class="table-search-input" type="search" data-table-search placeholder="Nama pegawai, judul, penyelenggara…"></label>
+      <label>Status<select data-table-status><option value="">Semua status</option><option value="submitted">Menunggu Verifikasi</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option></select></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel antrean klaim JP eksternal">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Pegawai &amp; OPD</th>
+            <th scope="col">Kegiatan &amp; Bukti</th>
+            <th scope="col">Usulan JP</th>
+            <th scope="col">Status</th>
+            {{if $.User}}<th scope="col" data-no-export>Keputusan Verifikator</th>{{end}}
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Claims}}
+          <tr data-item="{{.ID}}" data-status="{{.Status}}">
+            <th scope="row">{{.DisplayName}}<div class="subtle">{{.OPDName}}</div></th>
+            <td>
+              <strong>{{.Title}}</strong>
+              <div class="subtle">{{.Organizer}} · Selesai {{dateLabel .CompletedAt}}{{if .CertificateNumber}} · No: <code>{{.CertificateNumber}}</code>{{end}}</div>
+              {{if .EvidenceURL}}<div><a href="{{.EvidenceURL}}" target="_blank" rel="noopener noreferrer">Lihat Tautan Bukti →</a></div>{{end}}
+            </td>
+            <td><strong>{{jpFmt .RequestedJP}} JP</strong>{{if .ApprovedJP}}<div class="subtle">Disetujui: {{jpFmt (derefFloat .ApprovedJP)}} JP</div>{{end}}</td>
+            <td><span class="sla-badge sla-{{if eq .Status "approved"}}ok{{else if eq .Status "rejected"}}breached{{else}}warning{{end}}">{{.StatusLabel}}</span>{{if .ReviewNote}}<div class="subtle">{{.ReviewNote}}</div>{{end}}</td>
+            {{if $.User}}
+            <td>
+              {{if eq .Status "submitted"}}
+              <div class="row-actions">
+                <form method="post" action="/admin/jp/claims/{{.ID}}/review" class="inline-action-form">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="year" value="{{$.AdminJP.Year}}">
+                  <input type="hidden" name="decision" value="approved">
+                  <input type="number" name="approved_jp" step="0.25" min="0.25" max="200" value="{{jpFmt .RequestedJP}}" aria-label="JP disetujui untuk {{.Title}}" class="jp-inline-num">
+                  <button type="submit" class="button button-primary">Setujui</button>
+                </form>
+                <button type="button" class="button button-quiet" data-open-modal="modal-jp-reject" data-modal-title="Tolak Klaim — {{.Title}}" data-form-action="/admin/jp/claims/{{.ID}}/review">Tolak</button>
+              </div>
+              {{else}}<span class="subtle">Selesai ditinjau</span>{{end}}
+            </td>
+            {{end}}
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Klaim tidak ditemukan untuk filter ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada pengajuan klaim sertifikat eksternal pada tahun {{.Year}}.</p>
+    {{end}}
+  </div>
+
+  <!-- Tab 3: Learner Profiles & Compliance Table -->
+  <div class="report-pane" data-report-pane="learners" hidden data-table data-export-name="daftar-jp-asn-{{.Year}}">
+    <div class="section-head">
+      <div>
+        <h2>Daftar Capaian JP &amp; Profil Pegawai ASN ({{len .Learners}})</h2>
+        <p class="subtle">Kelola kategori ASN (PNS/PPPK/Non-ASN), OPD, serta status prorata atau pengecualian (Tugas Belajar/CLTN).</p>
+      </div>
+    </div>
+    {{if .Learners}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Pegawai<input class="table-search-input" type="search" data-table-search placeholder="Nama, OPD, kategori…"></label>
+      <label>Status<select data-table-status><option value="">Semua status</option><option value="met">Terpenuhi</option><option value="on_track">Sesuai Laju</option><option value="at_risk">Perlu Perhatian</option><option value="unmet">Belum Terpenuhi</option><option value="exempt">Dikecualikan</option></select></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel capaian JP per pegawai">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Pegawai &amp; OPD</th>
+            <th scope="col">Kategori</th>
+            <th scope="col">Capaian / Target</th>
+            <th scope="col">Status Kepatuhan</th>
+            {{if $.User}}<th scope="col" data-no-export>Kelola</th>{{end}}
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Learners}}
+          <tr data-item="{{.Profile.UserSubject}}" data-status="{{.ComplianceStatus}}">
+            <th scope="row">{{.Profile.DisplayName}}<div class="subtle">{{.Profile.OPDName}}{{if .Profile.JobTitle}} · {{.Profile.JobTitle}}{{end}}</div></th>
+            <td><span class="type-tag">{{jpASNCategory .Profile.ASNCategory}}</span></td>
+            <td><strong>{{jpFmt .VerifiedJP}} / {{jpFmt .TargetJP}} JP</strong> ({{pctInt .ProgressPercent}}%)</td>
+            <td><span class="sla-badge sla-{{.Tone}}">{{.ComplianceLabel}}</span></td>
+            {{if $.User}}
+            <td>
+              <button type="button" class="button button-quiet" data-open-modal="modal-jp-profile-admin" data-modal-title="Atur Profil JP — {{.Profile.DisplayName}}" data-form-action="/admin/jp/profiles/{{.Profile.UserSubject}}" data-prefill="{{toJSON (dict "display_name" .Profile.DisplayName "asn_category" .Profile.ASNCategory "opd_code" .Profile.OPDCode "opd_name" .Profile.OPDName "job_title" .Profile.JobTitle "exemption_status" .Profile.ExemptionStatus "exemption_reason" .Profile.ExemptionReason "custom_target_jp" .CustomTargetJPInput)}}">Atur Profil</button>
+            </td>
+            {{end}}
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Pegawai tidak ditemukan untuk filter ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada profil pegawai ASN yang terdata pada tahun {{.Year}}.</p>
+    {{end}}
+  </div>
+
+  <!-- Tab 4: Annual JP Policy Settings -->
+  <div class="report-pane" data-report-pane="policy" hidden>
+    <div class="section-head">
+      <div>
+        <h2>Kebijakan Target, Plafon &amp; Bobot JP Tahun {{.Year}}</h2>
+        <p class="subtle">Seluruh target dan plafon bersifat dinamis tanpa ubah kode sesuai PP 11/2017, PP 49/2018, dan Peraturan LAN.</p>
+      </div>
+    </div>
+    <form method="post" action="/admin/jp/policies/{{.Year}}" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-three-col">
+        <label>Target Wajib PNS (JP/tahun)<input type="number" name="pns_target_jp" step="0.5" min="0" value="{{jpFmt .Policy.PNSTargetJP}}"></label>
+        <label>Target / Acuan PPPK (JP/tahun)<input type="number" name="pppk_target_jp" step="0.5" min="0" value="{{jpFmt .Policy.PPPKTargetJP}}"></label>
+        <label>Mode Perlakuan PPPK
+          <select name="pppk_mode">
+            <option value="target" {{if eq .Policy.PPPKMode "target"}}selected{{end}}>Target Minimal Tahunan</option>
+            <option value="cap" {{if eq .Policy.PPPKMode "cap"}}selected{{end}}>Pagu Maksimal Tahunan (PP 49/2018)</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-three-col">
+        <label>Plafon Belajar Mandiri / Microlearning (JP)<input type="number" name="self_learning_cap_jp" step="0.5" min="0" value="{{jpFmt .Policy.SelfLearningCapJP}}"></label>
+        <label>Plafon Kontribusi KMS (JP/tahun)<input type="number" name="kms_contribution_cap_jp" step="0.5" min="0" value="{{jpFmt .Policy.KMSContributionCapJP}}"></label>
+        <label>Bobot per Artikel KMS Terbit (JP)<input type="number" name="kms_article_jp" step="0.25" min="0" value="{{jpFmt .Policy.KMSArticleJP}}"></label>
+      </div>
+      <div class="form-two-col">
+        <label>Target Opsional Non-ASN (JP/tahun)<input type="number" name="non_asn_target_jp" step="0.5" min="0" value="{{jpFmt .Policy.NonASNTargetJP}}"></label>
+        <label>Batas Akhir Klaim Eksternal (Grace Window)<input type="date" name="claim_deadline_at" value="{{.DeadlineDate}}"></label>
+      </div>
+      <label class="builder-check"><input type="checkbox" name="is_locked" value="true" {{if .Policy.IsLocked}}checked{{end}}> Kunci Tutup Buku JP Tahun {{.Year}} (menghentikan pengajuan klaim baru untuk tahun ini)</label>
+      {{if $.User}}
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Simpan Kebijakan JP {{.Year}}</button>
+      </div>
+      {{end}}
+    </form>
+  </div>
+</section>
+
+{{if $.User}}
+<dialog id="modal-jp-reject" class="tb-modal" aria-labelledby="jp-rej-t">
+  <div class="tb-modal-head"><h2 id="jp-rej-t" data-modal-title-text>Tolak Klaim Sertifikat Eksternal</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="year" value="{{.Year}}">
+      <input type="hidden" name="decision" value="rejected">
+      <label>Alasan Penolakan / Catatan Perbaikan *<textarea name="review_note" rows="3" required minlength="5" placeholder="Jelaskan kekurangan bukti sertifikat atau ketidaksesuaian angka JP…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Tolak Klaim</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-jp-profile-admin" class="tb-modal" aria-labelledby="jp-pa-t">
+  <div class="tb-modal-head"><h2 id="jp-pa-t" data-modal-title-text>Kelola Profil JP ASN</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="year" value="{{.Year}}">
+      <div class="form-two-col">
+        <label>Nama Pegawai<input type="text" name="display_name" required></label>
+        <label>Kategori ASN
+          <select name="asn_category">
+            <option value="pns">PNS</option>
+            <option value="pppk">PPPK</option>
+            <option value="non_asn">Non-ASN</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-two-col">
+        <label>Kode OPD<input type="text" name="opd_code"></label>
+        <label>Nama OPD<input type="text" name="opd_name"></label>
+      </div>
+      <div class="form-three-col">
+        <label>Jabatan<input type="text" name="job_title"></label>
+        <label>Status Kewajiban
+          <select name="exemption_status">
+            <option value="active">Aktif (Target Penuh)</option>
+            <option value="prorated">Prorata (Target Khusus)</option>
+            <option value="exempt">Dikecualikan (Tugas Belajar/CLTN)</option>
+          </select>
+        </label>
+        <label>Target Khusus JP (opsional)<input type="number" name="custom_target_jp" step="0.5" min="0" placeholder="Isi jika prorata"></label>
+      </div>
+      <label>Alasan Pengecualian / Prorata (opsional)<input type="text" name="exemption_reason" placeholder="Contoh: CPNS mulai Juli / Tugas Belajar S2"></label>
+      <label class="builder-check"><input type="checkbox" name="verify" value="true" checked> Verifikasi &amp; kunci kategori ASN/OPD oleh Admin/BKPSDM</label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Profil</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-jp-revoke" class="tb-modal" aria-labelledby="jp-rev-t">
+  <div class="tb-modal-head"><h2 id="jp-rev-t">Cabut (Revoke) Entri Buku Besar JP</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/jp/ledger/revoke" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="year" value="{{.Year}}">
+      <p class="subtle">Pencabutan bersifat audit-trail (tidak menghapus catatan fisik) dan langsung mengurangi capaian JP terverifikasi pegawai.</p>
+      <label>ID Entri Buku Besar JP *<input type="text" name="entry_id" required minlength="6" placeholder="UUID entri Buku Besar JP"></label>
+      <label>Alasan Pencabutan Resmi *<textarea name="reason" rows="3" required minlength="4" placeholder="Contoh: Sertifikat dibatalkan penyelenggara atau duplikasi pencatatan JP…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Cabut Entri JP</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

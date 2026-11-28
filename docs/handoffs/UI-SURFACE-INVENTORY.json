@@ -1,0 +1,1681 @@
+[
+  {
+    "file": "apps/portal-web/src/app/about/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/announcements/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/announcements/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/catalog/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/categories/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/categories/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/certificates/verify/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/dashboard/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/help/page.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 116,
+        "props": [
+          "id",
+          "key",
+          "name",
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/knowledge/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/knowledge/topics/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/knowledge/[slug]/page.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 109,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/learning-paths/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/learning-paths/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/media-gallery/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/media-gallery/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/microlearning/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/microlearning/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/my-learning/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/news/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/news/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/notifications/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/portal-web/src/app/privacy/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/profile/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/profile/transcript/page.tsx",
+    "surfaces": [
+      {
+        "name": "table",
+        "line": 206,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/portal-web/src/app/search/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/sso/check/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/sso/complete/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/sso/error/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/tags/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/tags/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/terms/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/training-programs/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/training-programs/[slug]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/webinars/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/app/webinars/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/components/knowledge/knowledge-tree.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 29,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": true
+  },
+  {
+    "file": "apps/portal-web/src/components/media-gallery-detail-view.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 109,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/components/notification-center.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 23,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/components/portal-chrome.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 205,
+        "props": [
+          "key",
+          "name",
+          "className"
+        ]
+      },
+      {
+        "name": "details",
+        "line": 240,
+        "props": [
+          "key",
+          "name",
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/components/public-media-item.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 7,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/components/techwind/homepage-media-section.tsx",
+    "surfaces": [
+      {
+        "name": "ul",
+        "line": 68,
+        "props": [
+          "className",
+          "role",
+          "aria-label",
+          "onKeyDown"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/portal-web/src/components/techwind/index.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 929,
+        "props": [
+          "name",
+          "className",
+          "open"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/announcements/create/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/announcements/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 834,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortScope",
+          "searchScope",
+          "sortDirection",
+          "onSortChange",
+          "loading",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/announcements/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/audit/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/audit/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/banners/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/course-reviews/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 250,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "loading",
+          "emptyState",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/enrollments/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 560,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "loading",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions",
+          "bulkActionBar"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/faqs/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 630,
+        "props": [
+          "title",
+          "sortScope",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "loading",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/integration-health/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/knowledge/create/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/knowledge/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 677,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "sortKey",
+          "sortScope",
+          "searchScope",
+          "sortDirection",
+          "onSortChange",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions",
+          "actions",
+          "emptyState"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/knowledge/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/knowledge-hierarchy/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/learning-paths/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 662,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortScope",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "loading",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/media/page.tsx",
+    "surfaces": [],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/media/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/media-gallery/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/microlearning/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 573,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortScope",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "loading",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/moodle-events/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/news/create/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/news/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 718,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortScope",
+          "searchScope",
+          "sortDirection",
+          "onSortChange",
+          "loading",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/news/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/notifications/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/platform-configuration/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/recommendations/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/reports/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/review-queue/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/roles/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/schedule/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/statistics/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 67,
+        "props": [
+          "compact",
+          "title",
+          "itemCount",
+          "headers",
+          "emptyState"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/taxonomy/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 420,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "loading",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/training-programs/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 737,
+        "props": [
+          "title",
+          "description",
+          "titleAlign",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortScope",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "loading",
+          "emptyState"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/users/create/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/users/page.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 47,
+        "props": [
+          "title",
+          "description",
+          "titleAlign",
+          "itemCount",
+          "headers",
+          "emptyState"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/users/[id]/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/webinars/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/dashboard/workflow/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/app/page.tsx",
+    "surfaces": [],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/admin-data-table.tsx",
+    "surfaces": [
+      {
+        "name": "table",
+        "line": 288,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/admin-shell.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 391,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/audit/cuba-audit-table.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 185,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "actions",
+          "emptyState",
+          "responsiveCards"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/banners/cuba-banners-workspace.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 389,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/bulk-actions/cuba-announcements-table.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 213,
+        "props": [
+          "title",
+          "description",
+          "titleAlign",
+          "itemCount",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "error",
+          "retryHref",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "bulkActionBar"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/bulk-actions/cuba-knowledge-table.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 212,
+        "props": [
+          "title",
+          "description",
+          "titleAlign",
+          "itemCount",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "error",
+          "retryHref",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "bulkActionBar"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/bulk-actions/cuba-news-table.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 212,
+        "props": [
+          "title",
+          "description",
+          "titleAlign",
+          "itemCount",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "error",
+          "retryHref",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "bulkActionBar"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/dashboard/dashboard-review-queue.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 163,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "responsiveCards",
+          "emptyState",
+          "actions",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/knowledge/KnowledgeHierarchyManager.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 707,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/media/cuba-media-table.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 110,
+        "props": [
+          "title",
+          "sortScope",
+          "description",
+          "itemCount",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "error",
+          "retryHref",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "paginationSlot"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/media/MediaPicker.tsx",
+    "surfaces": [
+      {
+        "name": "div",
+        "line": 128,
+        "props": [
+          "className",
+          "role",
+          "aria-label",
+          "onKeyDown"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/media-gallery-editor.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 643,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortScope",
+          "sortDirection",
+          "onSortChange",
+          "loading",
+          "error",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/moodle-events/cuba-moodle-events-workspace.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 317,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "actions",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/notification-center.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 441,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/rbac/cuba-rbac-manager.tsx",
+    "surfaces": [
+      {
+        "name": "table",
+        "line": 451,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/recommendations/cuba-recommendation-workspace.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 348,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "actions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/reports/cuba-reports-workspace.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 728,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "actions",
+          "emptyState",
+          "responsiveCards",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/review-queue/cuba-review-queue.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 624,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "emptyState",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "bulkActionBar"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/seo/SeoDiscoverySection.tsx",
+    "surfaces": [
+      {
+        "name": "details",
+        "line": 104,
+        "props": [
+          "name",
+          "className"
+        ]
+      },
+      {
+        "name": "details",
+        "line": 112,
+        "props": [
+          "name",
+          "className"
+        ]
+      },
+      {
+        "name": "details",
+        "line": 133,
+        "props": [
+          "name",
+          "className"
+        ]
+      },
+      {
+        "name": "details",
+        "line": 142,
+        "props": [
+          "name",
+          "className"
+        ]
+      },
+      {
+        "name": "details",
+        "line": 176,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/statistics/cuba-statistics-grouped-table.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 154,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "emptyState",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 306,
+        "props": [
+          "title",
+          "itemCount",
+          "headers"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 483,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "emptyState",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 612,
+        "props": [
+          "title",
+          "itemCount",
+          "headers"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 686,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "emptyState",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 794,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "emptyState",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 897,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "emptyState",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  },
+  {
+    "file": "apps/admin-web/src/components/versioning/cuba-diff-viewer.tsx",
+    "surfaces": [
+      {
+        "name": "table",
+        "line": 91,
+        "props": [
+          "className"
+        ]
+      },
+      {
+        "name": "table",
+        "line": 165,
+        "props": [
+          "className"
+        ]
+      }
+    ],
+    "pagination": false,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/webinars/cuba-webinar-workspace.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 502,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "emptyState",
+          "searchQuery",
+          "onSearchChange",
+          "searchPlaceholder",
+          "statusFilter",
+          "statusOptions",
+          "onStatusFilterChange",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      },
+      {
+        "name": "AdminDataTable",
+        "line": 1084,
+        "props": [
+          "title",
+          "itemCount",
+          "headers"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": false
+  },
+  {
+    "file": "apps/admin-web/src/components/workflow/cuba-kanban-board.tsx",
+    "surfaces": [
+      {
+        "name": "AdminDataTable",
+        "line": 351,
+        "props": [
+          "title",
+          "description",
+          "itemCount",
+          "headers",
+          "searchQuery",
+          "onSearchChange",
+          "sortKey",
+          "sortDirection",
+          "onSortChange",
+          "responsiveCards",
+          "emptyState",
+          "selectable",
+          "isAllSelected",
+          "isSomeSelected",
+          "onToggleSelectAll",
+          "page",
+          "pageSize",
+          "total",
+          "onPageChange",
+          "onPageSizeChange",
+          "pageSizeOptions"
+        ]
+      }
+    ],
+    "pagination": true,
+    "sort": true
+  }
+]

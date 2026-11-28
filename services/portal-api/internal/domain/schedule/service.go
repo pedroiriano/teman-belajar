@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
+	"teman-belajar-api/internal/domain/activitytime"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +17,7 @@ import (
 
 var (
 	ErrInvalidInput = errors.New("invalid schedule input")
+	ErrForbidden    = errors.New("publication permission denied")
 	ErrNotFound     = errors.New("schedule not found")
 )
 
@@ -23,17 +26,22 @@ type EntityPublisher interface {
 	PublishEntity(ctx context.Context, entityType string, entityID string) error
 }
 
+type PublicationValidator interface {
+	ValidatePublication(context.Context, string, string) error
+}
+
 // EntityStatusUpdater defines the interface to set an underlying entity status to scheduled.
 type EntityStatusUpdater interface {
 	SetEntityScheduled(ctx context.Context, entityType string, entityID string) error
 }
 
 type Service struct {
-	repo      Repository
-	publisher EntityPublisher
-	auditRepo audit.Repository
-	notifRepo notification.Repository
-	loc       *time.Location
+	repo             Repository
+	publisher        EntityPublisher
+	auditRepo        audit.Repository
+	notifRepo        notification.Repository
+	loc              *time.Location
+	authorizePublish func(context.Context, string) error
 }
 
 func NewService(repo Repository, publisher EntityPublisher) *Service {
@@ -46,6 +54,10 @@ func NewService(repo Repository, publisher EntityPublisher) *Service {
 		publisher: publisher,
 		loc:       loc,
 	}
+}
+
+func (s *Service) SetPublicationAuthorization(check func(context.Context, string) error) {
+	s.authorizePublish = check
 }
 
 func (s *Service) SetAuditRepo(a audit.Repository) {
@@ -74,6 +86,8 @@ func normalizeEntityType(raw string) string {
 		return "learning_paths"
 	case "faq", "faqs":
 		return "faqs"
+	case "webinar", "webinars":
+		return "webinars"
 	default:
 		return lower
 	}
@@ -95,6 +109,8 @@ func entityTypeToModuleLabel(entityType string) string {
 		return "Jalur Belajar"
 	case "faqs":
 		return "FAQ"
+	case "webinars", "webinar":
+		return "Webinar"
 	default:
 		return strings.Title(entityType)
 	}
@@ -116,6 +132,11 @@ func statusToLabel(status string) string {
 }
 
 func (s *Service) List(ctx context.Context, month string, moduleFilter string) (*ListResult, error) {
+	if month != "" {
+		if _, err := time.Parse("2006-01", month); err != nil {
+			return nil, fmt.Errorf("%w: invalid month", ErrInvalidInput)
+		}
+	}
 	entityFilter := ""
 	if moduleFilter != "" && moduleFilter != "all" {
 		entityFilter = normalizeEntityType(moduleFilter)
@@ -130,7 +151,9 @@ func (s *Service) List(ctx context.Context, month string, moduleFilter string) (
 	slotMap := make(map[string][]string)
 	for _, ev := range events {
 		slotKey := fmt.Sprintf("%s_%s", ev.TargetDate, ev.TargetTime)
-		slotMap[slotKey] = append(slotMap[slotKey], ev.ID)
+		if ev.Status == "scheduled" {
+			slotMap[slotKey] = append(slotMap[slotKey], ev.ID)
+		}
 	}
 
 	conflictCount := 0
@@ -138,7 +161,7 @@ func (s *Service) List(ctx context.Context, month string, moduleFilter string) (
 	for i, ev := range events {
 		slotKey := fmt.Sprintf("%s_%s", ev.TargetDate, ev.TargetTime)
 		slotIDs := slotMap[slotKey]
-		hasConflict := len(slotIDs) > 1
+		hasConflict := ev.Status == "scheduled" && len(slotIDs) > 1
 
 		if hasConflict {
 			conflictCount++
@@ -149,6 +172,15 @@ func (s *Service) List(ctx context.Context, month string, moduleFilter string) (
 		ev.HasConflict = hasConflict
 		ev.Module = entityTypeToModuleLabel(ev.EntityType)
 		ev.StatusLabel = statusToLabel(ev.Status)
+		if strings.HasPrefix(ev.EntityID, "auto-") {
+			ev.StatusLabel = "Agenda internal"
+		}
+		if strings.HasPrefix(ev.ID, "cohort-") || strings.HasPrefix(ev.ID, "webinar-") {
+			ev.StatusLabel = activitytime.Label(activitytime.State(ev.Status, &ev.PublishAt, ev.EndsAt, time.Now()))
+			if ev.Status == "cancelled" {
+				ev.StatusLabel = "Kegiatan dibatalkan"
+			}
+		}
 		enriched[i] = ev
 	}
 
@@ -178,9 +210,22 @@ func (s *Service) Create(ctx context.Context, input CreateScheduleInput) (*Sched
 		entityType = "knowledge"
 	}
 
+	if s.authorizePublish != nil {
+		if err := s.authorizePublish(ctx, entityType); err != nil {
+			return nil, err
+		}
+	}
 	entityID := strings.TrimSpace(input.EntityID)
 	if entityID == "" {
 		entityID = fmt.Sprintf("auto-%d", time.Now().UnixNano())
+	}
+
+	if !strings.HasPrefix(entityID, "auto-") {
+		if validator, ok := s.publisher.(PublicationValidator); ok {
+			if err := validator.ValidatePublication(ctx, entityType, entityID); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// Parse date and time in WIB
@@ -216,20 +261,26 @@ func (s *Service) Create(ctx context.Context, input CreateScheduleInput) (*Sched
 		return nil, fmt.Errorf("create schedule: %w", err)
 	}
 
-	// If the entityID is a real ID (not starting with "auto-") and publisher implements EntityStatusUpdater, set status to scheduled
-	if !strings.HasPrefix(event.EntityID, "auto-") {
-		if updater, ok := s.publisher.(EntityStatusUpdater); ok {
-			_ = updater.SetEntityScheduled(ctx, event.EntityType, event.EntityID)
-		}
-	}
-
 	created.Module = entityTypeToModuleLabel(created.EntityType)
 	created.StatusLabel = statusToLabel(created.Status)
+	if strings.HasPrefix(created.EntityID, "auto-") {
+		created.StatusLabel = "Agenda internal"
+	}
 	return created, nil
 }
 
+type ExecutionLocker interface {
+	WithExecutionLock(context.Context, string, func() error) error
+}
+
+func (s *Service) withLock(ctx context.Context, id string, run func() error) error {
+	if locker, ok := s.repo.(ExecutionLocker); ok {
+		return locker.WithExecutionLock(ctx, id, run)
+	}
+	return run()
+}
 func (s *Service) Cancel(ctx context.Context, id string) error {
-	return s.repo.Cancel(ctx, id)
+	return s.withLock(ctx, id, func() error { return s.repo.Cancel(ctx, id) })
 }
 
 func (s *Service) ExecutePending(ctx context.Context, cutoff time.Time) (int, error) {
@@ -239,29 +290,52 @@ func (s *Service) ExecutePending(ctx context.Context, cutoff time.Time) (int, er
 	}
 
 	executedCount := 0
-	for _, item := range pending {
-		var pubErr error
-		if s.publisher != nil {
-			pubErr = s.publisher.PublishEntity(ctx, item.EntityType, item.EntityID)
-		}
-
-		meta := map[string]string{
-			"schedule_id": item.ID,
-			"title":       item.Title,
-			"entity_type": item.EntityType,
-			"entity_id":   item.EntityID,
-		}
-
-		if pubErr != nil {
-			_ = s.repo.MarkFailed(ctx, item.ID, pubErr.Error())
-			s.recordAudit(ctx, "schedule.auto_publish_failed", item.EntityType, item.EntityID, "failure", meta)
-			s.recordNotification(ctx, "Gagal Publikasi Otomatis: "+item.Title, fmt.Sprintf("Gagal mempublikasikan otomatis konten %s (%s): %v", item.Title, item.EntityType, pubErr), "/dashboard/schedule")
-		} else {
-			if err := s.repo.MarkExecuted(ctx, item.ID, time.Now()); err == nil {
-				executedCount++
-				s.recordAudit(ctx, "schedule.auto_publish", item.EntityType, item.EntityID, "success", meta)
-				s.recordNotification(ctx, "Publikasi Otomatis Berhasil: "+item.Title, fmt.Sprintf("Konten %s (%s) telah berhasil dipublikasikan secara otomatis.", item.Title, item.EntityType), "/dashboard/schedule")
+	for _, pendingItem := range pending {
+		err := s.withLock(ctx, pendingItem.ID, func() error {
+			current, err := s.repo.GetByID(ctx, pendingItem.ID)
+			if err != nil {
+				return err
 			}
+			if current == nil || current.Status != "scheduled" {
+				return nil
+			}
+			item := *current
+			var pubErr error
+			if !strings.HasPrefix(item.EntityID, "auto-") {
+				if s.publisher == nil {
+					pubErr = fmt.Errorf("publication adapter unavailable")
+				} else {
+					pubErr = s.publisher.PublishEntity(ctx, item.EntityType, item.EntityID)
+				}
+			}
+
+			meta := map[string]string{
+				"schedule_id": item.ID,
+				"title":       item.Title,
+				"entity_type": item.EntityType,
+				"entity_id":   item.EntityID,
+			}
+
+			if pubErr != nil {
+				_ = s.repo.MarkFailed(ctx, item.ID, pubErr.Error())
+				s.recordAudit(ctx, "schedule.auto_publish_failed", item.EntityType, item.EntityID, "failure", meta)
+				s.recordNotification(ctx, "Gagal Publikasi Otomatis: "+item.Title, fmt.Sprintf("Gagal mempublikasikan otomatis konten %s (%s): %v", item.Title, item.EntityType, pubErr), scheduleDeepLink(item))
+			} else {
+				if err := s.repo.MarkExecuted(ctx, item.ID, time.Now()); err != nil {
+					return fmt.Errorf("mark publication executed: %w", err)
+				} else {
+					executedCount++
+					if strings.HasPrefix(item.EntityID, "auto-") {
+						return nil
+					}
+					s.recordAudit(ctx, "schedule.auto_publish", item.EntityType, item.EntityID, "success", meta)
+					s.recordNotification(ctx, "Publikasi Otomatis Berhasil: "+item.Title, fmt.Sprintf("Konten %s (%s) telah berhasil dipublikasikan secara otomatis.", item.Title, item.EntityType), scheduleDeepLink(item))
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return executedCount, err
 		}
 	}
 
@@ -269,16 +343,34 @@ func (s *Service) ExecutePending(ctx context.Context, cutoff time.Time) (int, er
 }
 
 func (s *Service) PublishNow(ctx context.Context, id string) (*ScheduleEvent, error) {
+	var result *ScheduleEvent
+	err := s.withLock(ctx, id, func() error { var err error; result, err = s.publishNow(ctx, id); return err })
+	return result, err
+}
+func (s *Service) publishNow(ctx context.Context, id string) (*ScheduleEvent, error) {
 	item, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if item.Status == "published" {
-		return nil, fmt.Errorf("schedule is already published")
+	if item == nil {
+		return nil, ErrNotFound
+	}
+	if s.authorizePublish != nil {
+		if err := s.authorizePublish(ctx, item.EntityType); err != nil {
+			return nil, err
+		}
+	}
+	if item.Status != "scheduled" && item.Status != "failed" {
+		return nil, fmt.Errorf("%w: schedule is not pending", ErrInvalidInput)
 	}
 
 	var pubErr error
-	if s.publisher != nil {
+	if strings.HasPrefix(item.EntityID, "auto-") {
+		return nil, fmt.Errorf("%w: internal agenda cannot publish content", ErrInvalidInput)
+	}
+	if s.publisher == nil {
+		pubErr = fmt.Errorf("publication adapter unavailable")
+	} else {
 		pubErr = s.publisher.PublishEntity(ctx, item.EntityType, item.EntityID)
 	}
 
@@ -293,7 +385,7 @@ func (s *Service) PublishNow(ctx context.Context, id string) (*ScheduleEvent, er
 	if pubErr != nil {
 		_ = s.repo.MarkFailed(ctx, item.ID, pubErr.Error())
 		s.recordAudit(ctx, "schedule.publish_now_failed", item.EntityType, item.EntityID, "failure", meta)
-		s.recordNotification(ctx, "Gagal Publikasi: "+item.Title, fmt.Sprintf("Gagal mempublikasikan langsung konten %s (%s): %v", item.Title, item.EntityType, pubErr), "/dashboard/schedule")
+		s.recordNotification(ctx, "Gagal Publikasi: "+item.Title, fmt.Sprintf("Gagal mempublikasikan langsung konten %s (%s): %v", item.Title, item.EntityType, pubErr), scheduleDeepLink(*item))
 		return nil, pubErr
 	}
 
@@ -303,9 +395,10 @@ func (s *Service) PublishNow(ctx context.Context, id string) (*ScheduleEvent, er
 	}
 
 	s.recordAudit(ctx, "schedule.publish_now", item.EntityType, item.EntityID, "success", meta)
-	s.recordNotification(ctx, "Publikasi Berhasil: "+item.Title, fmt.Sprintf("Konten %s (%s) telah berhasil dipublikasikan.", item.Title, item.EntityType), "/dashboard/schedule")
+	s.recordNotification(ctx, "Publikasi Berhasil: "+item.Title, fmt.Sprintf("Konten %s (%s) telah berhasil dipublikasikan.", item.Title, item.EntityType), scheduleDeepLink(*item))
 
 	item.Status = "published"
+	item.FailureReason = nil
 	item.ExecutedAt = &now
 	item.Module = entityTypeToModuleLabel(item.EntityType)
 	item.StatusLabel = statusToLabel(item.Status)
@@ -334,15 +427,16 @@ func (s *Service) recordAudit(ctx context.Context, action string, targetType str
 	if s.auditRepo == nil {
 		return
 	}
+	metadata["system_actor"] = "scheduler"
 	event := audit.AuditEvent{
-		ActorUserID: "system:scheduler",
-		Action:      action,
-		Module:      "schedule",
-		TargetType:  targetType,
-		TargetID:    targetID,
-		Result:      result,
-		Metadata:    metadata,
-		OccurredAt:  time.Now(),
+		ID:         uuid.NewString(),
+		Action:     action,
+		Module:     "schedule",
+		TargetType: targetType,
+		TargetID:   targetID,
+		Result:     result,
+		Metadata:   metadata,
+		OccurredAt: time.Now(),
 	}
 	_ = s.auditRepo.CreateEvent(ctx, &event)
 }
@@ -377,4 +471,13 @@ func (s *Service) recordNotification(ctx context.Context, title string, body str
 		AvailableAt:   time.Now(),
 	}
 	_, _ = s.notifRepo.Deliver(ctx, delivery, notif)
+}
+
+func scheduleDeepLink(item ScheduleEvent) string {
+	month := ""
+	if len(item.TargetDate) >= 7 {
+		month = item.TargetDate[:7]
+	}
+	q := url.Values{"month": {month}, "date": {item.TargetDate}, "schedule_id": {item.ID}}
+	return "/admin/schedules?" + q.Encode()
 }

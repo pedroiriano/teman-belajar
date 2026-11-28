@@ -60,7 +60,70 @@ export async function assignKnowledgeArticleNodeAction(articleId: string, nodeId
   return knowledgeHierarchyRequest(`/api/v1/admin/knowledge/${encodeURIComponent(articleId)}/primary-node`, { method: "PUT", body: JSON.stringify({ node_id: nodeId }) });
 }
 
-export async function createKnowledgeAction(data: { title: string; slug: string; summary: string; body: string; seo: SEOFormValue; primary_node_id?: string; media_usages?: MediaUsageInput[] }) {
+export interface KnowledgePassportInput {
+  knowledge_kind: "explicit" | "tacit";
+  spbe_domain: string;
+  owner_opd_code: string;
+  owner_opd_name: string;
+  kip_classification: "public" | "internal" | "restricted";
+  validity_status: "active" | "review_due" | "superseded";
+  review_cycle_months: 6 | 12 | 24;
+  tldr_summary: string;
+  tldr_points: string[];
+}
+
+export interface KnowledgePassportData extends KnowledgePassportInput {
+  article_id?: string;
+  review_due_at?: string | null;
+  last_verified_at?: string | null;
+  updated_at?: string;
+}
+
+export interface ComplianceScanFinding {
+  code: string;
+  category: string;
+  severity: "block" | "warn";
+  field: string;
+  masked_sample: string;
+  message: string;
+  recommendation: string;
+}
+
+export interface ComplianceScanResult {
+  passed: boolean;
+  blocked: boolean;
+  decision: "passed" | "warned" | "blocked" | "non_public_exempt";
+  kip_classification: "public" | "internal" | "restricted";
+  findings_count: number;
+  blocking_count: number;
+  findings: ComplianceScanFinding[];
+}
+
+export async function saveKnowledgePassportAction(articleId: string, passport: KnowledgePassportInput) {
+  return knowledgeHierarchyRequest(`/api/v1/admin/knowledge/${encodeURIComponent(articleId)}/passport`, {
+    method: "PUT",
+    body: JSON.stringify(passport),
+  }) as Promise<{ success: true; data: KnowledgePassportData; roles: string[] } | { success: false; error: string; status?: number }>;
+}
+
+export async function scanKnowledgeComplianceAction(payload: {
+  title: string;
+  summary: string;
+  tldr_summary: string;
+  body: string;
+  kip_classification: "public" | "internal" | "restricted";
+}) {
+  return knowledgeHierarchyRequest("/api/v1/admin/knowledge/compliance-scan", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }) as Promise<{ success: true; data: ComplianceScanResult; roles: string[] } | { success: false; error: string; status?: number }>;
+}
+
+export async function getKnowledgeComplianceLogsAction(articleId: string) {
+  return knowledgeHierarchyRequest(`/api/v1/admin/knowledge/${encodeURIComponent(articleId)}/compliance-logs`);
+}
+
+export async function createKnowledgeAction(data: { title: string; slug: string; summary: string; body: string; seo: SEOFormValue; primary_node_id?: string; media_usages?: MediaUsageInput[]; passport?: KnowledgePassportInput }) {
   const session: any = await getServerSession(authOptions);
   const accessToken = await getServerAccessToken();
   
@@ -87,12 +150,29 @@ export async function createKnowledgeAction(data: { title: string; slug: string;
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      return { success: false, error: errData.detail || errData.title || `Error ${res.status}` };
+      const baseError = errData.detail || errData.title || `Error ${res.status}`;
+      if (errData.code === "KIP_PDP_SHIELD_BLOCKED" && Array.isArray(errData.findings) && errData.findings.length > 0) {
+        const samples = errData.findings
+          .slice(0, 3)
+          .map((f: ComplianceScanFinding) => `${f.category} (${f.masked_sample})`)
+          .join("; ");
+        return {
+          success: false,
+          error: `${baseError} Temuan: ${samples}. Samarkan data pribadi atau ubah klasifikasi KIP menjadi Internal Instansi.`,
+          code: errData.code as string,
+          findings: errData.findings as ComplianceScanFinding[],
+        };
+      }
+      return { success: false, error: baseError };
     }
 
     const created = await res.json();
 	const seoResult = await saveDiscoverabilityProfileAction("knowledge", created.id, data.seo);
 	if (!seoResult.success) return { success: false, error: "Artikel tersimpan, tetapi SEO & Discovery gagal disimpan. Perbaiki sebelum publikasi.", createdId: created.id };
+	if (data.passport) {
+	  const passportResult = await saveKnowledgePassportAction(created.id, data.passport);
+	  if (!passportResult.success) return { success: false, error: "Artikel tersimpan, tetapi Paspor Pengetahuan gagal disimpan: " + passportResult.error, createdId: created.id };
+	}
 	if (data.primary_node_id) {
 	  const assignment = await assignKnowledgeArticleNodeAction(created.id, data.primary_node_id);
 	  if (!assignment.success) return { success: false, error: "Artikel tersimpan, tetapi struktur pengetahuan gagal ditetapkan. Periksa konflik hierarchy sebelum melanjutkan.", createdId: created.id };
@@ -105,7 +185,7 @@ export async function createKnowledgeAction(data: { title: string; slug: string;
   }
 }
 
-export async function createKnowledgeRevisionAction(id: string, data: { body: string; expected_revision_no: number; seo: SEOFormValue; primary_node_id?: string; media_usages?: MediaUsageInput[] }) {
+export async function createKnowledgeRevisionAction(id: string, data: { body: string; expected_revision_no: number; seo: SEOFormValue; primary_node_id?: string; media_usages?: MediaUsageInput[]; passport?: KnowledgePassportInput }) {
   const session: any = await getServerSession(authOptions);
   const accessToken = await getServerAccessToken();
   
@@ -130,12 +210,29 @@ export async function createKnowledgeRevisionAction(id: string, data: { body: st
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      return { success: false, error: errData.detail || errData.title || `Error ${res.status}` };
+      const baseError = errData.detail || errData.title || `Error ${res.status}`;
+      if (errData.code === "KIP_PDP_SHIELD_BLOCKED" && Array.isArray(errData.findings) && errData.findings.length > 0) {
+        const samples = errData.findings
+          .slice(0, 3)
+          .map((f: ComplianceScanFinding) => `${f.category} (${f.masked_sample})`)
+          .join("; ");
+        return {
+          success: false,
+          error: `${baseError} Temuan: ${samples}. Samarkan data pribadi atau ubah klasifikasi KIP menjadi Internal Instansi.`,
+          code: errData.code as string,
+          findings: errData.findings as ComplianceScanFinding[],
+        };
+      }
+      return { success: false, error: baseError };
     }
 
     const created = await res.json();
 	const seoResult = await saveDiscoverabilityProfileAction("knowledge", id, data.seo);
 	if (!seoResult.success) return { success: false, error: "Revisi tersimpan, tetapi SEO & Discovery gagal disimpan.", createdId: created.id };
+	if (data.passport) {
+	  const passportResult = await saveKnowledgePassportAction(id, data.passport);
+	  if (!passportResult.success) return { success: false, error: "Revisi tersimpan, tetapi Paspor Pengetahuan gagal diperbarui: " + passportResult.error, createdId: created.id };
+	}
 	if (data.primary_node_id) {
 	  const assignment = await assignKnowledgeArticleNodeAction(id, data.primary_node_id);
 	  if (!assignment.success) return { success: false, error: "Revisi tersimpan, tetapi struktur pengetahuan gagal diperbarui. Muat ulang sebelum melanjutkan.", createdId: created.id };
@@ -170,7 +267,20 @@ export async function transitionKnowledgeAction(id: string, status: string) {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      return { success: false, error: errData.detail || errData.title || `Error ${res.status}` };
+      const baseError = errData.detail || errData.title || `Error ${res.status}`;
+      if (errData.code === "KIP_PDP_SHIELD_BLOCKED" && Array.isArray(errData.findings) && errData.findings.length > 0) {
+        const samples = errData.findings
+          .slice(0, 3)
+          .map((f: ComplianceScanFinding) => `${f.category} (${f.masked_sample})`)
+          .join("; ");
+        return {
+          success: false,
+          error: `${baseError} Temuan: ${samples}. Samarkan data pribadi atau ubah klasifikasi KIP menjadi Internal Instansi.`,
+          code: errData.code as string,
+          findings: errData.findings as ComplianceScanFinding[],
+        };
+      }
+      return { success: false, error: baseError };
     }
 
     return { success: true };
@@ -178,7 +288,7 @@ export async function transitionKnowledgeAction(id: string, status: string) {
     return { success: false, error: err.message || "Failed to communicate with API" };
   }
 }
-export async function getAdminKnowledgeAction() {
+export async function getAdminKnowledgeAction(page: { page?: number; pageSize?: number } = {}) {
   const session: any = await getServerSession(authOptions);
   const accessToken = await getServerAccessToken();
   
@@ -189,7 +299,8 @@ export async function getAdminKnowledgeAction() {
   const API_BASE = process.env.PORTAL_API_INTERNAL_URL;
   
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin/knowledge`, {
+    const query = new URLSearchParams({ page: String(Math.max(1, Math.floor(page.page ?? 1))), page_size: String([10,20,50].includes(page.pageSize ?? 10) ? page.pageSize ?? 10 : 10) });
+    const res = await fetch(`${API_BASE}/api/v1/admin/knowledge?${query}`, {
       method: "GET",
       headers: {
         "Authorization": `Bearer ${accessToken}`
@@ -202,7 +313,7 @@ export async function getAdminKnowledgeAction() {
     }
 
     const data = await res.json();
-    return { success: true, data: data.data || [], roles: session.roles || [] };
+    return { success: true, data: data.data || [], pagination: data.pagination as {page:number;page_size:number;total:number;total_pages:number}, roles: session.roles || [] };
   } catch (err: any) {
     return { success: false, error: err.message || "Failed to communicate with API" };
   }

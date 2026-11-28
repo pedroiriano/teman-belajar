@@ -1,10 +1,12 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { AdminDataTable } from "@/components/admin-data-table";
 import { AdminIcon } from "@/components/admin-icon";
 import { MediaPreviewImage } from "@/components/media/MediaPreviewImage";
+import { PdfViewerModal } from "@/components/media/pdf-viewer-modal";
 import type { MediaAsset } from "@/components/media/types";
 
 function formatBytes(bytes: number, decimals = 2) {
@@ -34,6 +36,7 @@ export function CubaMediaTable({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [sortKey, setSortKey] = useState<string>("created_at");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [previewPdfAsset, setPreviewPdfAsset] = useState<MediaAsset | null>(null);
 
   const handleSortChange = (key: string) => {
     if (sortKey === key) {
@@ -65,12 +68,9 @@ export function CubaMediaTable({
   const isAllSelected = mediaAssets.length > 0 && selectedIds.size === mediaAssets.length;
   const isSomeSelected = selectedIds.size > 0 && selectedIds.size < mediaAssets.length;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(mediaAssets.map((asset) => asset.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? mediaAssets.map((asset) => asset.id);
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: string) => {
@@ -107,6 +107,7 @@ export function CubaMediaTable({
 
       <AdminDataTable
         title="Daftar aset"
+        sortScope="page"
         description="Metadata, ukuran, dan status penyimpanan media"
         itemCount={itemCount}
         headers={[
@@ -157,6 +158,16 @@ export function CubaMediaTable({
                       className="w-full h-full object-cover"
                     />
                   </div>
+                ) : asset.detected_mime_type === "application/pdf" ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewPdfAsset(asset)}
+                    className="w-14 h-14 rounded-lg bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex flex-col items-center justify-center text-sky-600 dark:text-sky-400 font-bold text-[10px] shrink-0 hover:bg-sky-100 dark:hover:bg-sky-900/50 transition cursor-pointer"
+                    title="Klik untuk pratinjau dokumen PDF"
+                  >
+                    <AdminIcon name="file" className="h-5 w-5 mb-0.5" />
+                    <span>PDF</span>
+                  </button>
                 ) : (
                   <div className="w-14 h-14 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 font-bold text-xs shrink-0">
                     {asset.detected_mime_type.split("/")[1]?.toUpperCase().substring(0, 4) || "FILE"}
@@ -197,6 +208,15 @@ export function CubaMediaTable({
                   >
                     {canUpload ? "Kelola" : "Lihat"}
                   </Link>
+                  {asset.detected_mime_type === "application/pdf" && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPdfAsset(asset)}
+                      className="font-bold text-sky-700 dark:text-sky-400 hover:underline"
+                    >
+                      Pratinjau
+                    </button>
+                  )}
                   {asset.status === "active" && (
                     <a
                       href={`/api/bff/media/${asset.id}/content`}
@@ -213,6 +233,13 @@ export function CubaMediaTable({
           );
         })}
       </AdminDataTable>
+
+      <PdfViewerModal
+        isOpen={Boolean(previewPdfAsset)}
+        assetId={previewPdfAsset?.id || null}
+        filename={previewPdfAsset?.display_filename || previewPdfAsset?.original_filename}
+        onClose={() => setPreviewPdfAsset(null)}
+      />
     </div>
   );
 }

@@ -205,9 +205,15 @@ func TestListCourses_Filters(t *testing.T) {
 
 func TestMyCourses(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if r.Form.Get("wsfunction") != "local_temanbelajar_get_user_courses" || r.Form.Get("userid") != "12" {
+			t.Errorf("incorrect learner progress contract: %s", r.Form.Get("wsfunction"))
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`[
-			{"id": 2, "shortname": "course 1", "progress": 50.5, "completed": false}
+			{"id": 2, "shortname": "course 1", "lastaccess": 1780000000, "progress": 50.5, "completed": false},
+			{"id": 3, "progress": null, "completed": false},
+			{"id": 4, "progress": 100, "completed": false}
 		]`))
 	}))
 	defer server.Close()
@@ -218,11 +224,14 @@ func TestMyCourses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(courses) != 1 {
-		t.Errorf("expected 1 course, got %d", len(courses))
+	if len(courses) != 3 {
+		t.Fatalf("expected 3 courses, got %d", len(courses))
 	}
 	if *courses[0].Progress != 50.5 {
 		t.Errorf("expected 50.5 progress, got %f", *courses[0].Progress)
+	}
+	if courses[0].LastAccess == nil || *courses[0].LastAccess != 1780000000 || courses[1].Progress != nil || courses[2].Completed {
+		t.Fatal("last access, unknown progress and formal completion must be preserved")
 	}
 }
 
@@ -365,4 +374,3 @@ func TestEnrolUser_Error(t *testing.T) {
 		t.Fatalf("expected error from EnrolUser, got nil")
 	}
 }
-

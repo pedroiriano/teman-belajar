@@ -2,6 +2,7 @@ package coursereview
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strings"
 	"time"
@@ -9,12 +10,17 @@ import (
 	"github.com/google/uuid"
 )
 
-type Service struct {
-	repo Repository
+type EnrollmentChecker interface {
+	IsUserEnrolledInProgram(ctx context.Context, userSubject, programSlug string) (bool, error)
 }
 
-func NewService(repo Repository) *Service {
-	return &Service{repo: repo}
+type Service struct {
+	repo              Repository
+	enrollmentChecker EnrollmentChecker
+}
+
+func NewService(repo Repository, enrollmentChecker EnrollmentChecker) *Service {
+	return &Service{repo: repo, enrollmentChecker: enrollmentChecker}
 }
 
 func (s *Service) GetPublicReviews(ctx context.Context, slug string, filter ListFilter) (*ListResult, error) {
@@ -88,12 +94,26 @@ func (s *Service) SubmitReview(ctx context.Context, userSubject, authorName, slu
 		return nil, ErrProgramNotFound
 	}
 
+	if s.enrollmentChecker != nil {
+		enrolled, err := s.enrollmentChecker.IsUserEnrolledInProgram(ctx, userSubject, slug)
+		if err != nil {
+			return nil, err
+		}
+		if !enrolled {
+			return nil, ErrNotEnrolled
+		}
+	}
+
 	displayName := strings.TrimSpace(authorName)
 	if displayName == "" {
 		displayName = "Pembelajar Teman Belajar"
 	}
 
-	existing, _ := s.repo.GetByUserAndSlug(ctx, userSubject, slug)
+	existing, err := s.repo.GetByUserAndSlug(ctx, userSubject, slug)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	status := StatusPublished
 	reviewID := uuid.New().String()
 	now := time.Now().UTC()
 	createdAt := now
@@ -101,6 +121,7 @@ func (s *Service) SubmitReview(ctx context.Context, userSubject, authorName, slu
 	if existing != nil {
 		reviewID = existing.ID
 		createdAt = existing.CreatedAt
+		status = existing.Status
 	}
 
 	review := &Review{
@@ -112,7 +133,7 @@ func (s *Service) SubmitReview(ctx context.Context, userSubject, authorName, slu
 		Rating:      input.Rating,
 		Title:       input.Title,
 		Content:     input.Content,
-		Status:      StatusPublished,
+		Status:      status,
 		CreatedAt:   createdAt,
 		UpdatedAt:   now,
 	}

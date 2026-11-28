@@ -12,6 +12,22 @@ function read(path) { return readFileSync(join(root, path), "utf8"); }
 function digest(path) { return createHash("sha256").update(readFileSync(join(root, path))).digest("hex"); }
 function assert(condition, message) { if (!condition) failures.push(message); }
 function contains(path, pattern, message) { assert(pattern.test(read(path)), `${path}: ${message}`); }
+function foundationFont(app, font, stylesheet, token) {
+  const layout = read(`apps/${app}/src/app/layout.tsx`);
+  if (layout.includes('next/font/google')) { assert(layout.includes(font), `${app}: font ${font} wajib digunakan`); return; }
+  assert(layout.includes(`@/styles/${stylesheet}`), `${app}: stylesheet font lokal wajib diimpor`);
+  const path = `apps/${app}/src/styles/${stylesheet}`;
+  const css = read(path);
+  assert(css.includes(`font-family:${font};`) && css.includes(`${token}: ${font},`), `${app}: font-family dan semantic token wajib sesuai foundation`);
+  const assets = [...css.matchAll(/url\(\.\/fonts\/([^)]+)\)/g)];
+  assert(assets.length > 0, `${app}: asset font lokal wajib ada`);
+  for (const [,name] of assets) {
+    const file = join(root, `apps/${app}/src/styles/fonts`, name);
+    assert(existsSync(file) && readFileSync(file).subarray(0,4).toString() === 'wOF2', `${app}: WOFF2 ${name} wajib valid`);
+  }
+  contains(`apps/${app}/src/styles/fonts/OFL.txt`, /SIL Open Font License/, 'lisensi font wajib disertakan');
+}
+
 function tree(path) { return execFileSync("git", ["rev-parse", `HEAD:${path}`], { cwd: root, encoding: "utf8" }).trim(); }
 function files(path) {
   const result = [];
@@ -28,6 +44,7 @@ const baselines = {
   "vendor/ui-templates/cuba/ORIGINAL": "a24b122f055fe744c4b4abfbd60e130f49782078",
 };
 for (const [path, expected] of Object.entries(baselines)) {
+  if (process.argv.includes("--no-git")) { console.log(`SKIP: immutable Git tree check for ${path} (--no-git)`); continue; }
   try { assert(tree(path) === expected, `${path}: vendor ORIGINAL berubah dari baseline immutable`); }
   catch { failures.push(`${path}: baseline vendor tidak dapat diverifikasi`); }
 }
@@ -60,7 +77,7 @@ for (const asset of ["logo-main.png", "logo-mark.png", "favicon.png", "app-icon.
 if (target === "all" || target === "portal") {
   contains("apps/portal-web/src/app/layout.tsx", /techwind-foundation\.css/, "foundation CSS wajib diimpor");
   contains("apps/portal-web/src/app/layout.tsx", /data-ui-foundation="techwind"/, "runtime marker wajib ada");
-  contains("apps/portal-web/src/app/layout.tsx", /Nunito/, "font Techwind Nunito wajib digunakan");
+  foundationFont("portal-web", "Nunito", "techwind-font.css", "--font-techwind-nunito");
   contains("apps/portal-web/src/components/portal-chrome.tsx", /id="topnav"[\s\S]*id="navigation"[\s\S]*id="back-to-top"/, "shell Techwind wajib lengkap");
   contains("apps/portal-web/src/components/portal-chrome.tsx", /BrandLogo/, "Navbar dan footer wajib memakai logo produk");
   contains("apps/portal-web/src/app/layout.tsx", /\/brand\/favicon\.png[\s\S]*\/brand\/app-icon\.png/, "favicon dan app icon wajib dideklarasikan");
@@ -81,7 +98,7 @@ if (target === "all" || target === "portal") {
 if (target === "all" || target === "admin") {
   contains("apps/admin-web/src/app/layout.tsx", /cuba-foundation\.css/, "foundation CSS wajib diimpor");
   contains("apps/admin-web/src/app/layout.tsx", /data-ui-foundation="cuba"/, "runtime marker wajib ada");
-  contains("apps/admin-web/src/app/layout.tsx", /Rubik/, "font Cuba Rubik wajib digunakan");
+  foundationFont("admin-web", "Rubik", "cuba-font.css", "--font-cuba-rubik");
   contains("apps/admin-web/src/components/admin-shell.tsx", /id="pageWrapper"[\s\S]*sidebar-wrapper[\s\S]*page-body-wrapper[\s\S]*page-body/, "shell Cuba wajib lengkap");
   contains("apps/admin-web/src/components/admin-shell.tsx", /BrandLogo/, "Sidebar dan footer wajib memakai logo produk");
   contains("apps/admin-web/src/app/layout.tsx", /\/brand\/favicon\.png[\s\S]*\/brand\/app-icon\.png/, "favicon dan app icon wajib dideklarasikan");

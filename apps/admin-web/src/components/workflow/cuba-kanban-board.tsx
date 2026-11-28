@@ -1,10 +1,12 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminDataTable } from "@/components/admin-data-table";
 import { AdminClientPagination } from "@/components/admin-pagination";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import type { WorkflowItem, WorkflowColumn } from "@/types/workflow";
 
 interface CubaKanbanBoardProps {
@@ -85,7 +87,7 @@ const moduleHrefs: Record<string, (id: string) => string> = {
 };
 
 export function CubaKanbanBoard({ initialItems }: CubaKanbanBoardProps) {
-  const [items] = useState<WorkflowItem[]>(initialItems);
+  const items = initialItems;
   const [moduleFilter, setModuleFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [viewMode, setViewMode] = useState<"board" | "list">("board");
@@ -159,12 +161,9 @@ export function CubaKanbanBoard({ initialItems }: CubaKanbanBoardProps) {
   const isAllSelected = paginatedListItems.length > 0 && paginatedListItems.every((it) => selectedListKeys.has(`${it.module}-${it.id}`));
   const isSomeSelected = selectedListKeys.size > 0 && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedListKeys(new Set(paginatedListItems.map((it) => `${it.module}-${it.id}`)));
-    } else {
-      setSelectedListKeys(new Set());
-    }
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? paginatedListItems.map((it) => `${it.module}-${it.id}`);
+    setSelectedListKeys(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (key: string) => {
@@ -175,7 +174,7 @@ export function CubaKanbanBoard({ initialItems }: CubaKanbanBoardProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Control Toolbar */}
       <div className="admin-card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
@@ -196,27 +195,27 @@ export function CubaKanbanBoard({ initialItems }: CubaKanbanBoardProps) {
             />
           </div>
 
-          <label className="text-xs">
-            <span className="sr-only">Filter Modul</span>
-            <select
-              className="admin-input !h-9 !w-auto !py-1 text-xs"
+          <div className="w-56 text-xs">
+            <CubaSelect2
+              id="kanban-module-filter"
               value={moduleFilter}
-              onChange={(e) => {
-                setModuleFilter(e.target.value);
+              onChange={(val) => {
+                setModuleFilter(val);
                 setListPage(1);
               }}
-              aria-label="Filter berdasarkan modul"
-            >
-              <option value="all">Semua Modul ({items.length})</option>
-              <option value="knowledge">Pusat Pengetahuan</option>
-              <option value="news">Berita</option>
-              <option value="announcements">Pengumuman</option>
-              <option value="faqs">FAQ</option>
-              <option value="microlearning">Microlearning</option>
-              <option value="training">Program Pelatihan</option>
-              <option value="learning_paths">Jalur Belajar</option>
-            </select>
-          </label>
+              options={[
+                { value: "all", label: `Semua Modul (${items.length})` },
+                { value: "knowledge", label: "Pusat Pengetahuan" },
+                { value: "news", label: "Berita" },
+                { value: "announcements", label: "Pengumuman" },
+                { value: "faqs", label: "FAQ" },
+                { value: "microlearning", label: "Microlearning" },
+                { value: "training", label: "Program Pelatihan" },
+                { value: "learning_paths", label: "Jalur Belajar" },
+              ]}
+              clearable={false}
+            />
+          </div>
         </div>
 
         {/* View Mode Switcher */}
@@ -253,71 +252,98 @@ export function CubaKanbanBoard({ initialItems }: CubaKanbanBoardProps) {
 
       {/* Mode 1: Kanban Board View */}
       {viewMode === "board" ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="min-w-0">
+          <div
+            role="region"
+            aria-label="Papan alur kerja"
+            className="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-5"
+          >
           {columnsData.map((col) => (
             <div
               key={col.id}
-              className="flex flex-col rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-900/30"
+              className="flex min-w-0 flex-col rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-900/30"
             >
               {/* Column Header */}
-              <div className={`border-t-4 ${col.accentClass} pb-3 pt-2`}>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">{col.title}</h3>
+              <div className={`min-h-28 border-t-4 ${col.accentClass} pb-3 pt-3`}>
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="min-w-0 break-words text-sm font-black text-slate-900 dark:text-white">{col.title}</h3>
                   <span
-                    className={`grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-black ${col.badgeClass}`}
+                    className={`grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-1.5 text-xs font-black ${col.badgeClass}`}
                   >
                     {col.count}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">{col.description}</p>
+                <p className="mt-2 text-xs leading-relaxed text-[var(--admin-muted)]">{col.description}</p>
               </div>
 
               {/* Cards Container */}
-              <div className="mt-2 flex-1 space-y-3">
+              <div className="mt-2 min-w-0 space-y-3">
                 {col.items.length === 0 ? (
-                  <div className="grid h-36 place-items-center rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400 dark:border-slate-800">
+                  <div className="grid min-h-36 place-items-center rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs leading-relaxed text-[var(--admin-muted)] dark:border-slate-800">
                     {col.emptyText}
                   </div>
                 ) : (
                   col.items.map((item) => {
                     const modLabel = moduleLabels[item.module] || item.module;
-                    const badgeClass = moduleBadgeClasses[item.module] || "bg-slate-100 text-slate-700";
+                    const badgeClass = moduleBadgeClasses[item.module] || "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
                     const hrefBuilder = moduleHrefs[item.module] || (() => `/dashboard`);
                     const href = hrefBuilder(item.id);
-                    const formattedDate = new Date(item.updated_at).toLocaleDateString("id-ID", {
+                    const updatedAt = new Date(item.updated_at);
+                    const hasDate = Number.isFinite(updatedAt.getTime());
+                    const formattedDate = hasDate ? updatedAt.toLocaleDateString("id-ID", {
                       day: "numeric",
                       month: "short",
-                    });
+                      year: "numeric",
+                    }) : "Belum tersedia";
+                    const author = item.author.trim() || "Sistem";
+                    const authorLabel = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(author)
+                      ? `ID akun: ${author.slice(0, 8)}…`
+                      : author;
 
                     return (
                       <article
                         key={`${item.module}-${item.id}`}
-                        className="admin-card p-4 transition hover:-translate-y-0.5 hover:shadow-md"
+                        className="admin-card flex min-w-0 flex-col gap-3 !p-4 transition hover:shadow-md"
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-2">
                           <span
-                            className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${badgeClass}`}
+                            className={`inline-block max-w-full break-words rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wider ${badgeClass}`}
                           >
                             {modLabel}
                           </span>
-                          <span className="text-[10px] text-slate-400">ID: {item.id.slice(0, 6)}</span>
+                          <p className="text-[11px] text-[var(--admin-muted)]" title={item.id}>
+                            ID konten: <span className="font-mono">{item.id.slice(0, 8)}</span>
+                          </p>
                         </div>
 
-                        <h4 className="mt-2.5 line-clamp-2 text-xs font-bold leading-5 text-slate-900 dark:text-white">
+                        <h4 className="min-w-0 break-words text-sm font-bold leading-relaxed text-[var(--admin-ink)] [overflow-wrap:anywhere]">
                           {item.title}
                         </h4>
 
-                        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800">
-                          <span className="truncate max-w-[110px]">{item.author || "Sistem"}</span>
-                          <span>{formattedDate}</span>
-                        </div>
+                        <dl className="space-y-3 border-t border-[var(--admin-border)] pt-3 text-xs">
+                          <div className="min-w-0">
+                            <dt className="flex items-center gap-1.5 text-[var(--admin-muted)]">
+                              <AdminIcon name="user" className="h-3.5 w-3.5 shrink-0" /> Penanggung jawab
+                            </dt>
+                            <dd className="mt-1 break-words font-medium text-[var(--admin-ink)] [overflow-wrap:anywhere]" title={author}>{authorLabel}</dd>
+                          </div>
+                          <div>
+                            <dt className="flex items-center gap-1.5 text-[var(--admin-muted)]">
+                              <AdminIcon name="calendar" className="h-3.5 w-3.5 shrink-0" /> Diperbarui
+                            </dt>
+                            <dd className="mt-1 font-medium text-[var(--admin-ink)]">
+                              {hasDate ? <time dateTime={item.updated_at}>{formattedDate}</time> : formattedDate}
+                            </dd>
+                          </div>
+                        </dl>
 
-                        <div className="mt-3">
+                        <div className="mt-auto pt-1">
                           <Link
                             href={href}
-                            className="inline-flex w-full items-center justify-center rounded-lg border border-slate-200 bg-white py-1.5 text-xs font-bold text-sky-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-sky-400 dark:hover:bg-slate-700"
+                            aria-label={`Buka modul ${modLabel}: ${item.title}`}
+                            className="admin-button-secondary flex min-h-10 w-full items-center justify-center gap-2 !px-3 !py-2 text-xs"
                           >
-                            Buka modul <AdminIcon name="arrow" className="ml-1 h-3 w-3" />
+                            Buka modul <AdminIcon name="arrow" className="h-3.5 w-3.5 shrink-0" />
                           </Link>
                         </div>
                       </article>
@@ -327,6 +353,7 @@ export function CubaKanbanBoard({ initialItems }: CubaKanbanBoardProps) {
               </div>
             </div>
           ))}
+          </div>
         </div>
       ) : (
         /* Mode 2: Alternative List/Table View */

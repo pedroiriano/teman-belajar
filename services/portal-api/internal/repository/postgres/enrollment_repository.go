@@ -23,17 +23,25 @@ func (r *EnrollmentRepository) Create(ctx context.Context, e *enrollment.Enrollm
 	if e.ID == "" {
 		e.ID = uuid.NewString()
 	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := prepareEnrollmentCreate(ctx, tx, e); err != nil {
+		return err
+	}
 	query := `
-		INSERT INTO training_program_enrollments (
+        INSERT INTO training_program_enrollments (
 			id, user_subject, user_name, user_email,
 			program_slug, program_title, cohort_id, cohort_label,
 			status, notes, rejection_reason, applied_at,
-			confirmed_at, confirmed_by, created_at, updated_at
+			confirmed_at, confirmed_by, created_at, updated_at, override_reason
 		) VALUES (
 			$1::uuid, $2, $3, $4,
 			$5, $6, $7, $8,
 			$9, $10, $11, $12,
-			$13, $14, $15, $16
+			$13, $14, $15, $16, $17
 		)
 	`
 	var cohortID any = nil
@@ -46,114 +54,28 @@ func (r *EnrollmentRepository) Create(ctx context.Context, e *enrollment.Enrollm
 		confirmedBy = e.ConfirmedBy
 	}
 
-	_, err := r.db.ExecContext(
+	_, err = tx.ExecContext(
 		ctx, query,
 		e.ID, e.UserSubject, e.UserName, e.UserEmail,
 		e.ProgramSlug, e.ProgramTitle, cohortID, e.CohortLabel,
 		string(e.Status), e.Notes, e.RejectionReason, e.AppliedAt,
-		e.ConfirmedAt, confirmedBy, e.CreatedAt, e.UpdatedAt,
+		e.ConfirmedAt, confirmedBy, e.CreatedAt, e.UpdatedAt, e.OverrideReason,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (r *EnrollmentRepository) GetByID(ctx context.Context, id string) (*enrollment.Enrollment, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, enrollment.ErrNotFound
 	}
-
-	query := `
-		SELECT 
-			id::text, user_subject, user_name, user_email,
-			program_slug, program_title, cohort_id::text, cohort_label,
-			status, notes, rejection_reason, applied_at,
-			confirmed_at, confirmed_by, created_at, updated_at
-		FROM training_program_enrollments
-		WHERE id = $1::uuid
-	`
-	var e enrollment.Enrollment
-	var cohortID, notes, rejectionReason, confirmedBy sql.NullString
-	var confirmedAt sql.NullTime
-
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
-		&e.ID, &e.UserSubject, &e.UserName, &e.UserEmail,
-		&e.ProgramSlug, &e.ProgramTitle, &cohortID, &e.CohortLabel,
-		&e.Status, &notes, &rejectionReason, &e.AppliedAt,
-		&confirmedAt, &confirmedBy, &e.CreatedAt, &e.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, enrollment.ErrNotFound
-		}
-		return nil, err
-	}
-
-	if cohortID.Valid {
-		val := cohortID.String
-		e.CohortID = &val
-	}
-	if notes.Valid {
-		e.Notes = notes.String
-	}
-	if rejectionReason.Valid {
-		e.RejectionReason = rejectionReason.String
-	}
-	if confirmedAt.Valid {
-		e.ConfirmedAt = &confirmedAt.Time
-	}
-	if confirmedBy.Valid {
-		e.ConfirmedBy = confirmedBy.String
-	}
-
-	return &e, nil
+	return scanEnrollmentRow(r.db.QueryRowContext(ctx, `SELECT `+enrollmentSelectionCols+` FROM training_program_enrollments WHERE id = $1::uuid`, id))
 }
 
 func (r *EnrollmentRepository) GetByUserAndProgram(ctx context.Context, userSubject, programSlug string) (*enrollment.Enrollment, error) {
-	query := `
-		SELECT 
-			id::text, user_subject, user_name, user_email,
-			program_slug, program_title, cohort_id::text, cohort_label,
-			status, notes, rejection_reason, applied_at,
-			confirmed_at, confirmed_by, created_at, updated_at
-		FROM training_program_enrollments
-		WHERE user_subject = $1 AND program_slug = $2
-		ORDER BY applied_at DESC
-		LIMIT 1
-	`
-	var e enrollment.Enrollment
-	var cohortID, notes, rejectionReason, confirmedBy sql.NullString
-	var confirmedAt sql.NullTime
-
-	err := r.db.QueryRowContext(ctx, query, userSubject, programSlug).Scan(
-		&e.ID, &e.UserSubject, &e.UserName, &e.UserEmail,
-		&e.ProgramSlug, &e.ProgramTitle, &cohortID, &e.CohortLabel,
-		&e.Status, &notes, &rejectionReason, &e.AppliedAt,
-		&confirmedAt, &confirmedBy, &e.CreatedAt, &e.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return nil, enrollment.ErrNotFound
-		}
-		return nil, err
-	}
-
-	if cohortID.Valid {
-		val := cohortID.String
-		e.CohortID = &val
-	}
-	if notes.Valid {
-		e.Notes = notes.String
-	}
-	if rejectionReason.Valid {
-		e.RejectionReason = rejectionReason.String
-	}
-	if confirmedAt.Valid {
-		e.ConfirmedAt = &confirmedAt.Time
-	}
-	if confirmedBy.Valid {
-		e.ConfirmedBy = confirmedBy.String
-	}
-
-	return &e, nil
+	return scanEnrollmentRow(r.db.QueryRowContext(ctx, `SELECT `+enrollmentSelectionCols+` FROM training_program_enrollments WHERE user_subject = $1 AND program_slug = $2 ORDER BY applied_at DESC LIMIT 1`, userSubject, programSlug))
 }
 
 func (r *EnrollmentRepository) UpdateStatus(ctx context.Context, id string, status enrollment.Status, confirmedBy string, rejectionReason string) (*enrollment.Enrollment, error) {
@@ -161,6 +83,9 @@ func (r *EnrollmentRepository) UpdateStatus(ctx context.Context, id string, stat
 		return nil, enrollment.ErrNotFound
 	}
 
+	if status == enrollment.StatusConfirmed {
+		return nil, enrollment.ErrInvalidStatus
+	}
 	var query string
 	var args []any
 
@@ -172,12 +97,12 @@ func (r *EnrollmentRepository) UpdateStatus(ctx context.Context, id string, stat
 				confirmed_by = $1,
 				confirmed_at = NOW(),
 				updated_at = NOW()
-			WHERE id = $2::uuid
+			WHERE id = $2::uuid AND status='pending' AND sync_state='not_started'
 			RETURNING
 				id::text, user_subject, user_name, user_email,
 				program_slug, program_title, cohort_id::text, cohort_label,
 				status, notes, rejection_reason, applied_at,
-				confirmed_at, confirmed_by, created_at, updated_at
+				confirmed_at, confirmed_by, created_at, updated_at, override_reason, sync_state
 		`
 		args = []any{confirmedBy, id}
 	case enrollment.StatusRejected:
@@ -186,12 +111,12 @@ func (r *EnrollmentRepository) UpdateStatus(ctx context.Context, id string, stat
 			SET status = 'rejected',
 				rejection_reason = $1,
 				updated_at = NOW()
-			WHERE id = $2::uuid
+			WHERE id = $2::uuid AND status='pending' AND sync_state='not_started'
 			RETURNING
 				id::text, user_subject, user_name, user_email,
 				program_slug, program_title, cohort_id::text, cohort_label,
 				status, notes, rejection_reason, applied_at,
-				confirmed_at, confirmed_by, created_at, updated_at
+				confirmed_at, confirmed_by, created_at, updated_at, override_reason, sync_state
 		`
 		args = []any{rejectionReason, id}
 	default:
@@ -199,12 +124,12 @@ func (r *EnrollmentRepository) UpdateStatus(ctx context.Context, id string, stat
 			UPDATE training_program_enrollments
 			SET status = $1,
 				updated_at = NOW()
-			WHERE id = $2::uuid
+			WHERE id = $2::uuid AND status='pending' AND sync_state='not_started'
 			RETURNING
 				id::text, user_subject, user_name, user_email,
 				program_slug, program_title, cohort_id::text, cohort_label,
 				status, notes, rejection_reason, applied_at,
-				confirmed_at, confirmed_by, created_at, updated_at
+				confirmed_at, confirmed_by, created_at, updated_at, override_reason, sync_state
 		`
 		args = []any{string(status), id}
 	}
@@ -217,10 +142,13 @@ func (r *EnrollmentRepository) UpdateStatus(ctx context.Context, id string, stat
 		&e.ID, &e.UserSubject, &e.UserName, &e.UserEmail,
 		&e.ProgramSlug, &e.ProgramTitle, &cohortID, &e.CohortLabel,
 		&e.Status, &notes, &dbRejectionReason, &e.AppliedAt,
-		&confirmedAt, &dbConfirmedBy, &e.CreatedAt, &e.UpdatedAt,
+		&confirmedAt, &dbConfirmedBy, &e.CreatedAt, &e.UpdatedAt, &e.OverrideReason, &e.SyncState,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
+			if _, lookupErr := r.GetByID(ctx, id); lookupErr == nil {
+				return nil, enrollment.ErrInvalidStatus
+			}
 			return nil, enrollment.ErrNotFound
 		}
 		return nil, err
@@ -313,11 +241,7 @@ func (r *EnrollmentRepository) List(ctx context.Context, filter enrollment.Filte
 	offset := (filter.Page - 1) * filter.PageSize
 	// #nosec G201 -- whereSQL uses internal static conditions and query values are bound via args
 	listSQL := fmt.Sprintf(`
-		SELECT 
-			id::text, user_subject, user_name, user_email,
-			program_slug, program_title, cohort_id::text, cohort_label,
-			status, notes, rejection_reason, applied_at,
-			confirmed_at, confirmed_by, created_at, updated_at
+		SELECT `+enrollmentSelectionCols+`
 		FROM training_program_enrollments
 		WHERE %s
 		ORDER BY applied_at DESC
@@ -333,37 +257,11 @@ func (r *EnrollmentRepository) List(ctx context.Context, filter enrollment.Filte
 
 	var results []enrollment.Enrollment
 	for rows.Next() {
-		var e enrollment.Enrollment
-		var cohortID, notes, rejectionReason, confirmedBy sql.NullString
-		var confirmedAt sql.NullTime
-
-		if err := rows.Scan(
-			&e.ID, &e.UserSubject, &e.UserName, &e.UserEmail,
-			&e.ProgramSlug, &e.ProgramTitle, &cohortID, &e.CohortLabel,
-			&e.Status, &notes, &rejectionReason, &e.AppliedAt,
-			&confirmedAt, &confirmedBy, &e.CreatedAt, &e.UpdatedAt,
-		); err != nil {
+		item, err := scanEnrollmentRow(rows)
+		if err != nil {
 			return nil, 0, metrics, err
 		}
-
-		if cohortID.Valid {
-			val := cohortID.String
-			e.CohortID = &val
-		}
-		if notes.Valid {
-			e.Notes = notes.String
-		}
-		if rejectionReason.Valid {
-			e.RejectionReason = rejectionReason.String
-		}
-		if confirmedAt.Valid {
-			e.ConfirmedAt = &confirmedAt.Time
-		}
-		if confirmedBy.Valid {
-			e.ConfirmedBy = confirmedBy.String
-		}
-
-		results = append(results, e)
+		results = append(results, *item)
 	}
 
 	if err := rows.Err(); err != nil {
@@ -375,4 +273,26 @@ func (r *EnrollmentRepository) List(ctx context.Context, filter enrollment.Filte
 	}
 
 	return results, total, metrics, nil
+}
+
+func (r *EnrollmentRepository) CountConfirmedByCohort(ctx context.Context, cohortID string) (int, error) {
+	if _, err := uuid.Parse(cohortID); err != nil {
+		return 0, enrollment.ErrCohortNotFound
+	}
+	query := `SELECT COUNT(*) FROM training_program_enrollments WHERE cohort_id = $1::uuid AND status = 'confirmed'`
+	var count int
+	err := r.db.QueryRowContext(ctx, query, cohortID).Scan(&count)
+	return count, err
+}
+
+func (r *EnrollmentRepository) IsUserEnrolledInProgram(ctx context.Context, userSubject, programSlug string) (bool, error) {
+	query := `
+		SELECT EXISTS(
+			SELECT 1 FROM training_program_enrollments 
+			WHERE user_subject = $1 AND program_slug = $2 AND status = 'confirmed'
+		)
+	`
+	var enrolled bool
+	err := r.db.QueryRowContext(ctx, query, userSubject, programSlug).Scan(&enrolled)
+	return enrolled, err
 }

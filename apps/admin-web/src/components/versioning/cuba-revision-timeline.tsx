@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AdminIcon } from "@/components/admin-icon";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import type { ContentRevision } from "@/types/content-versioning";
 
 interface CubaRevisionTimelineProps {
@@ -42,38 +43,40 @@ export function CubaRevisionTimeline({
             Pilih Versi untuk Dibandingkan:
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
-            <span>Dasar (Asal):</span>
-            <select
-              value={selectedBaseRev}
-              onChange={(e) => onSelectBaseRev(Number(e.target.value))}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            >
-              {revisions.map((rev) => (
-                <option key={`base-${rev.revisionNo}`} value={rev.revisionNo}>
-                  Revisi #{rev.revisionNo} {rev.isCurrent ? "(Aktif)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-slate-600 dark:text-slate-300 shrink-0">Dasar (Asal):</span>
+            <div className="w-44">
+              <CubaSelect2
+                id="select-base-revision"
+                value={String(selectedBaseRev)}
+                onChange={(val) => onSelectBaseRev(Number(val))}
+                options={revisions.map((rev) => ({
+                  value: String(rev.revisionNo),
+                  label: `Revisi #${rev.revisionNo} ${rev.isCurrent ? "(Aktif)" : ""}`,
+                }))}
+                clearable={false}
+              />
+            </div>
+          </div>
 
           <span className="text-slate-400 dark:text-slate-500">&rarr;</span>
 
-          <label className="flex items-center gap-1.5 font-medium text-slate-600 dark:text-slate-300">
-            <span>Tujuan:</span>
-            <select
-              value={selectedCompareRev}
-              onChange={(e) => onSelectCompareRev(Number(e.target.value))}
-              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            >
-              {revisions.map((rev) => (
-                <option key={`comp-${rev.revisionNo}`} value={rev.revisionNo}>
-                  Revisi #{rev.revisionNo} {rev.isCurrent ? "(Aktif)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-slate-600 dark:text-slate-300 shrink-0">Tujuan:</span>
+            <div className="w-44">
+              <CubaSelect2
+                id="select-compare-revision"
+                value={String(selectedCompareRev)}
+                onChange={(val) => onSelectCompareRev(Number(val))}
+                options={revisions.map((rev) => ({
+                  value: String(rev.revisionNo),
+                  label: `Revisi #${rev.revisionNo} ${rev.isCurrent ? "(Aktif)" : ""}`,
+                }))}
+                clearable={false}
+              />
+            </div>
+          </div>
         </div>
       </div>
 

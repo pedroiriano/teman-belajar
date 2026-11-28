@@ -8,19 +8,24 @@
 
 | Semantic token | Light | Dark |
 |---|---|---|
-| `portal-primary` | `#0f766e` | `#2dd4bf` |
-| `portal-primary-hover` | `#115e59` | `#5eead4` |
-| `portal-ink` | `#102a43` | `#f8fafc` |
-| `portal-copy` | `#475569` | `#cbd5e1` |
-| `portal-muted` | `#64748b` | `#94a3b8` |
-| `portal-surface` | `#f8fafc` | `#0f172a` |
-| `portal-panel` | `#ffffff` | `#111827` |
-| `portal-panel-muted` | `#f1f5f9` | `#1e293b` |
-| `portal-border` | `#d9e2ec` | `#334155` |
-| `portal-accent` | `#f59e0b` | `#f59e0b` |
+| `portal-primary` | `#0f766e` | `#14b8a6` |
+| `portal-primary-hover` | `#115e59` | `#2dd4bf` |
+| `portal-ink` | `#0f172a` | `#f8fafc` |
+| `portal-copy` | `#334155` | `#cbd5e1` |
+| `portal-muted` | `#475569` | `#94a3b8` |
+| `portal-surface` | `#f8fafc` | `#090e17` |
+| `portal-panel` | `#ffffff` | `#111a2e` |
+| `portal-panel-muted` | `#f1f5f9` | `#1a263f` |
+| `portal-border` | `#e2e8f0` | `#223049` |
+| `portal-accent` | `#0284c7` | `#38bdf8` |
 
 Large surface radius: `1rem` to `1.5rem`. Dark surfaces follow the Techwind
 `slate-900`/`slate-800` hierarchy; they must not use Cuba card variables.
+
+White-text action backgrounds remain `#0f766e` in both themes (5.47:1),
+including compatibility aliases for `bg-primary` and `bg-teal-500/600`.
+The brighter dark primary token is suitable for emphasis/focus on dark surfaces.
+Muted light text is `#475569` to remain readable on inset/card backgrounds.
 
 ### Admin / Backoffice (Cuba runtime foundation)
 
@@ -36,7 +41,7 @@ Large surface radius: `1rem` to `1.5rem`. Dark surfaces follow the Techwind
 | `admin-ink` | `#1e293b` | `#f1f5f9` |
 | `admin-copy` | `#475569` | `#cbd5e1` |
 | `admin-muted` | `#475569` | `#a8a9ad` |
-| `admin-surface` | `#f6f7fb` | `#1d1e26` |
+| `admin-surface` | `#f5f7fb` | `#1d1e26` |
 | `admin-panel` | `#ffffff` | `#262932` |
 | `admin-panel-muted` | `#f8fafc` | `#323846` |
 | `admin-border` | `#e2e8f0` | `#374558` |

@@ -119,6 +119,19 @@ func (h *MediaHandler) GetMediaContent(w http.ResponseWriter, r *http.Request) {
 
 	setMediaContentHeaders(w, content, true)
 	w.Header().Set("Cache-Control", "public, max-age=300, must-revalidate")
+	if content.ETag != "" {
+		w.Header().Set("ETag", content.ETag)
+		if match := strings.TrimSpace(r.Header.Get("If-None-Match")); match != "" && (match == content.ETag || match == "W/"+content.ETag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	if rs, ok := content.Reader.(io.ReadSeeker); ok {
+		w.Header().Set("Accept-Ranges", "bytes")
+		w.Header().Del("Content-Length")
+		http.ServeContent(w, r, content.DisplayFilename, content.ModTime, rs)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 
 	io.Copy(w, content.Reader) // #nosec G104 -- response writer error after commit is non-actionable in HTTP handler
@@ -251,6 +264,27 @@ func (h *MediaHandler) ArchiveMedia(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 }
+
+func (h *MediaHandler) GetMediaUsages(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := h.requireEditor(w, r); !ok {
+		return
+	}
+
+	summary, err := h.service.GetAssetUsages(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, media.ErrAssetNotFound) {
+			h.respondProblem(w, http.StatusNotFound, "Not Found", "Asset not found")
+			return
+		}
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"data": summary})
+}
+
 
 func (h *MediaHandler) AttachMediaUsage(w http.ResponseWriter, r *http.Request) {
 	mediaID := r.PathValue("id")

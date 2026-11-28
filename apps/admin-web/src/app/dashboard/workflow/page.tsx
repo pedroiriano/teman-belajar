@@ -1,3 +1,4 @@
+import { AdminDataError } from "@/components/admin-data-error";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
@@ -34,6 +35,7 @@ export default async function WorkflowPage() {
   }
 
   const result = await getWorkflowItemsAction();
+  if (!result.success) return <AdminDataError error={result.error || "Data belum tersedia"} status={result.status} />;
   const items = result.success ? result.data : [];
 
   const draftCount = items.filter((i) => i.status === "draft").length;

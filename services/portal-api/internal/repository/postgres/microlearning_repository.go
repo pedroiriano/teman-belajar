@@ -32,7 +32,7 @@ func (r *MicrolearningRepository) Create(ctx context.Context, item *microlearnin
 		return err
 	}
 	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO microlearning_items (id,slug,title,summary,body,format,duration_minutes,video_url,featured_media_id,status,version,seo_title,seo_description,indexable,published_at,created_at,created_by,updated_at,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),NULLIF($9,'')::uuid,$10,$11,$12,$13,$14,$15,$16,$17,$18,$17)`, item.ID, item.Slug, item.Title, item.Summary, item.Body, item.Format, item.DurationMinutes, item.VideoURL, item.FeaturedMediaID, item.Status, item.Version, item.SEOTitle, item.SEODescription, item.Indexable, item.PublishedAt, item.CreatedAt, nullableActor(actor), item.UpdatedAt)
+	_, err = tx.ExecContext(ctx, `INSERT INTO microlearning_items (id,slug,title,summary,body,format,duration_minutes,jp_credits,video_url,featured_media_id,status,version,seo_title,seo_description,indexable,published_at,created_at,created_by,updated_at,updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),NULLIF($10,'')::uuid,$11,$12,$13,$14,$15,$16,$17,$18,$19,$18)`, item.ID, item.Slug, item.Title, item.Summary, item.Body, item.Format, item.DurationMinutes, item.JPCredits, item.VideoURL, item.FeaturedMediaID, item.Status, item.Version, item.SEOTitle, item.SEODescription, item.Indexable, item.PublishedAt, item.CreatedAt, nullableActor(actor), item.UpdatedAt)
 	if err != nil {
 		return mapMicrolearningError(err)
 	}
@@ -48,7 +48,7 @@ func (r *MicrolearningRepository) Update(ctx context.Context, item *microlearnin
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `UPDATE microlearning_items SET slug=$1,title=$2,summary=$3,body=$4,format=$5,duration_minutes=$6,video_url=NULLIF($7,''),featured_media_id=NULLIF($8,'')::uuid,status=$9,version=$10,seo_title=$11,seo_description=$12,indexable=$13,published_at=$14,updated_at=$15,updated_by=$16 WHERE id=$17 AND version=$18`, item.Slug, item.Title, item.Summary, item.Body, item.Format, item.DurationMinutes, item.VideoURL, item.FeaturedMediaID, item.Status, item.Version, item.SEOTitle, item.SEODescription, item.Indexable, item.PublishedAt, item.UpdatedAt, nullableActor(actor), item.ID, expected)
+	result, err := tx.ExecContext(ctx, `UPDATE microlearning_items SET slug=$1,title=$2,summary=$3,body=$4,format=$5,duration_minutes=$6,jp_credits=$7,video_url=NULLIF($8,''),featured_media_id=NULLIF($9,'')::uuid,status=$10,version=$11,seo_title=$12,seo_description=$13,indexable=$14,published_at=$15,updated_at=$16,updated_by=$17 WHERE id=$18 AND version=$19`, item.Slug, item.Title, item.Summary, item.Body, item.Format, item.DurationMinutes, item.JPCredits, item.VideoURL, item.FeaturedMediaID, item.Status, item.Version, item.SEOTitle, item.SEODescription, item.Indexable, item.PublishedAt, item.UpdatedAt, nullableActor(actor), item.ID, expected)
 	if err != nil {
 		return mapMicrolearningError(err)
 	}
@@ -84,13 +84,18 @@ func replaceMicrolearningRelations(ctx context.Context, tx *sql.Tx, item *microl
 
 type microlearningScanner interface{ Scan(...any) error }
 
-const microlearningColumns = `id,slug,title,summary,body,format,duration_minutes,COALESCE(video_url,''),COALESCE(featured_media_id::text,''),status,version,seo_title,seo_description,indexable,published_at,created_at,updated_at`
+const microlearningColumns = `id,slug,title,summary,body,format,duration_minutes,jp_credits,COALESCE(video_url,''),COALESCE(featured_media_id::text,''),status,version,seo_title,seo_description,indexable,published_at,created_at,updated_at`
 
 func scanMicrolearning(s microlearningScanner) (*microlearning.Item, error) {
 	var x microlearning.Item
-	err := s.Scan(&x.ID, &x.Slug, &x.Title, &x.Summary, &x.Body, &x.Format, &x.DurationMinutes, &x.VideoURL, &x.FeaturedMediaID, &x.Status, &x.Version, &x.SEOTitle, &x.SEODescription, &x.Indexable, &x.PublishedAt, &x.CreatedAt, &x.UpdatedAt)
+	var jpCredits sql.NullFloat64
+	err := s.Scan(&x.ID, &x.Slug, &x.Title, &x.Summary, &x.Body, &x.Format, &x.DurationMinutes, &jpCredits, &x.VideoURL, &x.FeaturedMediaID, &x.Status, &x.Version, &x.SEOTitle, &x.SEODescription, &x.Indexable, &x.PublishedAt, &x.CreatedAt, &x.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, microlearning.ErrNotFound
+	}
+	if jpCredits.Valid {
+		v := jpCredits.Float64
+		x.JPCredits = &v
 	}
 	if x.FeaturedMediaID != "" {
 		x.FeaturedMediaURL = "/media/" + x.FeaturedMediaID
@@ -144,9 +149,9 @@ func (r *MicrolearningRepository) GetPublishedBySlug(ctx context.Context, slug s
 
 func (r *MicrolearningRepository) list(ctx context.Context, f microlearning.ListFilter, public bool) ([]microlearning.Item, int, error) {
 	const publicCountQuery = `SELECT count(*) FROM microlearning_items WHERE ($1='' OR title ILIKE $2 OR summary ILIKE $2) AND ($3='' OR format=$3) AND status='published' AND published_at IS NOT NULL AND published_at<=NOW()`
-	const publicListQuery = `SELECT id,slug,title,summary,body,format,duration_minutes,COALESCE(video_url,''),COALESCE(featured_media_id::text,''),status,version,seo_title,seo_description,indexable,published_at,created_at,updated_at FROM microlearning_items WHERE ($1='' OR title ILIKE $2 OR summary ILIKE $2) AND ($3='' OR format=$3) AND status='published' AND published_at IS NOT NULL AND published_at<=NOW() ORDER BY published_at DESC,title LIMIT $4 OFFSET $5`
+	const publicListQuery = `SELECT ` + microlearningColumns + ` FROM microlearning_items WHERE ($1='' OR title ILIKE $2 OR summary ILIKE $2) AND ($3='' OR format=$3) AND status='published' AND published_at IS NOT NULL AND published_at<=NOW() ORDER BY published_at DESC,title,id LIMIT $4 OFFSET $5`
 	const adminCountQuery = `SELECT count(*) FROM microlearning_items WHERE ($1='' OR title ILIKE $2 OR summary ILIKE $2) AND ($3='' OR format=$3) AND ($4='' OR status=$4)`
-	const adminListQuery = `SELECT id,slug,title,summary,body,format,duration_minutes,COALESCE(video_url,''),COALESCE(featured_media_id::text,''),status,version,seo_title,seo_description,indexable,published_at,created_at,updated_at FROM microlearning_items WHERE ($1='' OR title ILIKE $2 OR summary ILIKE $2) AND ($3='' OR format=$3) AND ($4='' OR status=$4) ORDER BY updated_at DESC LIMIT $5 OFFSET $6`
+	const adminListQuery = `SELECT ` + microlearningColumns + ` FROM microlearning_items WHERE ($1='' OR title ILIKE $2 OR summary ILIKE $2) AND ($3='' OR format=$3) AND ($4='' OR status=$4) ORDER BY updated_at DESC LIMIT $5 OFFSET $6`
 
 	status := f.Status
 	if status == "all" {
@@ -219,7 +224,7 @@ func (r *MicrolearningRepository) ValidateRelated(ctx context.Context, self stri
 
 func (r *MicrolearningRepository) UpsertProgress(ctx context.Context, user, id string, in microlearning.ProgressInput) (*microlearning.Progress, error) {
 	x := &microlearning.Progress{ItemID: id, ProgressPercent: in.ProgressPercent, PositionSeconds: in.PositionSeconds, Source: "portal", State: "editorial_activity", FormalCompletion: false}
-	err := r.db.QueryRowContext(ctx, `INSERT INTO microlearning_progress (user_subject,item_id,progress_percent,position_seconds) VALUES ($1,$2,$3,$4) ON CONFLICT (user_subject,item_id) DO UPDATE SET progress_percent=EXCLUDED.progress_percent,position_seconds=EXCLUDED.position_seconds,updated_at=CASE WHEN microlearning_progress.progress_percent=EXCLUDED.progress_percent AND microlearning_progress.position_seconds=EXCLUDED.position_seconds THEN microlearning_progress.updated_at ELSE NOW() END RETURNING updated_at`, user, id, in.ProgressPercent, in.PositionSeconds).Scan(&x.UpdatedAt)
+	err := r.db.QueryRowContext(ctx, `INSERT INTO microlearning_progress (user_subject,item_id,progress_percent,position_seconds) VALUES ($1,$2,$3,$4) ON CONFLICT (user_subject,item_id) DO UPDATE SET progress_percent=GREATEST(microlearning_progress.progress_percent,EXCLUDED.progress_percent),position_seconds=EXCLUDED.position_seconds,updated_at=CASE WHEN microlearning_progress.progress_percent>=EXCLUDED.progress_percent AND microlearning_progress.position_seconds=EXCLUDED.position_seconds THEN microlearning_progress.updated_at ELSE NOW() END RETURNING progress_percent,position_seconds,updated_at`, user, id, in.ProgressPercent, in.PositionSeconds).Scan(&x.ProgressPercent, &x.PositionSeconds, &x.UpdatedAt)
 	return x, err
 }
 func (r *MicrolearningRepository) GetProgress(ctx context.Context, user, id string) (*microlearning.Progress, error) {

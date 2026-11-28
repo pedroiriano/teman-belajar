@@ -1,3 +1,4 @@
+import { validateAccountSession } from "@/lib/account-session";
 import { NextAuthOptions } from "next-auth";
 import KeycloakProvider from "next-auth/providers/keycloak";
 import { jwtDecode } from "jwt-decode";
@@ -50,11 +51,11 @@ export const authOptions: NextAuthOptions = {
             token.oidcSid = undefined;
           }
         }
-        return token;
+        return validateAccountSession(token);
       }
 
       if (Date.now() < (token.expiresAt as number) * 1000 - 60000) {
-        return token;
+        return validateAccountSession(token);
       }
 
       try {
@@ -73,18 +74,20 @@ export const authOptions: NextAuthOptions = {
         const tokens = await response.json();
         if (!response.ok) throw tokens;
 
-        return {
+        return validateAccountSession({
           ...token,
           accessToken: tokens.access_token,
           expiresAt: Math.floor(Date.now() / 1000 + tokens.expires_in),
           refreshToken: tokens.refresh_token ?? token.refreshToken,
-        };
+          roles: tokens.access_token ? jwtDecode<KeycloakTokenParsed>(tokens.access_token).realm_access?.roles || [] : [],
+        });
       } catch (error) {
-        console.error("Error refreshing access token", error);
+        console.error("Admin SSO refresh unavailable");
         return { ...token, error: "RefreshAccessTokenError" };
       }
     },
     async session({ session, token }) {
+      if(token.error === "SessionRevoked" || token.error === "RefreshAccessTokenError") return null as unknown as typeof session;
 	  session.roles = Array.isArray(token.roles) ? token.roles : [];
 	  session.actorId = token.sub;
       return session;

@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+const root = path.resolve(import.meta.dirname, "..");
+const require = createRequire(path.join(root, "apps/portal-web/package.json"));
+const ts = require("typescript");
+const cache = new Map();
+function load(file) {
+  if (cache.has(file)) return cache.get(file).exports;
+  const source = fs.readFileSync(path.join(root, file), "utf8");
+  const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } });
+  const module = { exports: {} }; cache.set(file, module);
+  const resolve = name => {
+    if (name === "next/navigation") return { useRouter: () => ({ push: () => {} }) };
+    if (!name.startsWith("@/") && !name.startsWith(".")) return require(name);
+    const base = name.startsWith("@/") ? `apps/portal-web/src/${name.slice(2)}` : path.join(path.dirname(file), name);
+    const target = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.tsx`].find(candidate => fs.existsSync(path.join(root, candidate)) && fs.statSync(path.join(root, candidate)).isFile());
+    if (!target) throw Error(`Cannot resolve ${name}`);
+    return load(target);
+  };
+  new Function("exports", "module", "require", result.outputText)(module.exports, module, resolve);
+  return module.exports;
+}
+const { courseProgress, courseState, learningDate, collectionSummary, moodleCollectionUrl } = load("apps/portal-web/src/lib/learning/collection.ts");
+const course = { id: 1, full_name: "Audit Infrastruktur dan Aplikasi SPBE", short_name: "SPBE", completed: false, progress: 100, last_access: 1791849600 };
+const React = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
+cache.set("apps/portal-web/src/lib/server-auth.ts", {exports:{getBackendAccessToken:async()=>token}});
+cache.set("apps/portal-web/src/lib/training-programs.ts", {exports:{}});
+cache.set("apps/portal-web/src/components/portal-icon.tsx", {exports:{PortalIcon:()=>null}});
+// Navigation context is irrelevant to SSR; no sign-in action is performed.
+const {ContentRating} = load("apps/portal-web/src/components/engagement/content-rating.tsx");
+const ratingHtml = renderToStaticMarkup(React.createElement(ContentRating,{targetType:"microlearning",targetId:"77770001-0000-0000-0000-000000000003",authenticated:false,initialSummary:{average:4,count:2,current_user_rating:4},label:"Penilaian materi"}));
+assert.equal((ratingHtml.match(/type="radio"/g)||[]).length,5);
+assert.match(ratingHtml,/Hapus penilaian saya/);
+assert.match(ratingHtml,/4.0 dari 5/);
+const {CourseReviewsSection} = load("apps/portal-web/src/components/training-programs/course-reviews-section.tsx");
+const reviewHtml=renderToStaticMarkup(React.createElement(CourseReviewsSection,{slug:"pelatihan",authenticated:false,myReview:null,initialReviews:[],initialSummary:{average_rating:4,total_reviews:35,distribution:{}},initialPagination:{page:1,page_size:10,total:35,total_pages:4}}));
+assert.match(reviewHtml,/35 ulasan/);
+assert.match(reviewHtml,/Paginasi ulasan pelatihan/);
+assert.match(reviewHtml,/Rating tertinggi/);
+assert.match(reviewHtml,/Jumlah ulasan per halaman/);
+assert.doesNotMatch(reviewHtml,/Berikutnya[^>]*disabled/);
+const {NextRequest}=require("next/server");
+let token="test-token", calls=[];
+process.env.PORTAL_API_INTERNAL_URL="http://api.test";
+process.env.NEXTAUTH_URL="http://localhost:3100";
+const routes=load("apps/portal-web/src/app/api/training-programs/[slug]/reviews/route.ts");
+const ratingRoutes=load("apps/portal-web/src/app/api/engagement/ratings/[targetType]/[targetId]/route.ts");
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async(url,init)=>{calls.push({url,init});return init.method==="DELETE"?new Response(null,{status:204}):Response.json({summary:{},reviews:[],current_user_rating:4});};
+const ctx={params:Promise.resolve({slug:"pelatihan"})};
+const req=(method,origin="http://localhost:3100",body)=>new NextRequest("http://localhost:3000/api/training-programs/pelatihan/reviews",{method,headers:{origin,"Content-Type":"application/json"},body});
+try {
+ assert.equal((await routes.POST(req("POST",undefined,JSON.stringify({rating:4,content:"Materi bagus"})),ctx)).status,200);
+ assert.equal(calls[0].init.headers.Authorization,"Bearer test-token");
+ assert.ok(calls[0].init.signal);
+ assert.equal((await routes.POST(req("POST","https://evil.test",JSON.stringify({rating:4,content:"Tidak diizinkan"})),ctx)).status,403);
+ assert.equal(calls.length,1);
+ assert.equal((await routes.POST(req("POST",undefined,"bad json"),ctx)).status,422);
+ assert.equal((await routes.DELETE(req("DELETE"),ctx)).status,204);
+ token=null;
+ assert.equal((await routes.DELETE(req("DELETE"),ctx)).status,401);
+ assert.equal((await routes.GET(new NextRequest("http://localhost:3100/api/training-programs/pelatihan/reviews?page=3&page_size=20&sort=lowest"),ctx)).status,200);
+ assert.match(calls.at(-1).url,/page=3&page_size=20&sort=lowest/);
+ token="test-token";
+ const ratingCtx={params:Promise.resolve({targetType:"microlearning",targetId:"77770001-0000-0000-0000-000000000003"})};
+ assert.equal((await ratingRoutes.PUT(req("PUT",undefined,'{"rating":4}'),ratingCtx)).status,200);
+ assert.equal((await ratingRoutes.PUT(req("PUT",undefined,'{"rating":6}'),ratingCtx)).status,422);
+ assert.equal((await ratingRoutes.DELETE(req("DELETE"),ratingCtx)).status,204);
+} finally {globalThis.fetch=originalFetch;}
+console.log("PASS: review pagination SSR, native rating controls, bounded proxy, CSRF, rating PUT/DELETE and invalid values (mocked)");

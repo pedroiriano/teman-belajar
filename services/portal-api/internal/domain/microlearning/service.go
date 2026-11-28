@@ -69,6 +69,9 @@ func normalizeInput(in *Input) error {
 	if !validText(in.SEOTitle, 0, 70, true) || !validText(in.SEODescription, 0, 160, true) || len(in.RelatedIDs) > 8 {
 		return ErrValidation
 	}
+	if in.JPCredits != nil && (*in.JPCredits < 0 || *in.JPCredits > 40) {
+		return ErrValidation
+	}
 	seen := map[string]struct{}{}
 	for i, id := range in.RelatedIDs {
 		parsed, err := uuid.Parse(strings.TrimSpace(id))
@@ -109,7 +112,7 @@ func canTransition(from, to Status, roles []string) bool {
 }
 
 func itemFromInput(in Input, now time.Time) *Item {
-	return &Item{Slug: in.Slug, Title: in.Title, Summary: in.Summary, Body: in.Body, Format: in.Format, DurationMinutes: in.DurationMinutes, VideoURL: in.VideoURL, FeaturedMediaID: in.FeaturedMediaID, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, Indexable: in.Indexable, UpdatedAt: now, Related: []RelatedItem{}}
+	return &Item{Slug: in.Slug, Title: in.Title, Summary: in.Summary, Body: in.Body, Format: in.Format, DurationMinutes: in.DurationMinutes, JPCredits: in.JPCredits, VideoURL: in.VideoURL, FeaturedMediaID: in.FeaturedMediaID, SEOTitle: in.SEOTitle, SEODescription: in.SEODescription, Indexable: in.Indexable, UpdatedAt: now, Related: []RelatedItem{}}
 }
 
 func (s *Service) validateReferences(ctx context.Context, id string, in Input) error {

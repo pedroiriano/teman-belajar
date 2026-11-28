@@ -1,0 +1,155 @@
+{{define "content"}}
+{{if .SectionPath}}<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/catalog">Katalog</a><span aria-current="page">{{.Title}}</span></nav>{{end}}
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      {{if eq .SectionPath "/microlearning"}}<svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7Z"/></svg>
+      {{else if eq .SectionPath "/learning-paths"}}<svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H13a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h4.5"/></svg>
+      {{else if eq .SectionPath "/training-programs"}}<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/></svg>
+      {{else}}<svg class="ico" viewBox="0 0 24 24"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/><path d="M22 10v6"/></svg>{{end}}
+    </span>
+    <div>
+      <p class="eyebrow">{{if .SectionPath}}Katalog Pembelajaran{{else}}Ekosistem Belajar{{end}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  {{if not .SectionPath}}
+  <div class="section-banner-links">
+    <a class="filter" href="/training-programs">Pelatihan Penuh</a>
+    <a class="filter" href="/learning-journeys">Learning Journey</a>
+    <a class="filter" href="/learning-paths">Jalur Belajar</a>
+    <a class="filter" href="/microlearning">Microlearning</a>
+    <a class="filter" href="/webinars">Webinar &amp; Live</a>
+    <a class="filter" href="/my-learning">Koleksi Saya</a>
+    <a class="filter" href="/certificates/verify">Verifikasi Sertifikat</a>
+  </div>
+  {{end}}
+</header>
+
+{{if .SectionPath}}
+  <div class="catalog-toolbar{{if eq .SectionPath "/training-programs"}} catalog-toolbar-advanced{{end}}">
+    <form class="search-form catalog-search-form{{if eq .SectionPath "/training-programs"}} training-filter-form{{end}}" action="{{.SectionPath}}" role="search">
+      <div class="training-filter-primary">
+        <label class="sr-only" for="learning-query">{{if eq .SectionPath "/training-programs"}}Nama pelatihan, akademi, atau penyelenggara{{else}}Judul atau kata kunci{{end}}</label>
+        <div class="suggest-wrap search-field-wrap">
+          <svg class="ico search-leading-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <input id="learning-query" name="q" type="search" value="{{.Query}}" maxlength="100" placeholder="{{if eq .SectionPath "/training-programs"}}Cari nama pelatihan, akademi, atau penyelenggara…{{else}}Cari judul atau kata kunci…{{end}}">
+        </div>
+        {{if .Categories}}<select class="catalog-format" name="{{if eq .SectionPath "/training-programs"}}level{{else}}format{{end}}" aria-label="{{if eq .SectionPath "/training-programs"}}Tingkat pelatihan{{else}}Format materi{{end}}">{{range .Categories}}<option value="{{.Value}}" {{if eq $.Category .Value}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+        {{if eq .SectionPath "/training-programs"}}<select class="catalog-format" name="sort" aria-label="Urutkan pelatihan"><option value="" {{if eq .Sort ""}}selected{{end}}>Urutkan: Terbaru</option><option value="popular" {{if eq .Sort "popular"}}selected{{end}}>Paling diminati</option></select>{{end}}
+        <button class="button button-primary" type="submit">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <span>Terapkan</span>
+        </button>
+        {{if and .TrainingFilter .TrainingFilter.HasActiveFilters}}<a class="button button-quiet" href="{{.SectionPath}}">Reset</a>{{end}}
+      </div>
+      {{if and (eq .SectionPath "/training-programs") .TrainingFilter}}
+      {{$tf := .TrainingFilter}}
+      <div class="training-facets-grid" aria-label="Filter lanjutan pelatihan">
+        <label class="facet-field">
+          <span>Akademi</span>
+          <select name="academy">
+            <option value="">Semua akademi</option>
+            {{range $tf.Academies}}<option value="{{.}}" {{if eq $tf.Academy .}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label class="facet-field">
+          <span>Penyelenggara</span>
+          <select name="organizer">
+            <option value="">Semua penyelenggara</option>
+            {{range $tf.Organizers}}<option value="{{.}}" {{if eq $tf.Organizer .}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label class="facet-field">
+          <span>Tahun</span>
+          <select name="year">
+            <option value="">Semua tahun</option>
+            {{range $tf.Years}}<option value="{{.}}" {{if eq $tf.Year .}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label class="facet-field">
+          <span>Lokasi pelatihan</span>
+          <select name="location">
+            <option value="">Semua lokasi</option>
+            {{range $tf.Locations}}<option value="{{.}}" {{if eq $tf.Location .}}selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label class="facet-field">
+          <span>Metode pelatihan</span>
+          <select name="delivery_mode">
+            <option value="">Semua metode</option>
+            <option value="online" {{if eq $tf.DeliveryMode "online"}}selected{{end}}>Online</option>
+            <option value="offline" {{if eq $tf.DeliveryMode "offline"}}selected{{end}}>Offline</option>
+            <option value="hybrid" {{if eq $tf.DeliveryMode "hybrid"}}selected{{end}}>Online &amp; Offline</option>
+          </select>
+        </label>
+        <label class="facet-field">
+          <span>Status pendaftaran</span>
+          <select name="registration_status">
+            <option value="">Semua status</option>
+            <option value="open" {{if eq $tf.RegistrationStatus "open"}}selected{{end}}>Buka</option>
+            <option value="closed" {{if eq $tf.RegistrationStatus "closed"}}selected{{end}}>Tutup</option>
+          </select>
+        </label>
+      </div>
+      {{end}}
+    </form>
+    {{if .Items}}
+    <div class="view-switcher" role="group" aria-label="Tata letak katalog" data-catalog-controls>
+      <button type="button" class="view-btn" data-catalog-layout="grid" aria-pressed="true" title="Tampilan Kartu">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.5"/></svg>
+        <span>Kartu</span>
+      </button>
+      <button type="button" class="view-btn" data-catalog-layout="list" aria-pressed="false" title="Tampilan Daftar">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h12"/></svg>
+        <span>Daftar</span>
+      </button>
+    </div>
+    {{end}}
+  </div>
+
+  {{if .Error}}<p class="empty" role="alert">{{.Error}}</p>{{else if .Items}}
+    <section class="card-grid catalog-grid section" data-catalog-grid="grid" aria-label="Hasil pencarian">{{range .Items}}<article class="card visual-card catalog-card">
+      <div class="catalog-thumb">
+        {{if .Image}}<img class="card-artwork" src="{{.Image}}" data-image-fallback="/assets/visuals/{{.Artwork}}-800.webp" width="800" height="450" loading="lazy" decoding="async" alt="">
+        {{else}}{{template "card-artwork" .Artwork}}{{end}}
+      </div>
+      <div class="visual-card-copy">
+        <div class="card-meta-row">
+          {{if eq $.SectionPath "/training-programs"}}
+            <span class="status-pill{{if .RegistrationOpen}} accent-pill{{end}}">{{if .RegistrationOpen}}Pendaftaran Buka{{else}}Pendaftaran Tutup{{end}}</span>
+            {{if .DeliveryLabel}}<span class="meta-chip">{{.DeliveryLabel}}</span>{{end}}
+            {{if gt .ProgramYear 0}}<span class="meta-chip">{{.ProgramYear}}</span>{{end}}
+          {{end}}
+          {{if .JPLabel}}<span class="status-pill jp-badge">{{.JPLabel}}</span>{{end}}
+          {{if .JPChannelLabel}}<span class="meta-chip">{{.JPChannelLabel}}</span>{{end}}
+          {{if .RatingLabel}}<span class="meta-chip">★ {{.RatingLabel}}</span>{{end}}
+          {{if gt .EnrollmentCount 0}}<span class="meta-chip">{{.EnrollmentCount}} pendaftar</span>{{end}}
+          {{if .Format}}<span class="status-pill">{{if eq .Format "video"}}Video{{else if eq .Format "quick"}}Quick Learning{{else}}Artikel{{end}}</span>{{end}}
+          {{if .Minutes}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{.Minutes}} menit</span></span>{{end}}
+        </div>
+        <h2>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
+        {{if and (eq $.SectionPath "/training-programs") (or .AcademyName .OrganizerName .LocationName)}}
+        <p class="subtle catalog-facet-meta">{{if .AcademyName}}<strong>{{.AcademyName}}</strong>{{end}}{{if .OrganizerName}} · {{.OrganizerName}}{{end}}{{if .LocationName}} · {{.LocationName}}{{end}}</p>
+        {{end}}
+        {{if .PrerequisiteProgramSlugs}}<p class="prereq-inline-note"><span class="prereq-warn-pill">Berjenjang · Ada Prasyarat</span></p>{{end}}
+        {{if .Excerpt}}<p>{{.Excerpt}}</p>{{end}}
+        {{if .URL}}<a class="card-read-link" href="{{.URL}}"><span>Lihat detail materi</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>{{end}}
+      </div>
+    </article>{{end}}</section>
+  {{else}}<p class="empty">Belum ada materi yang sesuai pada halaman ini.</p>{{end}}
+  {{template "pager" .}}
+{{else}}
+  <section class="card-grid catalog-overview-grid" aria-label="Format pembelajaran">{{range .Cards}}<article class="card visual-card catalog-format-card">
+    <div class="catalog-thumb">{{template "card-artwork" .Artwork}}</div>
+    <div class="visual-card-copy">
+      {{if .Meta}}<span class="status-pill">{{.Meta}}</span>{{end}}
+      <h2><a href="{{.URL}}">{{.Title}}</a></h2>
+      <p>{{.Excerpt}}</p>
+      <a class="card-read-link" href="{{.URL}}"><span>Jelajahi format</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+    </div>
+  </article>{{end}}</section>
+{{end}}
+{{end}}

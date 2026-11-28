@@ -81,7 +81,6 @@ func (m *MockProvider) VerifyCertificate(ctx context.Context, code string) (*lea
 	}, nil
 }
 
-
 func TestIDORGetMyCourseCompletion(t *testing.T) {
 	svc := learning.NewService(&MockProvider{})
 	h := handler.NewLearningHandler(svc, &mockLearningAuditRepo{})
@@ -180,16 +179,16 @@ func TestVerifyCertificate(t *testing.T) {
 			expectValid:  false,
 		},
 		{
-			name:         "Valid Canonical Code TB-TEST-1234",
+			name:         "Sample code is not a real credential",
 			code:         "TB-TEST-1234",
-			expectedCode: http.StatusOK,
-			expectValid:  true,
+			expectedCode: http.StatusNotFound,
+			expectValid:  false,
 		},
 		{
-			name:         "Valid Canonical Code TB-2026-X8K9L",
+			name:         "Second sample code is not a real credential",
 			code:         "TB-2026-X8K9L",
-			expectedCode: http.StatusOK,
-			expectValid:  true,
+			expectedCode: http.StatusNotFound,
+			expectValid:  false,
 		},
 		{
 			name:         "Valid Provider Fallback Code",
@@ -288,4 +287,3 @@ func TestGetMyTranscript(t *testing.T) {
 		}
 	})
 }
-

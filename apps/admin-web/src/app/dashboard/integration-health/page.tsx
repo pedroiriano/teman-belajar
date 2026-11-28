@@ -12,6 +12,7 @@ const API_BASE = process.env.PORTAL_API_INTERNAL_URL || "http://api:8080";
 const CORRELATION_PATH = "/dashboard/statistics#api";
 
 type HealthStatus = "healthy" | "degraded" | "down" | "unknown";
+type SLAStatus = "met" | "warning" | "breached" | "unknown";
 type DependencyHealth = {
   key: string;
   name: string;
@@ -22,12 +23,40 @@ type DependencyHealth = {
   freshness_seconds?: number;
   error_class?: string;
   correlation_path?: string;
+  sla_target_label?: string;
+  sla_budget_seconds?: number;
+  sla_status?: SLAStatus;
+};
+type IntegrationSLASummary = {
+  target_count: number;
+  met_count: number;
+  warning_count: number;
+  breached_count: number;
+  compliance_percent: number;
+  status: SLAStatus;
+  critical_services: string[];
+  critical_met: boolean;
 };
 type HealthSnapshot = {
   status: HealthStatus;
   checked_at: string;
   correlation_id: string;
   dependencies: DependencyHealth[];
+  sla_summary?: IntegrationSLASummary;
+};
+
+const slaCopy: Record<SLAStatus, string> = {
+  met: "Memenuhi SLA",
+  warning: "Waspada SLA",
+  breached: "Pelanggaran SLA",
+  unknown: "Belum terukur",
+};
+
+const slaStyle: Record<SLAStatus, string> = {
+  met: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50",
+  warning: "bg-yellow-50 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-200 border border-yellow-200 dark:border-yellow-800/50",
+  breached: "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50",
+  unknown: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700",
 };
 
 const statusCopy: Record<HealthStatus, string> = {
@@ -139,6 +168,24 @@ function DependencyCard({ dependency }: { dependency: DependencyHealth }) {
             <dt className="text-slate-500 dark:text-slate-400">Freshness</dt>
             <dd className="font-semibold text-slate-700 dark:text-slate-200">
               {dependency.freshness_seconds} detik
+            </dd>
+          </div>
+        )}
+        {dependency.sla_target_label && (
+          <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-2 dark:border-slate-800/80">
+            <dt className="text-slate-500 dark:text-slate-400">Target SLA</dt>
+            <dd className="text-right font-semibold text-slate-800 dark:text-slate-100">
+              {dependency.sla_target_label}
+            </dd>
+          </div>
+        )}
+        {dependency.sla_status && (
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-slate-500 dark:text-slate-400">Kepatuhan SLA</dt>
+            <dd>
+              <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wide ${slaStyle[dependency.sla_status]}`}>
+                {slaCopy[dependency.sla_status]}
+              </span>
             </dd>
           </div>
         )}
@@ -316,6 +363,56 @@ export default async function IntegrationHealthPage() {
           </div>
         </div>
       </div>
+
+      {/* Scorecard SLA Integrasi (Moodle LMS, Keycloak SSO & Core Platform) */}
+      {result.data.sla_summary && (() => {
+        const sla = result.data.sla_summary;
+        const keycloakDep = dependencies.find((d) => d.key === "keycloak");
+        const moodleDep = dependencies.find((d) => d.key === "moodle");
+        return (
+          <section aria-labelledby="sla-integrasi-heading" className="cuba-card admin-card rounded-xl border border-sky-200/80 bg-white p-5 shadow-sm dark:border-sky-900/50 dark:bg-slate-900 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                  Pelacakan SLA Integrasi &amp; Uptime
+                </p>
+                <h2 id="sla-integrasi-heading" className="text-base font-bold text-slate-900 dark:text-white">
+                  Kepatuhan SLA Layanan Kritis (Keycloak SSO, Moodle LMS &amp; Platform)
+                </h2>
+              </div>
+              <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-black uppercase tracking-wide ${slaStyle[sla.status]}`}>
+                {slaCopy[sla.status]} · {sla.compliance_percent}%
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="font-bold uppercase tracking-wider text-[10px] text-slate-500">SLA Keycloak SSO</p>
+                <p className="mt-1 font-extrabold text-slate-900 dark:text-white">{keycloakDep?.sla_target_label || "Uptime ≥ 99,9% · SSO OIDC"}</p>
+                <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${slaStyle[keycloakDep?.sla_status || "unknown"]}`}>
+                  {slaCopy[keycloakDep?.sla_status || "unknown"]}
+                </span>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="font-bold uppercase tracking-wider text-[10px] text-slate-500">SLA Moodle LMS &amp; Sync</p>
+                <p className="mt-1 font-extrabold text-slate-900 dark:text-white">{moodleDep?.sla_target_label || "Uptime ≥ 99,5% · Sync LMS ≤ 15 mnt"}</p>
+                <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${slaStyle[moodleDep?.sla_status || "unknown"]}`}>
+                  {slaCopy[moodleDep?.sla_status || "unknown"]}
+                </span>
+              </div>
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 dark:border-emerald-900/40 dark:bg-emerald-950/20">
+                <p className="font-bold uppercase tracking-wider text-[10px] text-emerald-700 dark:text-emerald-300">Memenuhi SLA</p>
+                <p className="mt-1 text-xl font-black text-emerald-800 dark:text-emerald-200">{sla.met_count} / {sla.target_count}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">Layanan kritis: {sla.critical_met ? "Semua terpenuhi" : "Perlu eskalasi"}</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+                <p className="font-bold uppercase tracking-wider text-[10px] text-slate-500">Waspada / Pelanggaran</p>
+                <p className="mt-1 text-xl font-black text-slate-900 dark:text-white">{sla.warning_count} / {sla.breached_count}</p>
+                <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">Dievaluasi dari status probe &amp; batas freshness</p>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Visualisasi Grafik Lanjutan ApexCharts */}
       <CubaHealthCharts dependencies={dependencies} overallStatus={result.data.status} />

@@ -121,7 +121,7 @@ export function WebinarActions({
   };
 
   const isLive = webinar.status === "live";
-  const isCompleted = webinar.status === "completed";
+  const isCompleted = webinar.activity_state === "ended" || webinar.status === "completed";
   const isCancelled = webinar.status === "cancelled";
   const isFull = registeredCount >= webinar.capacity;
 
@@ -138,6 +138,8 @@ export function WebinarActions({
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
       <h3 className="text-base font-bold text-slate-900 dark:text-white">Partisipasi Webinar</h3>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        {webinar.attendance_state === "attended" && <span className="block font-bold text-teal-700 dark:text-teal-300">Kehadiran tercatat — langkah webinar pada Jalur Belajar dapat selesai.</span>}
+        {webinar.attendance_state === "absent" && <span className="block">Tidak hadir — langkah webinar belum selesai.</span>}
         Kapasitas: <span className="font-semibold text-slate-700 dark:text-slate-300">{registeredCount} / {webinar.capacity} Kursi Terisi</span>
       </p>
 

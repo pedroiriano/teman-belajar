@@ -18,3 +18,9 @@ type SourcePort interface {
 	Progress(context.Context, []Item, string) (map[string]ItemProgress, map[string]string)
 	Options(context.Context, string) (Options, error)
 }
+
+// LearnerIdentity comes exclusively from validated transport claims.
+type LearnerIdentity struct{ Subject, Username, Email string }
+type PersonalizedSourcePort interface {
+	ProgressForLearner(context.Context, []Item, LearnerIdentity) (map[string]ItemProgress, map[string]string)
+}

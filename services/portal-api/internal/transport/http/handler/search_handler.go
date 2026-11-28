@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	applicationsearch "teman-belajar-api/internal/application/search"
 	domainsearch "teman-belajar-api/internal/domain/search"
@@ -14,13 +15,24 @@ import (
 // transport cannot bypass validation and call the engine adapter directly.
 type SearchHandler struct {
 	service *applicationsearch.Service
+	limiter *notificationActionLimiter
 }
 
 func NewSearchHandler(service *applicationsearch.Service) *SearchHandler {
-	return &SearchHandler{service: service}
+	return &SearchHandler{
+		service: service,
+		limiter: newNotificationActionLimiter(60, time.Minute),
+	}
 }
 
 func (h *SearchHandler) Search(w http.ResponseWriter, r *http.Request) {
+	if h.limiter != nil {
+		if allowed, retry := h.limiter.allow(clientRateLimitKey(r)); !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(retry))
+			searchProblem(w, http.StatusTooManyRequests, "Terlalu banyak permintaan pencarian", "Mohon tunggu beberapa saat sebelum mencari kembali.", "")
+			return
+		}
+	}
 	allowed := map[string]bool{"q": true, "content_type": true, "category_id": true, "tag": true, "page": true, "page_size": true, "sort": true}
 	for key := range r.URL.Query() {
 		if !allowed[key] {

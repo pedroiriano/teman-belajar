@@ -50,3 +50,9 @@ not expand upload MIME policy or add a transcoder/provider service.
 - Unknown query fields, unknown JSON fields, malformed UUIDs, non-HTTPS video
   URLs, duration outside 3–15 minutes, inactive media, and unpublished targets
   fail closed.
+
+## Penyempurnaan alur 15 Oktober 2026
+
+Admin mengisi judul, ringkasan, isi, format, dan durasi 3–15 menit. Video menerima HTTPS: YouTube/Vimeo memakai pemutar embed resmi; file video memakai kontrol browser. Simpan formulir sebelum meminta peninjauan atau mengubah status. Publik hanya menampilkan materi terbit.
+
+Peserta menyimpan posisi/progres atau memilih “Saya Selesai Mempelajari Materi”. Progres tersimpan tidak menurun ketika materi diulang. Pemutar file memperbarui posisi pada panel; peserta tetap perlu menyimpan. YouTube/Vimeo memakai posisi/progres manual. Kegagalan memuat progres/bookmark menonaktifkan penyimpanan terkait sampai dimuat ulang. Aktivitas ini bukan kelulusan atau sertifikat Moodle. Bila datang dari Jalur Belajar, tersedia tautan kembali ke jalur.

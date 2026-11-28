@@ -25,6 +25,10 @@ func (h *ScheduleHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.svc.List(r.Context(), month, module)
 	if err != nil {
+		if errors.Is(err, schedule.ErrInvalidInput) {
+			respondProblem(w, 400, "Invalid input", err.Error())
+			return
+		}
 		respondProblem(w, http.StatusInternalServerError, "Internal Error", "Failed to list schedules")
 		return
 	}
@@ -42,6 +46,10 @@ func (h *ScheduleHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	event, err := h.svc.Create(r.Context(), input)
 	if err != nil {
+		if errors.Is(err, schedule.ErrForbidden) {
+			respondProblem(w, 403, "Forbidden", "Publication permission denied")
+			return
+		}
 		if errors.Is(err, schedule.ErrInvalidInput) {
 			respondProblem(w, http.StatusBadRequest, "Bad Request", err.Error())
 			return
@@ -70,6 +78,10 @@ func (h *ScheduleHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 
 	err := h.svc.Cancel(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, schedule.ErrForbidden) {
+			respondProblem(w, 403, "Forbidden", "Publication permission denied")
+			return
+		}
 		if errors.Is(err, schedule.ErrNotFound) {
 			respondProblem(w, http.StatusNotFound, "Not Found", "Schedule not found or already processed")
 			return
@@ -98,8 +110,16 @@ func (h *ScheduleHandler) PublishNow(w http.ResponseWriter, r *http.Request) {
 
 	event, err := h.svc.PublishNow(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, schedule.ErrForbidden) {
+			respondProblem(w, 403, "Forbidden", "Publication permission denied")
+			return
+		}
 		if errors.Is(err, schedule.ErrNotFound) {
 			respondProblem(w, http.StatusNotFound, "Not Found", "Schedule not found")
+			return
+		}
+		if errors.Is(err, schedule.ErrInvalidInput) {
+			respondProblem(w, 409, "Invalid schedule state", err.Error())
 			return
 		}
 		respondProblem(w, http.StatusInternalServerError, "Internal Error", err.Error())
@@ -123,4 +143,3 @@ func (h *ScheduleHandler) Candidates(w http.ResponseWriter, r *http.Request) {
 		"data": candidates,
 	})
 }
-

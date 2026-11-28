@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,10 +25,26 @@ import (
 type AnalyticsHandler struct {
 	repo           analytics.Repository
 	learningSource analytics.LearningAnalyticsSource
+	publicLimiter  *notificationActionLimiter
 }
 
 func NewAnalyticsHandler(repo analytics.Repository, learningSource analytics.LearningAnalyticsSource) *AnalyticsHandler {
-	return &AnalyticsHandler{repo: repo, learningSource: learningSource}
+	return &AnalyticsHandler{
+		repo:           repo,
+		learningSource: learningSource,
+		publicLimiter:  newNotificationActionLimiter(120, time.Minute),
+	}
+}
+
+func clientRateLimitKey(r *http.Request) string {
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	if addr := strings.TrimSpace(r.RemoteAddr); addr != "" {
+		return addr
+	}
+	return "unknown"
 }
 
 type SourceState struct {
@@ -149,8 +166,10 @@ func validateMetadata(eventType string, metadataRaw json.RawMessage) ([]byte, er
 		if err := dec.Decode(&m); err != nil {
 			return nil, fmt.Errorf("invalid content metadata: %v", err)
 		}
-		if m.ContentType != "knowledge" && m.ContentType != "news" && m.ContentType != "announcement" {
-			return nil, fmt.Errorf("content_type must be knowledge, news, or announcement")
+		switch m.ContentType {
+		case "knowledge", "news", "announcement", "training_program", "microlearning", "learning_path", "webinar", "media_collection":
+		default:
+			return nil, fmt.Errorf("content_type is not supported")
 		}
 		m.TargetID = strings.TrimSpace(m.TargetID)
 		if m.TargetID == "" || len(m.TargetID) > 255 {
@@ -250,6 +269,13 @@ func (h *AnalyticsHandler) handleIngestCore(w http.ResponseWriter, r *http.Reque
 	}
 
 	if !isInternal {
+		if h.publicLimiter != nil {
+			if allowed, retry := h.publicLimiter.allow(clientRateLimitKey(r)); !allowed {
+				w.Header().Set("Retry-After", strconv.Itoa(retry))
+				respondAnalyticsProblem(w, http.StatusTooManyRequests, "Too Many Requests", "Rate limit exceeded for analytics events")
+				return
+			}
+		}
 		// Same-Origin / Origin Validation for public events
 		origin := r.Header.Get("Origin")
 		if origin != "" {
@@ -336,7 +362,7 @@ func (h *AnalyticsHandler) handleIngestCore(w http.ResponseWriter, r *http.Reque
 	var visitorIDPtr *uuid.UUID
 	if !isSSO {
 		visitorCookie, err := r.Cookie("analytics_visitor_id")
-		isSecure := os.Getenv("NODE_ENV") == "production"
+		isSecure := r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") || strings.EqualFold(strings.TrimSpace(os.Getenv("COOKIE_SECURE")), "true")
 		needsNewCookie := false
 
 		var visitorID uuid.UUID
@@ -428,8 +454,7 @@ func (h *AnalyticsHandler) HandleGetStatistics(w http.ResponseWriter, r *http.Re
 	}
 
 	now := time.Now().UTC()
-	endDate := now.Format("2006-01-02")
-	startDate := now.AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+	startDate, endDate := analytics.ReportingWindow(now, days)
 
 	workerState, workerStateErr := h.repo.GetWorkerState(r.Context())
 	sources := SourceStates{
@@ -482,6 +507,9 @@ func (h *AnalyticsHandler) HandleGetStatistics(w http.ResponseWriter, r *http.Re
 		periodLearning, learningSourceErr = h.learningSource.GetLearningAnalytics(r.Context(), startDate, endDate)
 		if learningSourceErr != nil {
 			sources.Moodle = unavailableSource("moodle_query_failed")
+		} else {
+			observed := time.Now().UTC()
+			sources.Moodle = SourceState{Status: "fresh", ObservedAt: &observed}
 		}
 	}
 
@@ -503,6 +531,7 @@ func (h *AnalyticsHandler) HandleGetStatistics(w http.ResponseWriter, r *http.Re
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	if err := json.NewEncoder(w).Encode(StatsResponse{
 		API:                  apiStats,
 		PageViews:            pageStats,
@@ -623,15 +652,15 @@ func fetchAPIStats(ctx context.Context) APIStats {
 	client := &http.Client{Timeout: 2 * time.Second}
 	stats := APIStats{
 		RequestRate:  getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total[5m]))`),
-		Status2xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status=~"2.."}[5m]))`),
-		Status3xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status=~"3.."}[5m]))`),
-		Status4xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status=~"4.."}[5m]))`),
-		Status5xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status=~"5.."}[5m]))`),
-		ErrorRate:    getPrometheusMetric(ctx, client, validatedURL, `100 * sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.000000001)`),
+		Status2xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status_class="2xx"}[5m]))`),
+		Status3xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status_class="3xx"}[5m]))`),
+		Status4xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status_class="4xx"}[5m]))`),
+		Status5xx:    getPrometheusMetric(ctx, client, validatedURL, `sum(rate(http_requests_total{status_class="5xx"}[5m]))`),
+		ErrorRate:    getPrometheusMetric(ctx, client, validatedURL, `100 * sum(rate(http_requests_total{status_class="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 0.000000001)`),
 		P50Latency:   getPrometheusMetric(ctx, client, validatedURL, `histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))`),
 		P95Latency:   getPrometheusMetric(ctx, client, validatedURL, `histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))`),
 		P99Latency:   getPrometheusMetric(ctx, client, validatedURL, `histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))`),
-		Availability: getPrometheusMetric(ctx, client, validatedURL, `100 * avg_over_time(up{job="teman-belajar-api"}[5m])`),
+		Availability: getPrometheusMetric(ctx, client, validatedURL, `100 * avg_over_time(up{job="portal-api"}[5m])`),
 	}
 
 	values := []PromValue{

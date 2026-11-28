@@ -1,0 +1,84 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">{{.Section}}</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">{{.StaticDoc.Eyebrow}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/about" {{if eq .SectionPath "/about"}}aria-current="page"{{end}}>Tentang Kami</a>
+    <a class="filter" href="/privacy" {{if eq .SectionPath "/privacy"}}aria-current="page"{{end}}>Kebijakan Privasi</a>
+    <a class="filter" href="/terms" {{if eq .SectionPath "/terms"}}aria-current="page"{{end}}>Syarat &amp; Ketentuan</a>
+    <a class="filter" href="/certificates/verify">Verifikasi Sertifikat</a>
+    <a class="filter" href="/help">Bantuan &amp; FAQ</a>
+  </div>
+</header>
+
+{{if .StaticDoc.Pillars}}
+<section class="section" aria-labelledby="pillars-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Empat Pilar Ekosistem</p>
+      <h2 id="pillars-title">Bagaimana Teman Belajar mendukung organisasi</h2>
+    </div>
+  </div>
+  <div class="card-grid catalog-overview-grid">
+    {{range .StaticDoc.Pillars}}
+    <article class="card pillar-card">
+      <span class="status-pill">Pilar {{.Number}}</span>
+      <h3>{{.Title}}</h3>
+      <p>{{.Description}}</p>
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+<article class="article-studio has-sidebar">
+  <div class="article-layout">
+    <div class="article-main">
+      <div class="panel article-body" id="isi-dokumen">
+        {{range .StaticDoc.Sections}}
+        <section id="{{.ID}}" class="doc-section">
+          <h2>{{.Title}}</h2>
+          {{range .Paragraphs}}<p>{{.}}</p>{{end}}
+          {{if .Bullets}}
+          <ul class="doc-list">
+            {{range .Bullets}}<li>{{.}}</li>{{end}}
+          </ul>
+          {{end}}
+        </section>
+        {{end}}
+      </div>
+      <footer class="article-footer">
+        <a class="button button-primary" href="/catalog">Jelajahi Katalog Pembelajaran</a>
+        <a class="button" href="/knowledge">Buka Pusat Pengetahuan</a>
+        <a class="button button-quiet" href="/help">Pusat Bantuan &amp; FAQ</a>
+      </footer>
+    </div>
+    <aside class="article-aside" aria-label="Daftar isi dokumen">
+      <div class="sticky-stack">
+        <nav class="card article-contents sticky-toc-card" aria-label="Daftar isi" data-toc>
+          <div class="aside-head">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/></svg>
+            <div>
+              <h2>Daftar isi</h2>
+              <small>{{.StaticDoc.UpdatedLabel}}</small>
+            </div>
+          </div>
+          <ol>
+            {{range .StaticDoc.Sections}}<li><a href="#{{.ID}}">{{.Title}}</a></li>{{end}}
+          </ol>
+        </nav>
+      </div>
+    </aside>
+  </div>
+</article>
+{{end}}

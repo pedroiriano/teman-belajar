@@ -44,6 +44,42 @@ func (*lpSourceStub) Progress(context.Context, []learningpath.Item, string) (map
 func (*lpSourceStub) Options(context.Context, string) (learningpath.Options, error) {
 	return learningpath.Options{Data: []learningpath.Option{}, Provenance: map[string]string{}}, nil
 }
+func (*lpSourceStub) OptionsPage(_ context.Context, subject string, f learningpath.OptionFilter) (learningpath.Options, error) {
+	if subject != "subject" {
+		return learningpath.Options{}, learningpath.ErrForbidden
+	}
+	return learningpath.Options{Data: []learningpath.Option{}, Provenance: map[string]string{string(f.Kind): "fresh"}, Pagination: &learningpath.Pagination{Page: f.Page, PageSize: f.PageSize, Total: 121, TotalPages: 7}}, nil
+}
+func TestLearningPathOptionsPagingContract(t *testing.T) {
+	for _, test := range []struct {
+		query string
+		want  int
+	}{
+		{"?kind=knowledge&q=article&page=7&page_size=20", 200},
+		{"?kind=microlearning&page_size=51", 422},
+		{"?kind=webinar", 422}, {"?kind=knowledge&page=0", 422},
+		{"?kind=knowledge&page=100001", 422}, {"?q=missing-kind", 422},
+		{"?kind=knowledge&kind=course", 422}, {"?kind=knowledge&subject=other", 422},
+		{"?kind=knowledge&q=" + strings.Repeat("a", 101), 422},
+		{"?kind=knowledge&q=%00", 422}, {"", 200},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/learning-paths/options"+test.query, nil)
+		req = req.WithContext(context.WithValue(req.Context(), middleware.ClaimsContextKey, middleware.CustomClaims{Subject: "subject"}))
+		w := httptest.NewRecorder()
+		lpHandler().AdminOptions(w, req)
+		if w.Code != test.want {
+			t.Fatalf("%s: %d %s", test.query, w.Code, w.Body.String())
+		}
+		if test.want == 200 && test.query != "" && !strings.Contains(w.Body.String(), `"total":121`) {
+			t.Fatalf("missing pagination: %s", w.Body.String())
+		}
+	}
+	w := httptest.NewRecorder()
+	lpHandler().AdminOptions(w, httptest.NewRequest(http.MethodGet, "/api/v1/admin/learning-paths/options?kind=knowledge", nil))
+	if w.Code != 401 {
+		t.Fatal("anonymous options allowed")
+	}
+}
 func lpHandler() *handler.LearningPathHandler {
 	return handler.NewLearningPathHandler(learningpath.NewService(&lpRepoStub{}, &lpSourceStub{}, nil))
 }

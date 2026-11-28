@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { AdminDataTable } from "@/components/admin-data-table";
 import { AdminIcon } from "@/components/admin-icon";
 import {
   ModuleCategory,
@@ -92,6 +93,7 @@ export function CubaRbacManager({
 
   // Toggle single permission checkbox
   const handleTogglePermission = (moduleId: string, action: PermissionAction) => {
+    if (selectedRole?.id === "super-administrator") return;
     setPermissionsState((prev) => {
       const currentActions = prev[moduleId] || [];
       const hasAction = currentActions.includes(action);
@@ -108,6 +110,7 @@ export function CubaRbacManager({
 
   // Toggle all supported actions for a module row
   const handleToggleAllRow = (module: PermissionModule) => {
+    if (selectedRole?.id === "super-administrator") return;
     setPermissionsState((prev) => {
       const currentActions = prev[module.id] || [];
       const isAllChecked = module.supportedActions.every((a) => currentActions.includes(a));
@@ -120,7 +123,7 @@ export function CubaRbacManager({
 
   // Save modified permissions
   const handleSavePermissions = async () => {
-    if (!selectedRole) return;
+    if (!selectedRole || selectedRole.id === "super-administrator") return;
     setIsSaving(true);
     setFeedback(null);
 
@@ -156,9 +159,11 @@ export function CubaRbacManager({
         return;
       }
 
-      setRoles((prev) => prev.filter((r) => r.id !== roleId));
+      const remaining = roles.filter(role => role.id !== roleId);
+      setRoles(remaining);
       if (selectedRoleId === roleId) {
-        setSelectedRoleId(roles[0]?.id || "");
+        setSelectedRoleId(remaining[0]?.id || "");
+        setPermissionsState(structuredClone(remaining[0]?.permissions || {}));
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Terjadi kesalahan.");
@@ -171,6 +176,7 @@ export function CubaRbacManager({
 
   const simResult = useMemo(() => {
     if (!selectedRole) return false;
+    if (selectedRole.id === "super-administrator") return true;
     const actions = selectedRole.permissions[simModuleId] || [];
     return actions.includes(simAction);
   }, [selectedRole, simModuleId, simAction]);
@@ -231,7 +237,7 @@ export function CubaRbacManager({
           className="cuba-action-btn admin-button cuba-btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold"
         >
           <AdminIcon name="users" className="h-4 w-4" />
-          <span>+ Buat Peran Kustom</span>
+          <span>+ Buat Template Kustom</span>
         </button>
       </div>
 
@@ -304,11 +310,11 @@ export function CubaRbacManager({
                               : "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
                           }`}
                         >
-                          {role.isSystem ? "Peran Sistem" : "Peran Kustom"}
+                          {role.isSystem ? "Peran Sistem" : "Template Kustom"}
                         </span>
                       </div>
                       <span className="rounded-xl border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300">
-                        {role.userCount} Pengguna
+                        Kebijakan tersimpan
                       </span>
                     </div>
 
@@ -404,7 +410,7 @@ export function CubaRbacManager({
                 <button
                   type="button"
                   onClick={handleSavePermissions}
-                  disabled={isSaving}
+                  disabled={isSaving || selectedRole?.id === "super-administrator"}
                   className="cuba-action-btn admin-button cuba-btn-primary inline-flex items-center gap-2"
                 >
                   <AdminIcon name="check" className="h-4 w-4" />
@@ -414,7 +420,8 @@ export function CubaRbacManager({
             </div>
 
             {/* Alert banner */}
-            {feedback && (
+            {selectedRole?.id === "super-administrator" && <p className="admin-page-copy">Super Administrator adalah kewenangan pemulihan sistem. Izinnya tetap penuh dan tidak dapat dikurangi.</p>}
+      {feedback && (
               <div
                 className={`mt-4 rounded-xl p-3 text-xs font-semibold ${
                   feedback.type === "success"
@@ -448,27 +455,11 @@ export function CubaRbacManager({
           {/* Permission Matrix Table */}
           <div className="admin-card overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-900/50">
-                    <th className="p-4 font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 min-w-[240px]">
-                      Modul Platform
-                    </th>
-                    {actionsList.map((action) => (
-                      <th
-                        key={action}
-                        className="p-4 text-center font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 min-w-[80px]"
-                        title={PERMISSION_ACTION_LABELS[action].description}
-                      >
-                        {PERMISSION_ACTION_LABELS[action].label}
-                      </th>
-                    ))}
-                    <th className="p-4 text-center font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 min-w-[100px]">
-                      Aksi Cepat
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+              <AdminDataTable title="Matriks Izin per Modul" description="Pilih baris untuk ekspor; perubahan izin tetap melalui kontrol izin masing-masing modul." itemCount={filteredModules.length} headers={[
+                {key:"module",label:"Modul Platform"},
+                ...actionsList.map(action=>({key:action,label:PERMISSION_ACTION_LABELS[action].label})),
+                {key:"actions",label:"Aksi Cepat",sortable:false},
+              ]}>
                   {filteredModules.map((module) => {
                     const moduleActions = permissionsState[module.id] || [];
                     const isAllChecked = module.supportedActions.every((a) => moduleActions.includes(a));
@@ -500,6 +491,7 @@ export function CubaRbacManager({
                                 <label className="inline-flex cursor-pointer items-center justify-center p-1">
                                   <input
                                     type="checkbox"
+                                    disabled={selectedRole?.id === "super-administrator"}
                                     checked={isChecked}
                                     onChange={() => handleTogglePermission(module.id, action)}
                                     className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 dark:border-slate-700 dark:bg-slate-800"
@@ -525,8 +517,7 @@ export function CubaRbacManager({
                       </tr>
                     );
                   })}
-                </tbody>
-              </table>
+              </AdminDataTable>
             </div>
           </div>
         </div>

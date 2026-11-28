@@ -1,4 +1,4 @@
-export type EnrollmentStatus = "pending" | "confirmed" | "rejected" | "completed";
+export type EnrollmentStatus = "pending" | "confirmed" | "rejected" | "cancelled";
 
 export interface EnrollmentApplication {
   id: string;
@@ -12,6 +12,8 @@ export interface EnrollmentApplication {
   moodle_course_id?: number;
   moodle_course_name?: string;
   status: EnrollmentStatus;
+  sync_state?: "not_started" | "in_progress" | "retry_required" | "synced";
+  override_reason?: string;
   notes?: string;
   rejection_reason?: string;
   applied_at: string;
@@ -26,6 +28,16 @@ export interface EnrollmentMetrics {
   rejected: number;
 }
 
+export interface EnrollmentProgress {
+  program_slug: string;
+  progress_percent?: number;
+  completed_courses: number;
+  enrolled_courses: number;
+  total_courses: number;
+  courses: Array<{ moodle_course_id: number; full_name?: string; progress?: number; learner_state?: "enrolled" | "completed" | "not_enrolled" }>;
+  provenance: { source: "moodle"; checked_at: string; state: "fresh" | "degraded"; detail?: string };
+}
+
 export interface EnrollmentFilter {
   status?: string;
   program_slug?: string;
@@ -35,6 +47,7 @@ export interface EnrollmentFilter {
 }
 
 export interface EnrollmentListResponse {
+  error?: string;
   enrollments: EnrollmentApplication[];
   pagination: {
     page: number;
@@ -46,6 +59,7 @@ export interface EnrollmentListResponse {
 }
 
 export interface ManualEnrollInput {
+  override_reason?: string;
   user_name: string;
   user_email: string;
   program_slug: string;

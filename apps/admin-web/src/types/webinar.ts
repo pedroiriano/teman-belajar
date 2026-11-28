@@ -1,4 +1,6 @@
 export interface AdminWebinarItem {
+  activity_state?: string;
+  activity_label?: string;
   id: number;
   title: string;
   description?: string;
