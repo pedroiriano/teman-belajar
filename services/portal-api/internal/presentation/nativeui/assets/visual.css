@@ -6006,3 +6006,166 @@ body.admin .admin-summary.report-kpi-grid {
   font-size: 0.8rem;
   white-space: pre-wrap;
 }
+
+
+/* Komunitas Belajar (Learning Community Forum) */
+.community-toolbar {
+  display: grid;
+  gap: 0.85rem;
+  margin-block-end: 1.25rem;
+}
+
+.community-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.community-search-field {
+  flex: 1 1 16rem;
+}
+
+.community-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.community-cats .filter.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.community-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 58rem) {
+  .community-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.community-feed,
+.community-replies {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.community-topic-card {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.community-topic-card.is-pinned {
+  border-inline-start: 4px solid var(--accent);
+}
+
+.community-topic-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.community-topic-card h2 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.community-topic-card h2 a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.community-excerpt {
+  margin: 0;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.community-topic-meta,
+.community-topic-foot,
+.community-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.community-topic-foot {
+  justify-content: space-between;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.community-author {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: baseline;
+  font-size: 0.92rem;
+}
+
+.community-detail-card {
+  display: grid;
+  gap: 1rem;
+  margin-block-end: 1.25rem;
+}
+
+.community-detail-head {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.community-detail-head h1 {
+  margin: 0;
+}
+
+.community-replies {
+  margin-block-end: 1.25rem;
+}
+
+.community-reply-card {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.community-reply-card.is-verified {
+  border-inline-start: 4px solid var(--accent);
+}
+
+.community-login-box {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.75rem;
+  background: var(--soft);
+}
+
+.community-guideline {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+
+.community-guideline h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
+.community-guideline ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+}

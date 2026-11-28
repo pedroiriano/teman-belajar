@@ -1,0 +1,138 @@
+{{define "content"}}
+{{with .Community}}
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 20a5 5 0 0 1 5-4"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Ruang Kolaborasi Pembelajar · ASN &amp; Mentor</p>
+      <h1>{{$.Title}}</h1>
+      <p>{{$.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="button button-primary" href="#mulai-diskusi">Mulai Diskusi Baru</a>
+    <a class="filter" href="/knowledge">Pusat Pengetahuan</a>
+    <a class="filter" href="/catalog">Katalog Pembelajaran</a>
+    <a class="filter" href="/assistant">Tanya Asisten AI</a>
+  </div>
+</header>
+
+<section class="panel community-toolbar" aria-label="Filter dan pencarian diskusi komunitas">
+  <form method="get" action="/community" class="community-filter-form">
+    <label class="community-search-field">
+      <span class="sr-only">Cari topik diskusi</span>
+      <input type="search" name="q" value="{{.Query}}" placeholder="Cari praktik baik, regulasi SPBE, kendala JP, atau topik diskusi…">
+    </label>
+    <label>
+      <span class="sr-only">Urutkan diskusi</span>
+      <select name="sort">
+        <option value="recent" {{if eq .Sort "recent"}}selected{{end}}>Aktivitas Terbaru</option>
+        <option value="popular" {{if eq .Sort "popular"}}selected{{end}}>Paling Membantu</option>
+        <option value="replies" {{if eq .Sort "replies"}}selected{{end}}>Diskusi Teramai</option>
+      </select>
+    </label>
+    {{if .Category}}<input type="hidden" name="category" value="{{.Category}}">{{end}}
+    <button type="submit" class="button button-primary">Terapkan</button>
+    {{if or .Query .Category (ne .Sort "recent")}}<a class="button button-quiet" href="/community">Reset</a>{{end}}
+  </form>
+  <nav class="community-cats" aria-label="Kategori Komunitas Belajar">
+    <a class="filter {{if eq .Category ""}}is-active{{end}}" href="/community">Semua Topik ({{.Total}})</a>
+    {{range .Categories}}
+    <a class="filter {{if eq $.Community.Category .Slug}}is-active{{end}}" href="/community?category={{.Slug}}">{{.Label}}</a>
+    {{end}}
+  </nav>
+</section>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<div class="community-layout">
+  <section class="community-feed" aria-label="Daftar topik diskusi komunitas">
+    {{if .Topics}}
+      {{range .Topics}}
+      <article class="card community-topic-card {{if eq .Status "pinned"}}is-pinned{{end}}">
+        <div class="community-topic-meta">
+          <span class="status-pill accent-pill">{{.CategoryLabel}}</span>
+          {{if eq .Status "pinned"}}<span class="status-pill">Disematkan</span>{{end}}
+          {{if eq .Status "locked"}}<span class="status-pill">Terkunci</span>{{end}}
+          <span class="meta-chip">{{dateLabel .LastActivityAt}}</span>
+        </div>
+        <h2><a href="/community/{{.Slug}}">{{.Title}}</a></h2>
+        <p class="community-excerpt">{{.Body}}</p>
+        <div class="community-topic-foot">
+          <div class="community-author">
+            <strong>{{.AuthorName}}</strong>
+            {{if .AuthorOPD}}<span class="subtle">· {{.AuthorOPD}}</span>{{end}}
+          </div>
+          <div class="community-stats">
+            <span class="meta-chip">{{.ReplyCount}} balasan</span>
+            <span class="meta-chip">{{.HelpfulCount}} membantu</span>
+            <a class="button button-quiet" href="/community/{{.Slug}}">Buka utas</a>
+          </div>
+        </div>
+      </article>
+      {{end}}
+
+      {{if or .PrevURL .NextURL}}
+      <nav class="pager" aria-label="Navigasi halaman komunitas">
+        {{if .PrevURL}}<a class="button" href="{{.PrevURL}}">← Sebelumnya</a>{{end}}
+        <span class="subtle">Halaman {{.Page}} dari {{.TotalPages}}</span>
+        {{if .NextURL}}<a class="button" href="{{.NextURL}}">Berikutnya →</a>{{end}}
+      </nav>
+      {{end}}
+    {{else}}
+      <div class="card">
+        <p class="empty">Belum ada topik diskusi yang cocok dengan filter ini. Jadilah yang pertama berbagi praktik baik atau mengajukan pertanyaan.</p>
+      </div>
+    {{end}}
+  </section>
+
+  <aside class="community-aside" id="mulai-diskusi" aria-labelledby="new-topic-heading">
+    <section class="panel sticky-panel">
+      <h2 id="new-topic-heading">Mulai Diskusi Baru</h2>
+      <p class="subtle">Bagikan studi kasus layanan publik, tips penerapan SPBE, atau pertanyaan seputar pembelajaran ASN.</p>
+      {{if $.User}}
+      <form method="post" action="/community" class="admin-form-grid">
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <label>Kategori Diskusi *
+          <select name="category" required>
+            {{range .Categories}}
+            <option value="{{.Slug}}" {{if eq $.Community.Category .Slug}}selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+        <label>Judul Topik *
+          <input type="text" name="title" required minlength="8" maxlength="180" placeholder="Contoh: Praktik baik tata kelola dokumentasi SOP layanan di OPD…">
+        </label>
+        <label>Unit Kerja / OPD (opsional)
+          <input type="text" name="author_opd" maxlength="160" placeholder="Contoh: Dinas Komunikasi dan Informatika">
+        </label>
+        <label>Isi Diskusi *
+          <textarea name="body" rows="6" required minlength="20" maxlength="8000" placeholder="Jelaskan konteks, tantangan, atau langkah solusi yang ingin dibagikan. Hindari menyertakan data pribadi warga (UU PDP)."></textarea>
+        </label>
+        <button type="submit" class="button button-primary">Terbitkan Topik</button>
+      </form>
+      {{else if $.AuthEnabled}}
+      <div class="community-login-box">
+        <p>Masuk dengan akun SSO Teman Belajar untuk membuat topik baru, memberi balasan, dan menandai jawaban bermanfaat.</p>
+        <a class="button button-primary" href="/auth/login?next=/community">Masuk untuk Berpartisipasi</a>
+      </div>
+      {{else}}
+      <div class="community-login-box">
+        <p>Masuk dengan akun SSO Teman Belajar untuk membuat topik baru, memberi balasan, dan menandai jawaban bermanfaat.</p>
+      </div>
+      {{end}}
+      <div class="community-guideline">
+        <h3>Etika Komunitas ASN</h3>
+        <ul>
+          <li>Gunakan bahasa santun, objektif, dan berbasis regulasi atau praktik nyata.</li>
+          <li>Dilarang mengunggah data pribadi warga (NIK, alamat, nomor telepon) sesuai UU PDP.</li>
+          <li>Moderator dapat menyematkan topik rujukan atau menandai <strong>Jawaban Terverifikasi</strong>.</li>
+        </ul>
+      </div>
+    </section>
+  </aside>
+</div>
+{{end}}
+{{end}}

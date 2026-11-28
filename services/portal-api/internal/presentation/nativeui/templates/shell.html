@@ -42,7 +42,7 @@
       </div>
       {{if not .IsAdmin}}
         <nav class="site-nav" aria-label="Menu utama">
-          <details data-nav-menu {{if eq .Active "catalog"}}data-current{{end}}>
+          <details data-nav-menu {{if or (eq .Active "catalog") (eq .Active "community")}}data-current{{end}}>
             <summary>
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/><path d="M22 10v6"/></svg>
               <span>Belajar</span>
@@ -384,6 +384,10 @@
               <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg></span>
               <span class="sb-label">Pustaka Media</span>
             </a>
+            <a href="/admin/community" data-tip="Komunitas Belajar" title="Komunitas Belajar" {{if eq .Active "community"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 20a5 5 0 0 1 5-4"/></svg></span>
+              <span class="sb-label">Komunitas Belajar</span>
+            </a>
           </nav>
         </details>
 
@@ -519,6 +523,7 @@
         <a href="/learning-paths">Jalur Belajar</a>
         <a href="/webinars">Webinar &amp; Live</a>
         <a href="/events">Kalender &amp; Event</a>
+        <a href="/community">Komunitas Belajar</a>
         <a href="/my-learning">Koleksi Saya</a>
       </nav>
       <nav class="footer-col" aria-label="Tautan pengetahuan">
@@ -950,10 +955,10 @@
     <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
     <span><strong>Cari Kelas Moodle</strong><small>Temukan kursus formal berdasarkan topik</small></span>
   </a>
-  <span class="nav-item is-disabled" aria-disabled="true">
+  <a class="nav-item" href="/community">
     <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 20a5 5 0 0 1 5-4"/></svg></span>
-    <span><strong>Komunitas Belajar <em class="soon-badge">Segera</em></strong><small>Forum diskusi pembelajar &amp; mentor</small></span>
-  </span>
+    <span><strong>Komunitas Belajar</strong><small>Forum diskusi pembelajar, praktik baik &amp; mentor</small></span>
+  </a>
 {{end}}
 {{define "nav-knowledge"}}
   <a class="nav-item" href="/knowledge">

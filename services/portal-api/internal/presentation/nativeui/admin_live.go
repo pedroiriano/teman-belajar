@@ -1121,6 +1121,8 @@ func adminBreadcrumbInfo(active, title string) adminBreadcrumb {
 		return adminBreadcrumb{Group: "Pembelajaran & Media", GroupHref: "/admin/media-gallery", Current: "Galeri Media"}
 	case "media":
 		return adminBreadcrumb{Group: "Pembelajaran & Media", GroupHref: "/admin/media", Current: "Pustaka Media"}
+	case "community":
+		return adminBreadcrumb{Group: "Pembelajaran & Media", GroupHref: "/admin/community", Current: "Komunitas Belajar"}
 	case "statistics":
 		return adminBreadcrumb{Group: "Tata Kelola & Sistem", GroupHref: "/admin/statistics", Current: "Statistik & SLA"}
 	case "reports":

@@ -1,0 +1,171 @@
+{{define "content"}}
+{{with .AdminCommunity}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Pembelajaran &amp; Kolaborasi · Tata Kelola Forum ASN</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <a class="button" href="{{$.Portal}}/community" target="_blank" rel="noopener noreferrer">Buka Forum Publik</a>
+    <a class="button" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan Moderasi Komunitas Belajar">
+  <div class="kpi-card"><div class="kpi-top"><span>Total Topik</span></div><strong>{{.Summary.TotalTopics}}</strong><small>Seluruh utas diskusi</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Disematkan</span></div><strong>{{.Summary.PinnedTopics}}</strong><small>Tampil teratas di portal</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Terkunci / Disembunyikan</span></div><strong>{{.Summary.LockedTopics}} / {{.Summary.HiddenTopics}}</strong><small>Tindakan moderasi aktif</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Balasan &amp; Terverifikasi</span></div><strong>{{.Summary.TotalReplies}} ({{.Summary.VerifiedCount}} ✓)</strong><small>Jawaban resmi terverifikasi</small></div>
+</section>
+
+<section class="panel section" aria-label="Filter moderasi komunitas">
+  <form method="get" action="/admin/community" class="community-filter-form">
+    <label>
+      <span class="sr-only">Cari topik</span>
+      <input type="search" name="q" value="{{.Query}}" placeholder="Cari judul, penulis, atau isi topik…">
+    </label>
+    <label>
+      <span class="sr-only">Filter status</span>
+      <select name="status">
+        <option value="">Semua Status</option>
+        <option value="published" {{if eq .StatusFilter "published"}}selected{{end}}>Terbit (Published)</option>
+        <option value="pinned" {{if eq .StatusFilter "pinned"}}selected{{end}}>Disematkan (Pinned)</option>
+        <option value="locked" {{if eq .StatusFilter "locked"}}selected{{end}}>Terkunci (Locked)</option>
+        <option value="hidden" {{if eq .StatusFilter "hidden"}}selected{{end}}>Disembunyikan (Hidden)</option>
+      </select>
+    </label>
+    <label>
+      <span class="sr-only">Filter kategori</span>
+      <select name="category">
+        <option value="">Semua Kategori</option>
+        {{range .Categories}}
+        <option value="{{.Slug}}" {{if eq $.AdminCommunity.CategoryFilter .Slug}}selected{{end}}>{{.Label}}</option>
+        {{end}}
+      </select>
+    </label>
+    <button type="submit" class="button button-primary">Filter</button>
+    <a class="button button-quiet" href="/admin/community">Reset</a>
+  </form>
+</section>
+
+<section class="panel section" aria-labelledby="comm-topics-heading">
+  <h2 id="comm-topics-heading">Daftar Topik Diskusi ({{len .Topics}})</h2>
+  {{if .Topics}}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel moderasi topik komunitas">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Topik &amp; Kategori</th>
+          <th scope="col">Penulis / OPD</th>
+          <th scope="col">Status</th>
+          <th scope="col">Interaksi</th>
+          <th scope="col">Moderasi Cepat</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Topics}}
+        <tr>
+          <th scope="row">
+            <div><a href="/admin/community?topic_id={{.ID}}">{{.Title}}</a></div>
+            <small class="subtle">{{.CategoryLabel}} · {{dateLabel .LastActivityAt}}</small>
+          </th>
+          <td>
+            <div>{{.AuthorName}}</div>
+            {{if .AuthorOPD}}<small class="subtle">{{.AuthorOPD}}</small>{{end}}
+          </td>
+          <td><span class="status-pill {{if eq .Status "pinned"}}accent-pill{{end}}">{{.Status}}</span></td>
+          <td>{{.ReplyCount}} balasan · {{.HelpfulCount}} suara</td>
+          <td>
+            <div class="row-actions">
+              <a class="button button-quiet" href="/admin/community?topic_id={{.ID}}#inspeksi-balasan">Periksa Balasan</a>
+              {{if $.User}}
+              <form method="post" action="/admin/community/topics/{{.ID}}/moderate" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="/admin/community?topic_id={{.ID}}">
+                <select name="status" aria-label="Ubah status moderasi topik">
+                  <option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option>
+                  <option value="pinned" {{if eq .Status "pinned"}}selected{{end}}>Sematkan</option>
+                  <option value="locked" {{if eq .Status "locked"}}selected{{end}}>Kunci</option>
+                  <option value="hidden" {{if eq .Status "hidden"}}selected{{end}}>Sembunyikan</option>
+                </select>
+                <button type="submit" class="button">Simpan</button>
+              </form>
+              {{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">Tidak ada topik diskusi yang sesuai dengan filter saat ini.</p>
+  {{end}}
+</section>
+
+{{if .SelectedDetail}}
+<section class="panel section" id="inspeksi-balasan" aria-labelledby="inspect-topic-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Inspeksi &amp; Verifikasi Jawaban</p>
+      <h2 id="inspect-topic-heading">{{.SelectedDetail.Topic.Title}}</h2>
+      <p class="subtle">Oleh {{.SelectedDetail.Topic.AuthorName}}{{if .SelectedDetail.Topic.AuthorOPD}} ({{.SelectedDetail.Topic.AuthorOPD}}){{end}} · Status: <strong>{{.SelectedDetail.Topic.Status}}</strong></p>
+    </div>
+    <a class="button button-quiet" href="/admin/community">Tutup Inspeksi</a>
+  </div>
+  {{if .SelectedDetail.Replies}}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar balasan untuk moderasi">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Penulis</th>
+          <th scope="col">Isi Balasan</th>
+          <th scope="col">Status</th>
+          <th scope="col">Aksi Moderator</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .SelectedDetail.Replies}}
+        <tr>
+          <th scope="row">
+            <div>{{.AuthorName}}</div>
+            {{if .AuthorOPD}}<small class="subtle">{{.AuthorOPD}}</small>{{end}}
+          </th>
+          <td>{{.Body}}</td>
+          <td>
+            <span class="status-pill">{{.Status}}</span>
+            {{if .IsVerifiedAnswer}}<span class="status-pill accent-pill">✓ Terverifikasi</span>{{end}}
+          </td>
+          <td>
+            {{if $.User}}
+            <div class="row-actions">
+              <form method="post" action="/admin/community/replies/{{.ID}}/moderate" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="/admin/community?topic_id={{$.AdminCommunity.SelectedDetail.Topic.ID}}#inspeksi-balasan">
+                <input type="hidden" name="is_verified_answer" value="{{if .IsVerifiedAnswer}}false{{else}}true{{end}}">
+                <button type="submit" class="button">{{if .IsVerifiedAnswer}}Cabut Verifikasi{{else}}Verifikasi Jawaban{{end}}</button>
+              </form>
+              <form method="post" action="/admin/community/replies/{{.ID}}/moderate" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="/admin/community?topic_id={{$.AdminCommunity.SelectedDetail.Topic.ID}}#inspeksi-balasan">
+                <input type="hidden" name="status" value="{{if eq .Status "hidden"}}published{{else}}hidden{{end}}">
+                <button type="submit" class="button button-quiet">{{if eq .Status "hidden"}}Tampilkan{{else}}Sembunyikan{{end}}</button>
+              </form>
+            </div>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada balasan pada topik ini.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

@@ -84,7 +84,7 @@ Rules:
 1. All new Portal and Admin UI features MUST be built on **Native UI** (`services/portal-api/internal/presentation/nativeui/`), following `ADR-021` and `ADR-023`.
 2. Do not expand new UI features in legacy Techwind (`apps/portal-web/`) or Cuba (`apps/admin-web/`) unless required for critical security fixes or transition continuity until ADR-023 Phase 4 cutover completes.
 3. Treat `vendor/ui-templates/techwind/ORIGINAL/` and `vendor/ui-templates/cuba/ORIGINAL/` strictly as read-only licensed archive references. Never commit purchase codes, license keys, invoices, or vendor credentials.
-4. Keep inactive `Segera` features (e.g., Komunitas Belajar) visibly non-active (`aria-disabled="true"`) until authorized by roadmap acceptance.
+4. Keep any remaining unlaunched `Segera` roadmap features visibly non-active (`aria-disabled="true"`) until authorized by human roadmap acceptance (Komunitas Belajar was explicitly authorized and activated in Gelombang 3B).
 5. Never introduce inline `<script>`, inline `style="..."`, or external CDN fonts/scripts/stylesheets into Native UI.
 6. Every Native UI change must pass `go test -v ./internal/presentation/nativeui/...` (including zero-dead-end BFS internal link crawl and CSP checks) and maintain WCAG 2.2 AA compliance across Terang/Gelap and all Tema Suasana moods.
 7. While legacy `apps/portal-web/` or `apps/admin-web/` remain deployed during transition (Phases 1–3), any maintenance edit inside those apps must preserve their existing guards (`npm run test:vendor-foundation`, Admin no-orange contract, and `docs/design-system/ADMIN-UI-VISUAL-CONTRACT.md`).
