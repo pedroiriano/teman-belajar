@@ -1,0 +1,80 @@
+# Teman Belajar — Production Alertmanager Routing Configuration (TASK-012 / D-012-07)
+#
+# Operator-deployed Alertmanager config for routing Prometheus alerts defined in
+# infrastructure/observability/prometheus/alert.rules:
+#   Critical: API_High_Error_Rate, API_Unavailable, Event_Inbox_Failed
+#   Warning : API_High_Latency, Event_Inbox_Backlog_High, SSO_Failure_Burst
+#
+# SECURITY: Never commit real SMTP passwords, webhook tokens, or chat bot tokens.
+# Inject credentials via secret files (*_file) or your organization's secret manager.
+
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: "smtp.instansi.go.id:587"
+  smtp_from: "alerts-teman-belajar@instansi.go.id"
+  smtp_auth_username: "alerts-teman-belajar@instansi.go.id"
+  smtp_auth_password_file: "/run/secrets/alertmanager_smtp_password"
+  smtp_require_tls: true
+
+route:
+  group_by: ["alertname", "severity", "service"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: "ops-warning-webhook"
+
+  routes:
+    - matchers:
+        - severity="critical"
+      receiver: "ops-critical-oncall"
+      group_wait: 10s
+      repeat_interval: 1h
+      continue: false
+
+    - matchers:
+        - alertname="SSO_Failure_Burst"
+      receiver: "security-oncall"
+      group_wait: 15s
+      repeat_interval: 2h
+      continue: false
+
+    - matchers:
+        - severity="warning"
+      receiver: "ops-warning-webhook"
+      repeat_interval: 4h
+
+inhibit_rules:
+  # Suppress high-latency warnings when the API itself is completely unavailable
+  - source_matchers:
+      - alertname="API_Unavailable"
+    target_matchers:
+      - alertname="API_High_Latency"
+    equal: ["service"]
+
+receivers:
+  - name: "ops-critical-oncall"
+    email_configs:
+      - to: "sre-oncall@instansi.go.id"
+        send_resolved: true
+        headers:
+          Subject: "[CRITICAL][Teman Belajar] {{ .CommonLabels.alertname }}"
+    webhook_configs:
+      - url_file: "/run/secrets/alertmanager_critical_webhook_url"
+        send_resolved: true
+        max_alerts: 10
+
+  - name: "security-oncall"
+    email_configs:
+      - to: "security-ops@instansi.go.id"
+        send_resolved: true
+        headers:
+          Subject: "[SECURITY][Teman Belajar] {{ .CommonLabels.alertname }}"
+    webhook_configs:
+      - url_file: "/run/secrets/alertmanager_security_webhook_url"
+        send_resolved: true
+
+  - name: "ops-warning-webhook"
+    webhook_configs:
+      - url_file: "/run/secrets/alertmanager_warning_webhook_url"
+        send_resolved: true
+        max_alerts: 20
