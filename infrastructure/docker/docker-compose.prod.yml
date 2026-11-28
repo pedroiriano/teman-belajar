@@ -1,0 +1,275 @@
+# Teman Belajar — Staging & Production Docker Compose Override (TASK-012)
+#
+# Usage (after provisioning secrets via secret manager into an ignored env file):
+#   docker compose --env-file infrastructure/docker/.env.prod \
+#     -f infrastructure/docker/docker-compose.yml \
+#     -f infrastructure/docker/docker-compose.prod.yml config --quiet
+#
+# Governance (AGENTS.md §2A, §3A):
+# - Preserves the exact canonical Compose project name (`teman-belajar`) and service keys.
+# - Does NOT add unauthorized services or `container_name`.
+# - Does NOT modify Keycloak/SSO identity configuration (`AGENTS.md §2A`).
+# - Enforces `MIGRATION_CHECKSUM_POLICY=strict`, `MEILI_ENV=production`,
+#   `MOODLE_ALLOW_INSECURE_OAUTH2=false`, container log rotation, resource budgets,
+#   `no-new-privileges`, and removes host debug port publications for internal data stores.
+# - Public ingress MUST terminate TLS 1.2/1.3 via `infrastructure/proxy/` (Caddy/NGINX)
+#   forwarding to `127.0.0.1` loopback upstream ports.
+
+x-prod-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  portal-db:
+    restart: always
+    ports: !reset []
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  moodle-db:
+    restart: always
+    ports: !reset []
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  ai-db:
+    restart: always
+    ports: !reset []
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  ollama:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_KEEP_ALIVE: "15m"
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 6G
+
+  redis:
+    restart: always
+    ports: !reset []
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  minio:
+    restart: always
+    ports: !reset []
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  search:
+    restart: always
+    ports: !reset []
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+
+  moodle:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MOODLE_ALLOW_INSECURE_OAUTH2: "false"
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  moodle-cron:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MOODLE_ALLOW_INSECURE_OAUTH2: "false"
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  migrate:
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      MIGRATION_CHECKSUM_POLICY: strict
+    logging: *prod-logging
+
+  api:
+    restart: always
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SEARCH_CAPTURE_RAW_QUERY: "false"
+      MEILI_SEARCH_KEY: ${TB_MEILI_QUERY_KEY:?Set scoped query-only TB_MEILI_QUERY_KEY in staging/production}
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+
+  search-worker:
+    restart: always
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+
+  analytics-worker:
+    restart: always
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+
+  web:
+    restart: always
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+
+  admin:
+    restart: always
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+
+  prometheus:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ../observability/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/prometheus/alert.rules:/etc/prometheus/alert.rules:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--storage.tsdb.retention.size=10GB"
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  grafana:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SECURITY_COOKIE_SECURE=true
+      - GF_SECURITY_COOKIE_SAMESITE=strict
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  otel-collector:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  loki:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  tempo:
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
