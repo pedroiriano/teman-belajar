@@ -5226,6 +5226,7 @@ paths:
     get:
       summary: List public webinar schedules (sanitized metadata without join_url or personal state)
       tags: [Webinars]
+      security: []
       parameters:
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
@@ -5238,6 +5239,7 @@ paths:
     get:
       summary: Get single public webinar metadata (no join_url or attendee PII)
       tags: [Webinars]
+      security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
@@ -5388,6 +5390,7 @@ paths:
     get:
       summary: List active mentors assigned to a training program with feedback rating summary
       tags: [Training Programs, Mentors]
+      security: []
       parameters:
         - { name: slug, in: path, required: true, schema: { type: string } }
       responses:
@@ -5552,6 +5555,7 @@ paths:
     get:
       summary: Get public AI Learning Assistant readiness, active mode (llm_rag vs structured_fallback), and indexed chunk metrics
       tags: [AI Assistant]
+      security: []
       responses:
         '200': { description: Assistant status and model readiness }
 
@@ -5559,6 +5563,7 @@ paths:
     post:
       summary: Ask the Native RAG AI Learning Assistant (supports JSON or text/event-stream SSE with PII scrubbing and official citations)
       tags: [AI Assistant]
+      security: []
       responses:
         '200': { description: Grounded answer with official citations or SSE stream }
         '422': { description: Invalid question length or format }
