@@ -1,0 +1,117 @@
+{{define "content"}}
+{{with .CommunityDetail}}
+<nav class="crumb" aria-label="Jejak navigasi">
+  <a href="/">Beranda</a>
+  <a href="/community">Komunitas Belajar</a>
+  <span aria-current="page">{{.Topic.Title}}</span>
+</nav>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<article class="panel community-detail-card">
+  <header class="community-detail-head">
+    <div class="community-topic-meta">
+      <a class="status-pill accent-pill" href="/community?category={{.Topic.Category}}">{{.Topic.CategoryLabel}}</a>
+      {{if eq .Topic.Status "pinned"}}<span class="status-pill">Disematkan</span>{{end}}
+      {{if eq .Topic.Status "locked"}}<span class="status-pill">Utas Terkunci</span>{{end}}
+      <span class="meta-chip">Dipublikasikan {{dateLabel .Topic.CreatedAt}}</span>
+    </div>
+    <h1>{{.Topic.Title}}</h1>
+    <div class="community-topic-foot">
+      <div class="community-author">
+        <strong>{{.Topic.AuthorName}}</strong>
+        {{if .Topic.AuthorOPD}}<span class="subtle">· {{.Topic.AuthorOPD}}</span>{{end}}
+      </div>
+      <div class="row-actions">
+        {{if $.User}}
+        <form method="post" action="/community/votes" class="inline-action-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="target_type" value="topic">
+          <input type="hidden" name="target_id" value="{{.Topic.ID}}">
+          <input type="hidden" name="next" value="/community/{{.Topic.Slug}}">
+          <button type="submit" class="button">Membantu ({{.Topic.HelpfulCount}})</button>
+        </form>
+        {{else}}
+        <span class="meta-chip">{{.Topic.HelpfulCount}} membantu</span>
+        {{end}}
+        <a class="button button-quiet" href="/community">← Semua Diskusi</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="article-body">
+    {{template "body-blocks" .BodyBlocks}}
+  </div>
+
+  {{if .Topic.ModerationNote}}
+  <p class="flash-banner is-info"><strong>Catatan Moderator:</strong> {{.Topic.ModerationNote}}</p>
+  {{end}}
+</article>
+
+<section class="community-replies" id="balasan" aria-labelledby="replies-heading">
+  <div class="section-head">
+    <h2 id="replies-heading">Balasan &amp; Tanggapan ({{len .Replies}})</h2>
+  </div>
+
+  {{if .Replies}}
+    {{range .Replies}}
+    <article class="card community-reply-card {{if .IsVerifiedAnswer}}is-verified{{end}}">
+      <div class="community-topic-meta">
+        <strong>{{.AuthorName}}</strong>
+        {{if .AuthorOPD}}<span class="subtle">· {{.AuthorOPD}}</span>{{end}}
+        {{if .IsVerifiedAnswer}}<span class="status-pill accent-pill">✓ Jawaban Terverifikasi</span>{{end}}
+        <span class="meta-chip">{{dateLabel .CreatedAt}}</span>
+      </div>
+      <div class="article-body">
+        {{template "body-blocks" .BodyBlocks}}
+      </div>
+      <div class="community-topic-foot">
+        {{if $.User}}
+        <form method="post" action="/community/votes" class="inline-action-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="target_type" value="reply">
+          <input type="hidden" name="target_id" value="{{.ID}}">
+          <input type="hidden" name="next" value="/community/{{$.CommunityDetail.Topic.Slug}}#balasan">
+          <button type="submit" class="button button-quiet">Membantu ({{.HelpfulCount}})</button>
+        </form>
+        {{else}}
+        <span class="meta-chip">{{.HelpfulCount}} membantu</span>
+        {{end}}
+      </div>
+    </article>
+    {{end}}
+  {{else}}
+    <div class="card"><p class="empty">Belum ada balasan pada topik ini. Bagikan pengalaman atau jawaban terbaik Anda di bawah.</p></div>
+  {{end}}
+</section>
+
+<section class="panel" aria-labelledby="reply-form-heading">
+  <h2 id="reply-form-heading">Tulis Balasan</h2>
+  {{if eq .Topic.Status "locked"}}
+    <p class="flash-banner is-info">Utas diskusi ini telah dikunci oleh moderator sehingga balasan baru ditutup.</p>
+  {{else if $.User}}
+    <form method="post" action="/community/{{.Topic.Slug}}/replies" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <label>Unit Kerja / OPD (opsional)
+        <input type="text" name="author_opd" maxlength="160" placeholder="Contoh: BKPSDM / Inspektorat / Diskominfo">
+      </label>
+      <label>Tanggapan Anda *
+        <textarea name="body" rows="5" required minlength="5" maxlength="5000" placeholder="Tulis jawaban, referensi regulasi, atau praktik baik yang relevan…"></textarea>
+      </label>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Kirim Balasan</button>
+      </div>
+    </form>
+  {{else if $.AuthEnabled}}
+    <div class="community-login-box">
+      <p>Masuk dengan akun Teman Belajar untuk mengirim balasan atau menandai jawaban yang membantu.</p>
+      <a class="button button-primary" href="/auth/login?next=/community/{{.Topic.Slug}}">Masuk untuk Membalas</a>
+    </div>
+  {{else}}
+    <div class="community-login-box">
+      <p>Masuk dengan akun Teman Belajar untuk mengirim balasan atau menandai jawaban yang membantu.</p>
+    </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}

@@ -36,6 +36,7 @@ import (
 	"teman-belajar-api/internal/domain/assistant"
 	"teman-belajar-api/internal/domain/banner"
 	"teman-belajar-api/internal/domain/cms"
+	"teman-belajar-api/internal/domain/community"
 	"teman-belajar-api/internal/domain/contentchange"
 	"teman-belajar-api/internal/domain/coursereview"
 	"teman-belajar-api/internal/domain/dashboard"
@@ -220,6 +221,9 @@ func main() {
 	evaluationRepo := postgres.NewEvaluationRepository(db)
 	evaluationSvc := evaluation.NewService(evaluationRepo, auditRepo)
 	evaluationHandler := handler.NewEvaluationHandler(evaluationSvc)
+	communityRepo := postgres.NewCommunityRepository(db)
+	communitySvc := community.NewService(communityRepo)
+	communityHandler := handler.NewCommunityHandler(communitySvc, auditRepo)
 
 	// Media Storage & Services
 	minioEndpoint := os.Getenv("MINIO_ENDPOINT")
@@ -525,6 +529,16 @@ func main() {
 	mux.HandleFunc("GET /api/v1/discovery/{kind}/{slug}", discoveryHandler.Landing)
 	mux.HandleFunc("GET /api/v1/recommendations", engagementHandler.PublicRecommendations)
 	mux.HandleFunc("GET /api/v1/certificates/verify", learningHandler.VerifyCertificate)
+	// Komunitas Belajar (Learning Community Forum)
+	mux.HandleFunc("GET /api/v1/community/topics", communityHandler.PublicList)
+	mux.HandleFunc("GET /api/v1/community/topics/{slug}", communityHandler.PublicDetail)
+	mux.Handle("POST /api/v1/community/topics", authMiddleware(http.HandlerFunc(communityHandler.CreateTopic)))
+	mux.Handle("POST /api/v1/community/topics/{slug}/replies", authMiddleware(http.HandlerFunc(communityHandler.CreateReply)))
+	mux.Handle("POST /api/v1/community/votes", authMiddleware(http.HandlerFunc(communityHandler.ToggleVote)))
+	mux.Handle("GET /api/v1/admin/community/topics", adminAuthMiddleware(http.HandlerFunc(communityHandler.AdminList)))
+	mux.Handle("GET /api/v1/admin/community/topics/{id}", adminAuthMiddleware(http.HandlerFunc(communityHandler.AdminDetail)))
+	mux.Handle("PATCH /api/v1/admin/community/topics/{id}/moderate", adminAuthMiddleware(http.HandlerFunc(communityHandler.AdminModerateTopic)))
+	mux.Handle("PATCH /api/v1/admin/community/replies/{id}/moderate", adminAuthMiddleware(http.HandlerFunc(communityHandler.AdminModerateReply)))
 
 	if searchHandler != nil {
 		mux.HandleFunc("GET /api/v1/search", searchHandler.Search)

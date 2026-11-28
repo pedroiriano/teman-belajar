@@ -179,6 +179,9 @@ type page struct {
 	AdminSurveys        *adminSurveysPageData
 	Assistant           *assistantPageData
 	AdminAssistant      *adminAssistantPageData
+	Community           *communityPageData
+	CommunityDetail     *communityDetailPageData
+	AdminCommunity      *adminCommunityPageData
 }
 
 type publicPlatformConfig struct {
@@ -403,7 +406,7 @@ func newSiteWithAuth(apiOrigin, portalOrigin, adminOrigin string, auth AuthConfi
 		"admin_login", "admin_dashboard", "admin_review_queue", "admin_knowledge", "admin_knowledge_detail",
 		"admin_editorial_list", "admin_learning_list", "admin_ops", "admin_search",
 		"admin_hierarchy", "admin_schedules", "admin_change_requests", "admin_certificates",
-		"admin_workflow", "admin_reports", "admin_moodle_events", "admin_jp", "jp_profile", "admin_mentors", "admin_surveys", "assistant", "admin_assistant",
+		"admin_workflow", "admin_reports", "admin_moodle_events", "admin_jp", "jp_profile", "admin_mentors", "admin_surveys", "assistant", "admin_assistant", "community", "community_detail", "admin_community",
 	} {
 		parsed, err := template.New("shell").Funcs(functions).ParseFS(files, "templates/shell.html", "templates/"+name+".html")
 		if err != nil {
@@ -464,6 +467,11 @@ func newSiteWithAuth(apiOrigin, portalOrigin, adminOrigin string, auth AuthConfi
 	mux.HandleFunc("GET /events.ics", s.eventICSExport)
 	mux.HandleFunc("GET /search", s.search)
 	mux.HandleFunc("GET /assistant", s.publicAssistantPage)
+	mux.HandleFunc("GET /community", s.communityListPage)
+	mux.HandleFunc("POST /community", s.communityCreateTopic)
+	mux.HandleFunc("POST /community/votes", s.communityToggleVote)
+	mux.HandleFunc("GET /community/{slug}", s.communityDetailPage)
+	mux.HandleFunc("POST /community/{slug}/replies", s.communityCreateReply)
 	mux.HandleFunc("GET /api/public/assistant/status", s.publicAssistantStatusAPI)
 	mux.HandleFunc("POST /api/public/assistant/chat", s.publicAssistantChatAPI)
 	mux.HandleFunc("GET /api/public/global-search", s.publicGlobalSearchAPI)
@@ -678,6 +686,9 @@ func newSiteWithAuth(apiOrigin, portalOrigin, adminOrigin string, auth AuthConfi
 	mux.HandleFunc("POST /admin/api/webinars/{id}/attendance", s.adminWebinarAttendanceAPI)
 	mux.HandleFunc("POST /admin/webinars/{id}/delete", s.adminWebinarDelete)
 	mux.HandleFunc("GET /admin/certificates", s.adminCertificatesPage)
+	mux.HandleFunc("GET /admin/community", s.adminCommunityPage)
+	mux.HandleFunc("POST /admin/community/topics/{id}/moderate", s.adminCommunityModerateTopic)
+	mux.HandleFunc("POST /admin/community/replies/{id}/moderate", s.adminCommunityModerateReply)
 	mux.HandleFunc("GET /admin/jp", s.adminJPPage)
 	mux.HandleFunc("POST /admin/jp/claims/{id}/review", s.adminJPClaimReview)
 	mux.HandleFunc("POST /admin/jp/ledger/revoke", s.adminJPLedgerRevoke)

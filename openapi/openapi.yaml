@@ -5643,6 +5643,113 @@ paths:
       responses:
         '200': { description: Playground test result with context preview }
 
+  /api/v1/community/topics:
+    get:
+      summary: List public Learning Community (Komunitas Belajar) discussion topics with category, search, sort, and pagination
+      tags: [Community]
+      security: []
+      parameters:
+        - { name: category, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [recent, popular, replies] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200': { description: Paginated list of published/pinned/locked community topics }
+    post:
+      summary: Create a new Learning Community discussion topic (authenticated learners & ASN)
+      tags: [Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '201': { description: Created discussion topic }
+        '401': { description: Authentication required }
+        '422': { description: Validation error }
+
+  /api/v1/community/topics/{slug}:
+    get:
+      summary: Get a public Learning Community discussion topic with all visible replies
+      tags: [Community]
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Topic details and replies }
+        '404': { description: Topic not found }
+
+  /api/v1/community/topics/{slug}/replies:
+    post:
+      summary: Post a reply to an unlocked Learning Community topic
+      tags: [Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Created reply }
+        '401': { description: Authentication required }
+        '404': { description: Topic not found }
+        '409': { description: Topic is locked by moderator }
+        '422': { description: Validation error }
+
+  /api/v1/community/votes:
+    post:
+      summary: Toggle a helpful vote on a community topic or reply
+      tags: [Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Updated helpful vote state and count }
+        '401': { description: Authentication required }
+        '404': { description: Target not found }
+        '422': { description: Invalid target type or id }
+
+  /api/v1/admin/community/topics:
+    get:
+      summary: List all Learning Community topics (including hidden) with moderation KPI summary
+      tags: [Admin, Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [published, pinned, locked, hidden] } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200': { description: Moderation summary and topic list }
+
+  /api/v1/admin/community/topics/{id}:
+    get:
+      summary: Inspect a community topic and all replies (including hidden) for moderation
+      tags: [Admin, Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Topic and replies moderation detail }
+        '404': { description: Topic not found }
+
+  /api/v1/admin/community/topics/{id}/moderate:
+    patch:
+      summary: Moderate a community topic status (published, pinned, locked, hidden) with optional moderator note
+      tags: [Admin, Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Moderated topic }
+        '404': { description: Topic not found }
+        '422': { description: Invalid moderation status }
+
+  /api/v1/admin/community/replies/{id}/moderate:
+    patch:
+      summary: Moderate a community reply visibility (published/hidden) or verified answer badge
+      tags: [Admin, Community]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Moderated reply }
+        '404': { description: Reply not found }
+        '422': { description: Invalid moderation payload }
+
 components:
   securitySchemes:
     oidc:
