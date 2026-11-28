@@ -213,6 +213,8 @@ services:
       SSO_LOGOUT_BRIDGE_SECRET: ${TB_SSO_LOGOUT_BRIDGE_SECRET:?Set TB_SSO_LOGOUT_BRIDGE_SECRET in infrastructure/docker/.env}
       PORTAL_WEB_URL: ${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}
       ADMIN_WEB_URL: ${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}
+      PORTAL_EVENT_INGEST_URL: http://api:8080/api/v1/internal/moodle/events
+      TB_MOODLE_EVENT_INGEST_SECRET: ${TB_MOODLE_EVENT_INGEST_SECRET:?Set TB_MOODLE_EVENT_INGEST_SECRET in infrastructure/docker/.env}
     ports:
       - "${TB_BIND_ADDRESS:?Set TB_BIND_ADDRESS in infrastructure/docker/.env}:${TB_MOODLE_PORT:?Set TB_MOODLE_PORT in infrastructure/docker/.env}:80"
     extra_hosts:
@@ -257,6 +259,8 @@ services:
       SSO_LOGOUT_BRIDGE_SECRET: ${TB_SSO_LOGOUT_BRIDGE_SECRET:?Set TB_SSO_LOGOUT_BRIDGE_SECRET in infrastructure/docker/.env}
       PORTAL_WEB_URL: ${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}
       ADMIN_WEB_URL: ${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}
+      PORTAL_EVENT_INGEST_URL: http://api:8080/api/v1/internal/moodle/events
+      TB_MOODLE_EVENT_INGEST_SECRET: ${TB_MOODLE_EVENT_INGEST_SECRET:?Set TB_MOODLE_EVENT_INGEST_SECRET in infrastructure/docker/.env}
     extra_hosts:
       - keycloak.teman-belajar.localhost:host-gateway
     depends_on:
