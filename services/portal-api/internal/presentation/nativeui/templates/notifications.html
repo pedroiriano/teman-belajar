@@ -1,0 +1,283 @@
+{{define "content"}}
+{{$base := "/notifications"}}{{if .IsAdmin}}{{$base = "/admin/notifications"}}{{end}}
+{{if not .IsAdmin}}<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">Pusat Notifikasi</span></nav>{{end}}
+
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">{{if .IsAdmin}}Notifikasi Operasional Admin{{else}}Pemberitahuan Personal{{end}} · {{.Notifications.UnreadCount}} belum dibaca</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <button type="button" class="button button-primary" data-open="modal-notif-prefs">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M4.9 4.9 7 7"/><path d="m17 17 2.1 2.1"/><path d="M2 12h3"/><path d="M19 12h3"/><path d="m4.9 19.1 2.1-2.1"/><path d="m17 7 2.1-2.1"/></svg>
+      <span>Pengaturan Notifikasi{{if gt .Notifications.TotalPrefCount 0}} ({{.Notifications.ActivePrefCount}}/{{.Notifications.TotalPrefCount}}){{end}}</span>
+    </button>
+    {{if gt .Notifications.UnreadCount 0}}
+    <form method="post" action="{{$base}}/read-all" class="inline-action-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button type="submit" class="button">Tandai Semua Dibaca</button>
+    </form>
+    {{end}}
+    {{if .IsAdmin}}
+    <a class="button button-quiet" href="/admin/review-queue">Antrean Peninjauan</a>
+    <a class="button button-quiet" href="/admin">Dasbor</a>
+    {{else}}
+    <a class="button button-quiet" href="/my-learning">Koleksi Saya</a>
+    <a class="button button-quiet" href="/profile/jp">Target JP ASN</a>
+    <a class="button button-quiet" href="/dashboard">Dasbor</a>
+    {{end}}
+  </div>
+</header>
+
+{{if .Notifications.Error}}
+<p class="flash-banner is-error" role="alert">{{.Notifications.Error}}</p>
+{{else}}
+<section class="admin-summary" aria-label="Ringkasan Pusat Notifikasi">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total Notifikasi</span></div>
+    <strong>{{.Notifications.TotalCount}}</strong>
+    <small>Rekaman terbaru di kotak masuk</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Belum Dibaca</span></div>
+    <strong>{{.Notifications.UnreadCount}}</strong>
+    <small>{{if gt .Notifications.UnreadCount 0}}Menunggu tindak lanjut Anda{{else}}Semua sudah terbaca{{end}}</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Sudah Dibaca</span></div>
+    <strong>{{.Notifications.ReadCount}}</strong>
+    <small>Riwayat notifikasi tersimpan</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Kanal Preferensi Aktif</span></div>
+    <strong>{{.Notifications.ActivePrefCount}} / {{.Notifications.TotalPrefCount}}</strong>
+    <small><button type="button" class="notif-kpi-link" data-open="modal-notif-prefs">Kelola pengaturan notifikasi →</button></small>
+  </div>
+</section>
+
+<section class="panel notif-inbox-panel" aria-labelledby="notif-list-title" data-notif-view-group data-notif-scope="{{if .IsAdmin}}admin{{else}}portal{{end}}">
+  <div class="section-head">
+    <div>
+      <h2 id="notif-list-title">Kotak Masuk Notifikasi ({{.Notifications.TotalCount}})</h2>
+      <p class="subtle">Pilih mode <strong>Tabel (DataTable)</strong> untuk sortir, saring, paginasi &amp; ekspor CSV/JSON, atau beralih ke <strong>Daftar</strong> dan <strong>Kartu</strong>.</p>
+    </div>
+    <div class="view-switcher" role="group" aria-label="Mode tampilan daftar notifikasi">
+      <button type="button" class="view-btn" data-notif-view="table" aria-pressed="true" title="Tampilan Tabel Kanonis (DataTable)">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18"/><path d="M9 10v10"/></svg>
+        <span>Tabel</span>
+      </button>
+      <button type="button" class="view-btn" data-notif-view="list" aria-pressed="false" title="Tampilan Daftar Ringkas">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h12"/></svg>
+        <span>Daftar</span>
+      </button>
+      <button type="button" class="view-btn" data-notif-view="cards" aria-pressed="false" title="Tampilan Kartu">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.5"/></svg>
+        <span>Kartu</span>
+      </button>
+    </div>
+  </div>
+
+  {{if .Notifications.Items}}
+  <!-- Mode 1: Canonical DataTable -->
+  <div class="notif-pane" data-notif-pane="table" data-table data-export-name="notifikasi-{{if .IsAdmin}}admin{{else}}portal{{end}}">
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Notifikasi<input class="table-search-input" type="search" data-table-search placeholder="Judul, pesan, kategori…"></label>
+      <label>Status Baca
+        <select data-table-status>
+          <option value="">Semua status</option>
+          <option value="unread">Belum dibaca (Baru)</option>
+          <option value="read">Sudah dibaca</option>
+        </select>
+      </label>
+      <label>Baris
+        <select data-table-size>
+          <option value="10" selected>10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel daftar notifikasi">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Status <button type="button" data-sort="0" hidden aria-label="Urutkan status">↕</button></th>
+            <th scope="col">Judul &amp; Pesan <button type="button" data-sort="1" hidden aria-label="Urutkan judul">↕</button></th>
+            <th scope="col">Kategori <button type="button" data-sort="2" hidden aria-label="Urutkan kategori">↕</button></th>
+            <th scope="col">Waktu (WIB) <button type="button" data-sort="3" hidden aria-label="Urutkan waktu">↕</button></th>
+            <th scope="col" data-no-export>Tindakan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Notifications.Items}}
+          <tr data-item="{{.ID}}" data-status="{{if .IsUnread}}unread{{else}}read{{end}}" class="{{if .IsUnread}}is-unread-row{{end}}">
+            <td data-sort-value="{{if .IsUnread}}0{{else}}1{{end}}">
+              <span class="status-pill{{if .IsUnread}} accent-pill{{end}}">{{if .IsUnread}}Baru{{else}}Dibaca{{end}}</span>
+            </td>
+            <th scope="row" data-sort-value="{{.Title}}">
+              {{if .TargetURL}}<a href="{{.TargetURL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}
+              {{if .Body}}<div class="subtle">{{.Body}}</div>{{end}}
+            </th>
+            <td><span class="type-tag">{{if .EventLabel}}{{.EventLabel}}{{else}}Sistem{{end}}</span></td>
+            <td data-sort-value="{{.CreatedAt}}">{{if .CreatedAt}}<time datetime="{{.CreatedAt}}">{{timeLabel .CreatedAt}}</time>{{else}}—{{end}}</td>
+            <td>
+              <div class="row-actions">
+                {{if .TargetURL}}<a class="button button-quiet" href="{{.TargetURL}}">Buka</a>{{end}}
+                {{if .IsUnread}}
+                <form method="post" action="{{$base}}/read" class="inline-action-form">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button type="submit" class="button button-quiet">Tandai dibaca</button>
+                </form>
+                {{end}}
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Tidak ada notifikasi yang cocok dengan filter ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager" aria-label="Halaman notifikasi">
+        <button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button>
+        <button type="button" class="button button-quiet" data-table-next>Berikutnya</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Quick Filter Bar for List & Cards modes -->
+  <div class="notif-quick-bar" data-notif-quick-bar hidden>
+    <div class="notif-quick-pills" role="group" aria-label="Saring status notifikasi">
+      <button type="button" class="filter" data-notif-filter="all" aria-pressed="true">Semua ({{.Notifications.TotalCount}})</button>
+      <button type="button" class="filter" data-notif-filter="unread" aria-pressed="false">Belum Dibaca ({{.Notifications.UnreadCount}})</button>
+      <button type="button" class="filter" data-notif-filter="read" aria-pressed="false">Sudah Dibaca ({{.Notifications.ReadCount}})</button>
+    </div>
+    <input type="search" class="notif-quick-search" data-notif-quick-search placeholder="Cari judul, pesan, atau kategori…" aria-label="Cari notifikasi">
+  </div>
+
+  <!-- Mode 2: Compact List View -->
+  <div class="notif-pane notif-list-rows" data-notif-pane="list" hidden>
+    {{range .Notifications.Items}}
+    <article class="notif-list-row{{if .IsUnread}} is-unread{{end}}" data-notif-entry data-status="{{if .IsUnread}}unread{{else}}read{{end}}">
+      <div class="notif-list-main">
+        <div class="card-meta-row">
+          <span class="status-pill{{if .IsUnread}} accent-pill{{end}}">{{if .IsUnread}}Baru{{else}}Dibaca{{end}}</span>
+          <span class="type-tag">{{if .EventLabel}}{{.EventLabel}}{{else}}Sistem{{end}}</span>
+          {{if .CreatedAt}}<small class="subtle"><time datetime="{{.CreatedAt}}">{{timeLabel .CreatedAt}}</time></small>{{end}}
+        </div>
+        <h3>{{if .TargetURL}}<a href="{{.TargetURL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+        {{if .Body}}<p class="subtle">{{.Body}}</p>{{end}}
+      </div>
+      <div class="row-actions notif-list-actions">
+        {{if .TargetURL}}<a class="button button-quiet" href="{{.TargetURL}}">Buka tujuan</a>{{end}}
+        {{if .IsUnread}}
+        <form method="post" action="{{$base}}/read" class="inline-action-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="id" value="{{.ID}}">
+          <button type="submit" class="button button-quiet">Tandai dibaca</button>
+        </form>
+        {{end}}
+      </div>
+    </article>
+    {{end}}
+  </div>
+
+  <!-- Mode 3: Cards Grid View -->
+  <div class="notif-pane notif-cards-grid" data-notif-pane="cards" hidden>
+    {{range .Notifications.Items}}
+    <article class="announcement-row notif-card-item{{if .IsUnread}} is-unread{{end}}" data-notif-entry data-status="{{if .IsUnread}}unread{{else}}read{{end}}">
+      <div class="card-meta-row">
+        <span class="status-pill{{if .IsUnread}} accent-pill{{end}}">{{if .IsUnread}}Baru{{else}}Dibaca{{end}}</span>
+        {{if .CreatedAt}}<small class="subtle"><time datetime="{{.CreatedAt}}">{{timeLabel .CreatedAt}}</time></small>{{end}}
+      </div>
+      <h3>{{if .TargetURL}}<a href="{{.TargetURL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+      {{if .Body}}<p>{{.Body}}</p>{{end}}
+      <div class="notif-card-foot">
+        <span class="type-tag">{{if .EventLabel}}{{.EventLabel}}{{else}}Sistem{{end}}</span>
+        <div class="row-actions">
+          {{if .TargetURL}}<a class="button button-quiet" href="{{.TargetURL}}">Buka tujuan</a>{{end}}
+          {{if .IsUnread}}
+          <form method="post" action="{{$base}}/read" class="inline-action-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <input type="hidden" name="id" value="{{.ID}}">
+            <button type="submit" class="button button-quiet">Tandai dibaca</button>
+          </form>
+          {{end}}
+        </div>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  <p class="empty" data-notif-quick-empty hidden>Tidak ada notifikasi yang cocok dengan saringan ini.</p>
+  {{else}}
+  <p class="empty">Belum ada notifikasi baru untuk akun Anda.</p>
+  {{end}}
+</section>
+{{end}}
+
+<!-- Dedicated Notification Preferences Settings Modal -->
+<dialog id="modal-notif-prefs" class="tb-modal notif-prefs-modal" aria-labelledby="notif-pref-modal-title">
+  <div class="tb-modal-head">
+    <div>
+      <h2 id="notif-pref-modal-title">Pengaturan &amp; Preferensi Notifikasi</h2>
+    </div>
+    <div class="tb-modal-actions">
+      <button type="button" class="button button-quiet" data-expand aria-pressed="false">Layar penuh</button>
+      <button type="button" class="button button-quiet" data-close aria-label="Tutup pengaturan notifikasi">Tutup</button>
+    </div>
+  </div>
+  <div class="tb-modal-body">
+    <div class="notif-pref-summary">
+      <div>
+        <strong>{{.Notifications.ActivePrefCount}} dari {{.Notifications.TotalPrefCount}} kategori pemberitahuan aktif</strong>
+        <p class="subtle">Atur jenis pemberitahuan yang tampil pada lonceng dan kotak masuk {{if .IsAdmin}}Ruang Kerja Admin{{else}}Portal Teman Belajar{{end}}.</p>
+      </div>
+      {{if .Notifications.Preferences}}
+      <div class="row-actions">
+        <form method="post" action="{{$base}}/preferences/bulk" class="inline-action-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="enabled" value="true">
+          <button type="submit" class="button button-primary">Aktifkan Semua</button>
+        </form>
+        <form method="post" action="{{$base}}/preferences/bulk" class="inline-action-form">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="hidden" name="enabled" value="false">
+          <button type="submit" class="button button-quiet">Nonaktifkan Semua</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+
+    {{if .Notifications.Preferences}}
+    <div class="notif-pref-list">
+      {{range .Notifications.Preferences}}
+      <div class="notif-pref-item{{if .Enabled}} is-enabled{{end}}">
+        <div class="notif-pref-copy">
+          <div class="row-actions">
+            <strong>{{.Label}}</strong>
+            <span class="sla-badge sla-{{if .Enabled}}ok{{else}}warning{{end}}">{{if .Enabled}}Aktif{{else}}Nonaktif{{end}}</span>
+          </div>
+          <p class="subtle">{{.Description}}</p>
+          <small class="subtle">Kode kanal: <code>{{.EventType}}</code></small>
+        </div>
+        <form method="post" action="{{$base}}/preferences" class="inline-action-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="event_type" value="{{.EventType}}">
+          <input type="hidden" name="enabled" value="{{if .Enabled}}false{{else}}true{{end}}">
+          <button type="submit" class="button{{if not .Enabled}} button-primary{{else}} button-quiet{{end}}">{{if .Enabled}}Nonaktifkan{{else}}Aktifkan{{end}}</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="empty">Preferensi default aktif untuk seluruh pemberitahuan pada akun ini.</p>
+    {{end}}
+  </div>
+</dialog>
+{{end}}

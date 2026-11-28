@@ -220,8 +220,8 @@ func TestScheduleService_Create_WithRealEntity(t *testing.T) {
 	if event.Status != "scheduled" {
 		t.Fatalf("expected status scheduled, got %s", event.Status)
 	}
-	if len(pub.scheduledEntities) != 1 || pub.scheduledEntities[0] != "news:real-uuid-123" {
-		t.Fatalf("expected entity to be marked scheduled, got %v", pub.scheduledEntities)
+	if len(pub.scheduledEntities) != 0 {
+		t.Fatalf("scheduling must preserve approved content status, got %v", pub.scheduledEntities)
 	}
 }
 
@@ -361,5 +361,20 @@ func TestScheduleService_ExecutePending(t *testing.T) {
 	savedFuture, _ := repo.GetByID(context.Background(), "sched-future-1")
 	if savedFuture.Status != "scheduled" {
 		t.Fatalf("expected sched-future-1 to remain scheduled, got %s", savedFuture.Status)
+	}
+}
+
+func TestPublicationDeniedBeforeMutation(t *testing.T) {
+	repo := newMockRepo()
+	repo.events["scheduled"] = schedule.ScheduleEvent{ID: "scheduled", EntityType: "news", Status: "scheduled"}
+	svc := schedule.NewService(repo, nil)
+	svc.SetPublicationAuthorization(func(context.Context, string) error { return schedule.ErrForbidden })
+	_, err := svc.PublishNow(context.Background(), "scheduled")
+	if !errors.Is(err, schedule.ErrForbidden) || repo.events["scheduled"].Status != "scheduled" {
+		t.Fatal("publication bypassed target policy")
+	}
+	_, err = svc.Create(context.Background(), schedule.CreateScheduleInput{Title: "Test publication", EntityType: "news", TargetDate: "2027-01-01", TargetTime: "12:00"})
+	if !errors.Is(err, schedule.ErrForbidden) || len(repo.events) != 1 {
+		t.Fatal("schedule created without publication permission")
 	}
 }

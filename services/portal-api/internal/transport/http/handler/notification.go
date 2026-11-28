@@ -81,12 +81,30 @@ func (l *notificationActionLimiter) allow(subject string) (bool, int) {
 }
 
 type NotificationHandler struct {
-	service NotificationService
-	limiter *notificationActionLimiter
+	service  NotificationService
+	limiter  *notificationActionLimiter
+	activity interface {
+		Sync(context.Context, string, domain.Audience, bool) error
+	}
 }
 
 func NewNotificationHandler(service NotificationService) *NotificationHandler {
 	return &NotificationHandler{service: service, limiter: newNotificationActionLimiter(30, time.Minute)}
+}
+
+func (h *NotificationHandler) SetActivityProjector(projector interface {
+	Sync(context.Context, string, domain.Audience, bool) error
+}) { h.activity = projector }
+
+func (h *NotificationHandler) syncActivity(w http.ResponseWriter, r *http.Request, claims middleware.CustomClaims, audience domain.Audience) bool {
+	if h.activity == nil {
+		return true
+	}
+	if err := h.activity.Sync(r.Context(), claims.Subject, audience, hasAnyRole(claims.RealmAccess.Roles, "Portal Administrator")); err != nil {
+		notificationError(w, err)
+		return false
+	}
+	return true
 }
 
 func notificationClaims(w http.ResponseWriter, r *http.Request) (middleware.CustomClaims, bool) {
@@ -181,6 +199,9 @@ func (h *NotificationHandler) List(w http.ResponseWriter, r *http.Request) {
 		notificationError(w, domain.ErrInvalidInput)
 		return
 	}
+	if !h.syncActivity(w, r, claims, audience) {
+		return
+	}
 	result, err := h.service.List(r.Context(), claims.Subject, domain.ListFilter{Audience: audience, Unread: status == "unread", Page: page, PageSize: pageSize})
 	if err != nil {
 		observability.RecordNotificationAction("list_error")
@@ -202,6 +223,9 @@ func (h *NotificationHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	}
 	audience, ok := authorizedNotificationAudience(w, r, claims)
 	if !ok {
+		return
+	}
+	if !h.syncActivity(w, r, claims, audience) {
 		return
 	}
 	count, err := h.service.UnreadCount(r.Context(), claims.Subject, audience)

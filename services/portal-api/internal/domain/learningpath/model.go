@@ -68,6 +68,8 @@ type Path struct {
 	ID                     string     `json:"id"`
 	Slug                   string     `json:"slug"`
 	RowVersion             int64      `json:"row_version"`
+	JPCredits              float64    `json:"jp_credits"`
+	JPMode                 string     `json:"jp_mode"`
 	PublishedVersionNumber *int       `json:"published_version_number,omitempty"`
 	ArchivedAt             *time.Time `json:"archived_at,omitempty"`
 	CreatedAt              time.Time  `json:"created_at"`
@@ -91,6 +93,8 @@ type Input struct {
 	Title              string      `json:"title"`
 	Summary            string      `json:"summary"`
 	Description        string      `json:"description"`
+	JPCredits          *float64    `json:"jp_credits,omitempty"`
+	JPMode             string      `json:"jp_mode,omitempty"`
 	Items              []ItemInput `json:"items"`
 	ExpectedRowVersion int64       `json:"expected_row_version"`
 }
@@ -144,4 +148,11 @@ type Option struct {
 type Options struct {
 	Data       []Option          `json:"data"`
 	Provenance map[string]string `json:"provenance"`
+	Pagination *Pagination       `json:"pagination,omitempty"`
+}
+
+type OptionFilter struct {
+	Kind           ItemKind
+	Query          string
+	Page, PageSize int
 }

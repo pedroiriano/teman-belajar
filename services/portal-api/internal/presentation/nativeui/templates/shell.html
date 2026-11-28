@@ -1,0 +1,1012 @@
+{{define "shell"}}<!doctype html>
+<html lang="id" data-mood="pagi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="{{.Description}}">
+  <meta name="robots" content="{{if or .IsAdmin .Example .AdminMode (eq .Active "search")}}noindex, nofollow{{else}}index, follow{{end}}">
+  {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+  {{if not .IsAdmin}}<meta property="og:site_name" content="Teman Belajar">
+  <meta property="og:locale" content="id_ID">
+  <meta property="og:type" content="{{.OGType}}">
+  <meta property="og:title" content="{{.Title}} · Teman Belajar">
+  <meta property="og:description" content="{{.Description}}">
+  {{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+  {{if .OGImage}}<meta property="og:image" content="{{.OGImage}}">{{end}}
+  <meta name="twitter:card" content="summary_large_image">{{end}}
+  <title>{{.Title}} · Teman Belajar</title>
+  {{if .CSRFToken}}<meta name="tb-csrf" content="{{.CSRFToken}}">{{end}}
+  <meta name="theme-color" content="{{if .AdminMode}}#0ea5e9{{else}}#0f766e{{end}}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/app-icon-192.png">
+  <link rel="icon" href="/assets/logo.png">
+  <script src="/assets/theme.js?v=20261128f"></script>
+  <link rel="stylesheet" href="/assets/ui.css?v=20261128f">
+  <link rel="stylesheet" href="/assets/visual.css?v=20261128f">
+  <script type="module" src="/assets/ui.mjs?v=20261128f"></script>
+</head>
+<body class="{{if .IsAdmin}}admin{{else}}portal{{end}}{{if eq .Active "home"}} portal-home{{end}}{{if .StandaloneLogin}} admin-landing{{end}}">
+  <a class="skip-link" href="#main-content">Langsung ke konten</a>
+  <header class="top" data-top>
+    <div class="top-inner">
+      <div class="top-brand-group">
+        {{if and .IsAdmin (not .StandaloneLogin)}}
+        <button type="button" class="button button-quiet admin-drawer-btn" data-admin-drawer-toggle aria-label="Buka menu navigasi admin" aria-controls="admin-sidebar" aria-expanded="false">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h12"/></svg>
+        </button>
+        {{end}}
+        <a class="brand" href="{{if .IsAdmin}}/admin{{else}}/{{end}}" {{if eq .Active "home"}}aria-current="page"{{end}}>
+          <img src="{{if and .PublicConfig .PublicConfig.LogoURL}}{{.PublicConfig.LogoURL}}{{else}}/assets/logo.png{{end}}" data-image-fallback="/assets/logo.png" alt="" width="37" height="37">
+          <span>Teman Belajar{{if .IsAdmin}}<small>Ruang kerja Admin</small>{{end}}</span>
+        </a>
+      </div>
+      {{if not .IsAdmin}}
+        <nav class="site-nav" aria-label="Menu utama">
+          <details data-nav-menu {{if eq .Active "catalog"}}data-current{{end}}>
+            <summary>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/><path d="M22 10v6"/></svg>
+              <span>Belajar</span>
+              <svg class="ico-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="nav-panel">{{template "nav-learning" .}}</div>
+          </details>
+          <details data-nav-menu {{if or (eq .Active "knowledge") (eq .Active "gallery")}}data-current{{end}}>
+            <summary>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M8 7h8"/><path d="M8 11h6"/></svg>
+              <span>Pengetahuan</span>
+              <svg class="ico-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="nav-panel">{{template "nav-knowledge" .}}</div>
+          </details>
+          <details data-nav-menu {{if or (eq .Active "news") (eq .Active "announcements") (eq .Active "help")}}data-current{{end}}>
+            <summary>
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg>
+              <span>Informasi</span>
+              <svg class="ico-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="nav-panel">{{template "nav-information" .}}</div>
+          </details>
+        </nav>
+      {{end}}
+      <div class="header-actions">
+        {{if not .IsAdmin}}<button type="button" class="button button-quiet gsearch-trigger search-link" data-open-public-gsearch aria-label="Pencarian global Teman Belajar (Ctrl+K)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <span>Cari</span>
+          <kbd class="gsearch-kbd hdr-hide-mobile">Ctrl+K</kbd>
+        </button>
+        <a class="button button-quiet ai-trigger-btn" href="/assistant" data-open-assistant aria-label="Tanya Asisten Belajar AI">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2Z"/></svg>
+          <span>Tanya AI</span>
+        </a>{{else if not .StandaloneLogin}}
+        <span class="net-offline-pill" data-net-status hidden>Luring · Draf Aman</span>
+        <button type="button" class="button button-quiet gsearch-trigger" data-open-gsearch aria-label="Pencarian global admin (Ctrl+K)">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <span class="hdr-hide-mobile">Cari Admin</span>
+          <kbd class="gsearch-kbd hdr-hide-mobile">Ctrl+K</kbd>
+        </button>
+        {{end}}
+        <button class="button button-quiet mood-trigger" type="button" data-open="appearance" aria-label="Pengaturan tampilan dan tema suasana">
+          <span class="mood-dot" aria-hidden="true"></span>
+          <span class="hdr-hide-mobile">Tampilan</span>
+        </button>
+        {{if .User}}
+          {{if not .StandaloneLogin}}
+          <details class="notif-menu" data-nav-menu data-notif-menu data-notif-audience="{{if .IsAdmin}}admin{{else}}portal{{end}}" data-csrf="{{.CSRFToken}}">
+            <summary class="notif-trigger" aria-label="Notifikasi{{if gt .User.UnreadCount 0}} ({{.User.UnreadCount}} belum dibaca){{end}}" title="Notifikasi">
+              <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span class="notif-dot-badge" data-notif-badge {{if eq .User.UnreadCount 0}}hidden{{end}}>{{.User.UnreadCount}}</span>
+            </summary>
+            <div class="nav-panel notif-panel" role="region" aria-label="Ringkasan notifikasi terbaru">
+              <div class="notif-panel-head">
+                <div class="notif-panel-title">
+                  <strong>Notifikasi</strong>
+                  <span class="notif-unread-pill" data-notif-unread-pill {{if eq .User.UnreadCount 0}}hidden{{end}}>{{.User.UnreadCount}} baru</span>
+                </div>
+                <button type="button" class="button button-quiet notif-mark-all-btn" data-notif-read-all {{if eq .User.UnreadCount 0}}hidden{{end}}>Tandai semua dibaca</button>
+              </div>
+              <div class="notif-panel-list" data-notif-list>
+                <p class="notif-panel-state">Buka panel untuk memuat notifikasi terbaru…</p>
+              </div>
+              <div class="notif-panel-foot">
+                <a class="button button-quiet notif-all-link" href="{{if .IsAdmin}}/admin/notifications{{else}}/notifications{{end}}">
+                  <span>Buka Pusat Notifikasi</span>
+                  <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+                </a>
+              </div>
+            </div>
+          </details>
+          {{end}}
+          <details class="account-menu" data-nav-menu>
+            <summary class="account-trigger" aria-label="Menu akun {{.User.Name}}" title="{{.User.Name}}">
+              <span class="account-avatar-ring" aria-hidden="true">
+                {{if .User.Initials}}{{.User.Initials}}{{else}}<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{{end}}
+              </span>
+              <span class="account-status-dot" aria-hidden="true"></span>
+              <svg class="ico-chevron account-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="nav-panel account-panel" role="region" aria-label="Informasi dan navigasi akun">
+              <div class="account-hero">
+                <span class="account-avatar-lg" aria-hidden="true">
+                  {{if .User.Initials}}{{.User.Initials}}{{else}}<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>{{end}}
+                </span>
+                <div class="account-identity">
+                  <strong class="account-name">{{.User.Name}}</strong>
+                  {{if .User.Email}}<small class="account-email">{{.User.Email}}</small>{{else if .User.Username}}<small class="account-email">@{{.User.Username}}</small>{{end}}
+                  <div class="account-roles" aria-label="Peran akun">
+                    {{range displayRoles .User.Roles}}<span class="account-role-pill">{{.}}</span>{{end}}
+                  </div>
+                </div>
+              </div>
+              <a class="button button-primary account-profile-cta" href="{{if and .IsAdmin .AdminMode}}{{.Portal}}/profile{{else}}/profile{{end}}">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+                <span>Masuk ke Profil Akun</span>
+                <svg class="ico account-cta-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </a>
+              <div class="account-links">
+                {{if not .IsAdmin}}
+                <a class="nav-item" href="/dashboard">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                  <span><strong>Dasbor Belajar</strong><small>Ringkasan progres &amp; rekomendasi</small></span>
+                </a>
+                <a class="nav-item" href="/my-learning">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg></span>
+                  <span><strong>Koleksi Saya</strong><small>Kursus aktif, simpanan &amp; riwayat</small></span>
+                </a>
+                <a class="nav-item" href="/profile/transcript">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg></span>
+                  <span><strong>Transkrip &amp; Sertifikat</strong><small>Rekap kelulusan &amp; unduh sertifikat</small></span>
+                </a>
+                <a class="nav-item" href="/profile/jp">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+                  <span><strong>Target &amp; Rekap JP ASN</strong><small>Pantau 20/24 JP &amp; klaim eksternal</small></span>
+                </a>
+                {{else}}
+                <a class="nav-item" href="/admin">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+                  <span><strong>Dasbor Eksekutif</strong><small>KPI publikasi &amp; antrean editorial</small></span>
+                </a>
+                <a class="nav-item" href="/admin/review-queue">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+                  <span><strong>Antrean Peninjauan</strong><small>Tinjauan lintas modul &amp; SLA 48 jam</small></span>
+                </a>
+                <a class="nav-item" href="{{if .AdminMode}}{{.Portal}}{{else}}/{{end}}">
+                  <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg></span>
+                  <span><strong>Web Publik</strong><small>Buka tampilan portal pembelajar</small></span>
+                </a>
+                {{end}}
+              </div>
+              <div class="account-foot">
+                <form method="post" action="/auth/logout" class="account-logout-form">
+                  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+                  <button type="submit" class="button button-quiet account-logout-btn">
+                    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                    <span>Keluar dari Akun</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </details>
+        {{else if and (not .IsAdmin) .AuthEnabled}}
+          <a class="button button-primary login-btn" href="/auth/login?next={{urlquery .CurrentPath}}">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg>
+            <span>Masuk</span>
+          </a>
+        {{end}}
+        {{if or .IsAdmin .Example (isAdminUser .User)}}
+        <a class="button alternate{{if and .IsAdmin (not .StandaloneLogin)}} hdr-hide-mobile{{end}}" href="{{if .IsAdmin}}{{if .AdminMode}}{{.Portal}}{{else}}/{{end}}{{else}}{{if .Admin}}{{.Admin}}{{else}}/admin{{end}}{{end}}">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>{{if .IsAdmin}}Web Publik{{else}}Admin{{end}}</span>
+        </a>
+        {{end}}
+        {{if not .IsAdmin}}<details class="mobile-menu" data-nav-menu>
+          <summary aria-label="Buka menu navigasi">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h12"/></svg>
+            <span>Menu</span>
+          </summary>
+          <nav class="nav-panel mobile-nav-panel" aria-label="Menu ponsel">
+            <p class="nav-group-label">Belajar</p>
+            {{template "nav-learning" .}}
+            <p class="nav-group-label">Pengetahuan</p>
+            {{template "nav-knowledge" .}}
+            <p class="nav-group-label">Informasi</p>
+            {{template "nav-information" .}}
+            <p class="nav-group-label">Akses cepat</p>
+            <a class="nav-item" href="/search">
+              <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+              <span><strong>Pencarian</strong><small>Temukan materi lintas format</small></span>
+            </a>
+            <a class="nav-item" href="/my-learning">
+              <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg></span>
+              <span><strong>Koleksi Saya</strong><small>Lanjutkan belajar dan sertifikat</small></span>
+            </a>
+            <a class="nav-item" href="/certificates/verify">
+              <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <span><strong>Verifikasi Sertifikat</strong><small>Cek keaslian kode sertifikat</small></span>
+            </a>
+            {{if or .Example (isAdminUser .User)}}
+            <a class="nav-item" href="{{if .Admin}}{{.Admin}}{{else}}/admin{{end}}">
+              <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+              <span><strong>Ruang Kerja Admin</strong><small>Antrean editorial dan publikasi</small></span>
+            </a>
+            {{end}}
+          </nav>
+        </details>{{end}}
+      </div>
+    </div>
+  </header>
+  {{if and .IsAdmin (not .StandaloneLogin)}}
+  <div class="admin-drawer-backdrop" data-admin-drawer-backdrop hidden></div>
+  <div class="admin-shell">
+    <aside class="sidebar" id="admin-sidebar" aria-label="Navigasi ruang kerja admin">
+      <div class="sidebar-inner">
+        <div class="sidebar-drawer-head">
+          <strong>Navigasi Admin</strong>
+          <button type="button" class="button button-quiet" data-admin-drawer-close aria-label="Tutup menu admin">Tutup</button>
+        </div>
+        <div class="sidebar-rail-head">
+          <div class="sidebar-rail-title">
+            <span class="sb-brand-dot" aria-hidden="true"></span>
+            <strong>Navigasi Studio</strong>
+          </div>
+          <button type="button" class="sidebar-toggle-btn" data-sidebar-collapse aria-expanded="true" aria-label="Ciutkan atau lebarkan sidebar (Ctrl+\)" title="Ciutkan sidebar ke mode ikon (Ctrl+\)">
+            <svg class="ico sb-toggle-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m15 10-2 2 2 2"/></svg>
+          </button>
+        </div>
+        <div class="sb-filter">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          <input type="search" data-sidebar-filter placeholder="Filter menu admin…" aria-label="Filter menu sidebar admin" autocomplete="off">
+        </div>
+
+        <details class="sb-group" data-sb-group="overview" open>
+          <summary>
+            <span>Ringkasan &amp; Tinjauan</span>
+            <svg class="ico sb-group-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <nav aria-label="Menu Ringkasan dan Tinjauan">
+            <a href="/admin" data-tip="Dasbor Eksekutif" title="Dasbor Eksekutif" {{if eq .Active "admin"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+              <span class="sb-label">Dasbor Eksekutif</span>
+            </a>
+            <a href="/admin/review-queue" data-tip="Antrean Peninjauan (SLA)" title="Antrean Peninjauan (SLA)" {{if eq .Active "review-queue"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+              <span class="sb-label">Antrean Peninjauan (SLA)</span>
+              <span class="sb-count" data-sb-badge="review_queue" hidden>0</span>
+            </a>
+            <a href="/admin/workflow" data-tip="Alur Kerja (Kanban)" title="Alur Kerja (Kanban)" {{if eq .Active "workflow"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg></span>
+              <span class="sb-label">Alur Kerja (Kanban)</span>
+            </a>
+            <a href="/admin/change-requests" data-tip="Permintaan Perubahan" title="Permintaan Perubahan" {{if eq .Active "change-requests"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+              <span class="sb-label">Permintaan Perubahan</span>
+              <span class="sb-count" data-sb-badge="change_requests" hidden>0</span>
+            </a>
+          </nav>
+        </details>
+
+        <details class="sb-group" data-sb-group="editorial" open>
+          <summary>
+            <span>Editorial &amp; Pengetahuan</span>
+            <svg class="ico sb-group-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <nav aria-label="Menu Editorial dan Pengetahuan">
+            <a href="/admin/knowledge" data-tip="Pusat Pengetahuan" title="Pusat Pengetahuan" {{if eq .Active "knowledge"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span>
+              <span class="sb-label">Pusat Pengetahuan</span>
+            </a>
+            <a href="/admin/knowledge-hierarchy" data-tip="Pohon Topik KMS" title="Pohon Topik KMS" {{if eq .Active "knowledge-hierarchy"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h7"/><path d="M4 12h11"/><path d="M4 18h15"/><circle cx="19" cy="6" r="2"/></svg></span>
+              <span class="sb-label">Pohon Topik KMS</span>
+            </a>
+            <a href="/admin/news" data-tip="Berita" title="Berita" {{if eq .Active "news"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h12v16H6a2 2 0 0 1-2-2Z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2"/></svg></span>
+              <span class="sb-label">Berita</span>
+            </a>
+            <a href="/admin/announcements" data-tip="Pengumuman" title="Pengumuman" {{if eq .Active "announcements"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/></svg></span>
+              <span class="sb-label">Pengumuman</span>
+            </a>
+            <a href="/admin/faqs" data-tip="FAQ &amp; Bantuan" title="FAQ &amp; Bantuan" {{if eq .Active "faqs"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.5 1.5c0 1.5-2 2-2 3.5"/><circle cx="12" cy="17.2" r=".7" fill="currentColor"/></svg></span>
+              <span class="sb-label">FAQ &amp; Bantuan</span>
+            </a>
+            <a href="/admin/banners" data-tip="Banner Beranda" title="Banner Beranda" {{if eq .Active "banners"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 15 5-5 4 4 3-3 6 4"/></svg></span>
+              <span class="sb-label">Banner Beranda</span>
+            </a>
+            <a href="/admin/taxonomy" data-tip="Kategori &amp; Tag" title="Kategori &amp; Tag" {{if eq .Active "taxonomy"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h12"/><path d="M4 17h8"/></svg></span>
+              <span class="sb-label">Kategori &amp; Tag</span>
+            </a>
+            <a href="/admin/schedules" data-tip="Kalender &amp; Event" title="Kalender &amp; Event" {{if eq .Active "schedules"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M3 11h18"/></svg></span>
+              <span class="sb-label">Kalender &amp; Event</span>
+            </a>
+          </nav>
+        </details>
+
+        <details class="sb-group" data-sb-group="learning" open>
+          <summary>
+            <span>Pembelajaran &amp; Media</span>
+            <svg class="ico sb-group-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <nav aria-label="Menu Pembelajaran dan Media">
+            <a href="/admin/training-programs" data-tip="Pelatihan Penuh" title="Pelatihan Penuh" {{if eq .Active "training_programs"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/></svg></span>
+              <span class="sb-label">Pelatihan Penuh</span>
+            </a>
+            <a href="/admin/enrollments" data-tip="Pendaftaran Peserta" title="Pendaftaran Peserta" {{if eq .Active "enrollments"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 11 2 2 4-4"/></svg></span>
+              <span class="sb-label">Pendaftaran Peserta</span>
+            </a>
+            <a href="/admin/course-reviews" data-tip="Moderasi Ulasan" title="Moderasi Ulasan" {{if eq .Active "course_reviews"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8L6.6 19.6l1-6-4.3-4.2 6-.9Z"/></svg></span>
+              <span class="sb-label">Moderasi Ulasan</span>
+              <span class="sb-count" data-sb-badge="course_reviews" hidden>0</span>
+            </a>
+            <a href="/admin/mentors" data-tip="Mentor &amp; Feedback" title="Mentor &amp; Feedback" {{if eq .Active "mentors"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0-3-3.87"/></svg></span>
+              <span class="sb-label">Mentor &amp; Feedback</span>
+            </a>
+            <a href="/admin/surveys" data-tip="Survei Pelatihan" title="Survei Pelatihan" {{if eq .Active "surveys"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+              <span class="sb-label">Survei Pelatihan</span>
+            </a>
+            <a href="/admin/microlearning" data-tip="Pembelajaran Singkat" title="Pembelajaran Singkat" {{if eq .Active "microlearning"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg></span>
+              <span class="sb-label">Pembelajaran Singkat</span>
+            </a>
+            <a href="/admin/learning-paths" data-tip="Jalur Belajar" title="Jalur Belajar" {{if eq .Active "learning_paths"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H13a3 3 0 0 0 3-3V8.5"/></svg></span>
+              <span class="sb-label">Jalur Belajar</span>
+            </a>
+            <a href="/admin/learning-journeys" data-tip="Learning Journey" title="Learning Journey" {{if eq .Active "learning_journeys"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7 16.5 10.2 13.8"/><path d="M13.8 10.2 17 7.5"/></svg></span>
+              <span class="sb-label">Learning Journey</span>
+            </a>
+            <a href="/admin/webinars" data-tip="Webinar &amp; Live" title="Webinar &amp; Live" {{if eq .Active "webinars"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="m17 10 4-2v8l-4-2Z"/></svg></span>
+              <span class="sb-label">Webinar &amp; Live</span>
+            </a>
+            <a href="/admin/certificates" data-tip="Sertifikat &amp; Verifikasi" title="Sertifikat &amp; Verifikasi" {{if eq .Active "certificates"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <span class="sb-label">Sertifikat &amp; Verifikasi</span>
+            </a>
+            <a href="/admin/jp" data-tip="Target JP ASN" title="Target JP ASN" {{if eq .Active "jp"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+              <span class="sb-label">Target JP ASN</span>
+            </a>
+            <a href="/admin/media-gallery" data-tip="Galeri Media" title="Galeri Media" {{if eq .Active "media_gallery"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-6 6-3-3-4 4"/></svg></span>
+              <span class="sb-label">Galeri Media</span>
+            </a>
+            <a href="/admin/media" data-tip="Pustaka Media" title="Pustaka Media" {{if eq .Active "media"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg></span>
+              <span class="sb-label">Pustaka Media</span>
+            </a>
+          </nav>
+        </details>
+
+        <details class="sb-group" data-sb-group="governance" open>
+          <summary>
+            <span>Tata Kelola &amp; Sistem</span>
+            <svg class="ico sb-group-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+          <nav aria-label="Menu Tata Kelola dan Sistem">
+            <a href="/admin/statistics" data-tip="Statistik &amp; SLA" title="Statistik &amp; SLA" {{if eq .Active "statistics"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span>
+              <span class="sb-label">Statistik &amp; SLA</span>
+            </a>
+            <a href="/admin/reports" data-tip="Pusat Pelaporan" title="Pusat Pelaporan" {{if eq .Active "reports"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 15v2"/><path d="M12 12v5"/><path d="M16 14v3"/></svg></span>
+              <span class="sb-label">Pusat Pelaporan</span>
+            </a>
+            <a href="/admin/integration-health" data-tip="Kesehatan Integrasi" title="Kesehatan Integrasi" {{if eq .Active "integration-health"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <span class="sb-label">Kesehatan Integrasi</span>
+            </a>
+            <a href="/admin/moodle-events" data-tip="Antrean Moodle" title="Antrean Moodle" {{if eq .Active "moodle-events"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+              <span class="sb-label">Antrean Moodle</span>
+            </a>
+            <a href="/admin/audit" data-tip="Jejak Audit" title="Jejak Audit" {{if eq .Active "audit"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg></span>
+              <span class="sb-label">Jejak Audit</span>
+            </a>
+            <a href="/admin/settings" data-tip="Pengaturan Platform" title="Pengaturan Platform" {{if eq .Active "settings"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M4.9 4.9 7 7"/><path d="m17 17 2.1 2.1"/><path d="M2 12h3"/><path d="M19 12h3"/><path d="m4.9 19.1 2.1-2.1"/><path d="m17 7 2.1-2.1"/></svg></span>
+              <span class="sb-label">Pengaturan Platform</span>
+            </a>
+            <a href="/admin/ai-assistant" data-tip="Studio &amp; Pembekalan AI" title="Studio &amp; Pembekalan AI" {{if eq .Active "ai-assistant"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2Z"/></svg></span>
+              <span class="sb-label">Studio Asisten AI</span>
+            </a>
+            <a href="/admin/roles" data-tip="Peran &amp; RBAC" title="Peran &amp; RBAC" {{if eq .Active "roles"}}aria-current="page"{{end}}>
+              <span class="sb-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6Z"/><circle cx="12" cy="11" r="2.5"/></svg></span>
+              <span class="sb-label">Peran &amp; RBAC</span>
+            </a>
+          </nav>
+        </details>
+
+        <div class="sidebar-mood-card">
+          <span class="sidebar-mood-title"><span class="mood-dot" aria-hidden="true"></span><span class="sb-label">Suasana <strong data-mood-label>Pagi</strong></span></span>
+          <small class="sidebar-mood-desc">Seluruh tabel, grafik, dan editor mengikuti tema aktif.</small>
+          <button type="button" class="button button-quiet sidebar-mood-btn" data-open="appearance" data-tip="Ubah Tampilan &amp; Suasana" title="Ubah Tampilan &amp; Suasana">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>
+            <span class="sb-label">Ubah tampilan</span>
+          </button>
+        </div>
+        <div class="sidebar-mobile-actions">
+          <a class="button" href="{{if .AdminMode}}{{.Portal}}{{else}}/{{end}}">Buka Web Publik</a>
+          {{if .User}}
+          <form method="post" action="/auth/logout" class="admin-full-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <button type="submit" class="button button-quiet">Keluar ({{.User.Name}})</button>
+          </form>
+          {{end}}
+        </div>
+      </div>
+    </aside>
+    <div id="sb-rail-tooltip" class="sb-rail-tooltip" role="tooltip" hidden></div>
+  {{end}}
+  <main class="{{if eq .Active "home"}}home-main{{else if .StandaloneLogin}}admin-landing-main{{else}}wrap{{end}}" id="main-content" tabindex="-1">
+    {{if and (not .IsAdmin) .PublicConfig .PublicConfig.BannerEnabled .PublicConfig.BannerTitle}}
+    <div class="{{if eq .Active "home"}}wrap {{end}}flash-wrap">
+      <div class="flash-banner is-info" role="region" aria-label="Pemberitahuan platform">
+        <strong>{{.PublicConfig.BannerTitle}}</strong>{{if .PublicConfig.BannerBody}} — {{.PublicConfig.BannerBody}}{{end}}
+        {{if .PublicConfig.BannerHref}} <a href="{{.PublicConfig.BannerHref}}">Selengkapnya →</a>{{end}}
+      </div>
+    </div>
+    {{end}}
+    {{if .FlashMessage}}<div class="{{if or (eq .Active "home") .StandaloneLogin}}wrap {{end}}flash-wrap" data-server-flash><p class="flash-banner is-{{.FlashKind}}" role="status">{{.FlashMessage}}</p></div>{{end}}
+    {{if and .IsAdmin (not .StandaloneLogin)}}
+    {{$bc := adminBreadcrumb .Active .Title}}
+    <nav class="admin-breadcrumb" aria-label="Jejak navigasi ruang kerja admin">
+      <ol class="admin-bc-list">
+        <li>
+          <a href="/admin" class="admin-bc-home">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Studio Admin</span>
+          </a>
+        </li>
+        {{if $bc.Group}}
+        <li class="admin-bc-sep" aria-hidden="true">›</li>
+        <li>{{if $bc.GroupHref}}<a href="{{$bc.GroupHref}}">{{$bc.Group}}</a>{{else}}<span>{{$bc.Group}}</span>{{end}}</li>
+        {{end}}
+        {{if $bc.Current}}
+        <li class="admin-bc-sep" aria-hidden="true">›</li>
+        <li aria-current="page"><span class="admin-bc-current">{{$bc.Current}}</span></li>
+        {{end}}
+      </ol>
+      <div class="admin-bc-hints hdr-hide-mobile">
+        <span><kbd>Ctrl+K</kbd> Perintah</span>
+        <span><kbd>Ctrl+\</kbd> Sidebar</span>
+        <button type="button" class="bc-hint-btn" data-open="shortcuts-modal" aria-label="Buka panduan pintasan keyboard"><kbd>?</kbd> Pintasan</button>
+      </div>
+    </nav>
+    {{end}}
+    {{if and (ne .Active "home") (not .StandaloneLogin) .Example}}<p class="notice">Pratinjau dengan data contoh{{if .IsAdmin}} · Draf hanya disimpan di perangkat ini{{end}}</p>{{end}}
+    {{template "content" .}}
+  </main>
+  {{if and .IsAdmin (not .StandaloneLogin)}}</div>{{end}}
+  {{if .IsAdmin}}
+  <footer class="admin-landing-footer">
+    <div class="wrap admin-landing-footer-inner">
+      <small>© Teman Belajar · Ruang Kerja Administrasi &amp; Tata Kelola Pembelajaran Digital.</small>
+      <div class="footer-bottom-links">
+        <a href="{{if .AdminMode}}{{.Portal}}{{else}}/{{end}}">Web Publik</a>
+        <a href="{{if .AdminMode}}{{.Portal}}/help{{else}}/help{{end}}">Bantuan</a>
+        <a href="{{if .AdminMode}}{{.Portal}}/privacy{{else}}/privacy{{end}}">Kebijakan Privasi</a>
+      </div>
+    </div>
+  </footer>
+  {{else}}
+  <footer class="footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <span class="footer-title">Teman Belajar</span>
+        <small>{{if and .PublicConfig .PublicConfig.FooterSummary}}{{.PublicConfig.FooterSummary}}{{else}}Platform Pengalaman Belajar Digital (LXP + Moodle LMS + KMS) untuk pengembangan kompetensi dan manajemen pengetahuan organisasi.{{end}}{{if and .PublicConfig .PublicConfig.ContactEmail}} · {{.PublicConfig.ContactEmail}}{{end}}</small>
+        <button class="footer-mood-pill" type="button" data-open="appearance">
+          <span class="mood-dot" aria-hidden="true"></span>
+          <span>Suasana: <strong data-mood-label>Pagi</strong></span>
+        </button>
+      </div>
+      <nav class="footer-col" aria-label="Tautan pembelajaran">
+        <h3>Pembelajaran</h3>
+        <a href="/catalog">Katalog Pembelajaran</a>
+        <a href="/training-programs">Pelatihan Penuh</a>
+        <a href="/microlearning">Pembelajaran Singkat</a>
+        <a href="/learning-paths">Jalur Belajar</a>
+        <a href="/webinars">Webinar &amp; Live</a>
+        <a href="/events">Kalender &amp; Event</a>
+        <a href="/my-learning">Koleksi Saya</a>
+      </nav>
+      <nav class="footer-col" aria-label="Tautan pengetahuan">
+        <h3>Pengetahuan</h3>
+        <a href="/knowledge">Pusat Pengetahuan</a>
+        <a href="/categories">Kategori Konten</a>
+        <a href="/tags">Tag Topik</a>
+        <a href="/media-gallery">Galeri Media</a>
+        <a href="/search">Pencarian Terpadu</a>
+      </nav>
+      <nav class="footer-col" aria-label="Tautan informasi dan layanan">
+        <h3>Informasi &amp; Layanan</h3>
+        <a href="/news">Berita</a>
+        <a href="/announcements">Pengumuman</a>
+        <a href="/certificates/verify">Verifikasi Sertifikat</a>
+        <a href="/help">Bantuan &amp; FAQ</a>
+        <a href="/about">Tentang Kami</a>
+        <a href="/privacy">Kebijakan Privasi</a>
+        <a href="/terms">Syarat &amp; Ketentuan</a>
+      </nav>
+    </div>
+    <div class="wrap footer-bottom">
+      <small>© Teman Belajar · Ekosistem Pembelajaran &amp; Manajemen Pengetahuan Digital.</small>
+      <div class="footer-bottom-links">
+        <a href="/profile/transcript">Transkrip</a>
+        <a href="/profile/jp">JP ASN</a>
+        <a href="/notifications">Notifikasi</a>
+        <button type="button" class="footer-shortcut-btn" data-open="shortcuts-modal">Pintasan (?)</button>
+        <a href="/admin">Ruang Kerja Admin</a>
+      </div>
+    </div>
+  </footer>
+  {{end}}
+  {{if and .IsAdmin (not .StandaloneLogin)}}
+  <dialog id="admin-global-search-modal" class="tb-modal" aria-labelledby="gsearch-modal-title">
+    <div class="tb-modal-head">
+      <h2 id="gsearch-modal-title">Pencarian Global &amp; Lompat Cepat (Ctrl+K)</h2>
+      <div class="tb-modal-actions">
+        <a class="button button-quiet" href="/admin/search">Halaman Penuh</a>
+        <button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button>
+        <button type="button" class="button button-quiet" data-modal-close aria-label="Tutup pencarian">Tutup</button>
+      </div>
+    </div>
+    <div class="tb-modal-body">
+      <input type="search" data-gsearch-input placeholder="Cari modul/konten, atau ketik '>' untuk aksi cepat (mis. > gelap, > sidebar)…" aria-label="Kata kunci pencarian global admin dan aksi cepat">
+      <div class="gsearch-tabs" role="tablist" aria-label="Tab kategori pencarian">
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="all" aria-selected="true">Semua</button>
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="commands" aria-selected="false">Aksi Cepat (&gt;)</button>
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="knowledge" aria-selected="false">Pengetahuan</button>
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="news" aria-selected="false">Berita &amp; Pengumuman</button>
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="learning" aria-selected="false">Pembelajaran</button>
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="media" aria-selected="false">Media &amp; FAQ</button>
+        <button type="button" class="gsearch-tab" role="tab" data-gsearch-tab="nav" aria-selected="false">Navigasi Modul</button>
+      </div>
+      <div class="gsearch-results" data-gsearch-results></div>
+    </div>
+  </dialog>
+
+  <dialog id="admin-confirm-modal" class="tb-modal" aria-labelledby="confirm-modal-title">
+    <div class="tb-modal-head">
+      <h2 id="confirm-modal-title" data-modal-title-text>Konfirmasi Tindakan</h2>
+      <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-modal-close aria-label="Batal">Tutup</button>
+      </div>
+    </div>
+    <div class="tb-modal-body">
+      <p data-modal-message-text>Apakah Anda yakin ingin menjalankan tindakan ini?</p>
+      <form method="post" action="#" class="row-actions">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button type="submit" class="button button-primary">Ya, Lanjutkan</button>
+        <button type="button" class="button button-quiet" data-modal-close>Batal</button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="modal-admin-seo" class="tb-modal" aria-labelledby="seo-modal-title">
+    <div class="tb-modal-head">
+      <h2 id="seo-modal-title">Profil SEO, OpenGraph &amp; Taksonomi</h2>
+      <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button>
+        <button type="button" class="button button-quiet" data-modal-close>Tutup</button>
+      </div>
+    </div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-seo-form data-validate>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="{{.CurrentPath}}">
+        <div class="form-two-col">
+          <label>Slug Kanonis *<input type="text" name="slug" required></label>
+          <label>Kategori Utama<select name="category_id" data-seo-cat><option value="">— Tanpa kategori —</option></select></label>
+        </div>
+        <label>Tag Topik (Tahan Ctrl untuk pilih lebih dari satu)<select name="tag_ids" multiple size="4" data-seo-tags></select></label>
+        <div class="form-two-col">
+          <label>Judul SEO<input type="text" name="seo_title" placeholder="Judul optimal untuk mesin pencari"></label>
+          <label>Judul OpenGraph (Media Sosial)<input type="text" name="social_title" placeholder="Judul saat dibagikan"></label>
+        </div>
+        <label>Deskripsi Meta SEO<textarea name="meta_description" rows="2" placeholder="Ringkasan 120–160 karakter untuk hasil pencarian"></textarea></label>
+        <label>Deskripsi OpenGraph<textarea name="social_description" rows="2"></textarea></label>
+        <div class="form-two-col">
+          <div class="media-field-box" data-media-field="id" data-media-filter="image">
+            <label>Media Sampul Sosial / OG (opsional)<input type="text" name="social_media_id" placeholder="Pilih dari Pustaka Media atau unggah langsung"></label>
+          </div>
+          <label>Jalur Kanonis (opsional)<input type="text" name="canonical_path" placeholder="/news/judul-berita"></label>
+        </div>
+        <label class="builder-check"><input type="checkbox" name="indexable" value="true" checked> Izinkan mesin pencari mengindeks halaman ini (Indexable)</label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Profil SEO &amp; Taksonomi</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="modal-admin-inspect" class="tb-modal" aria-labelledby="inspect-modal-title">
+    <div class="tb-modal-head">
+      <h2 id="inspect-modal-title" data-inspect-title>Detail &amp; Inspektor</h2>
+      <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button>
+        <button type="button" class="button button-quiet" data-modal-close>Tutup</button>
+      </div>
+    </div>
+    <div class="tb-modal-body" data-inspect-body data-csrf="{{.CSRFToken}}">
+      <p class="subtle">Memuat data langsung dari Portal API…</p>
+    </div>
+  </dialog>
+
+  <dialog id="modal-media-studio" class="tb-modal" aria-labelledby="media-studio-title">
+    <div class="tb-modal-head">
+      <h2 id="media-studio-title" data-ms-title>Pilih dari Pustaka Media atau Unggah Langsung</h2>
+      <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button>
+        <button type="button" class="button button-quiet" data-modal-close>Tutup</button>
+      </div>
+    </div>
+    <div class="tb-modal-body">
+      <div class="gsearch-tabs" role="tablist" aria-label="Sumber media">
+        <button type="button" class="gsearch-tab" role="tab" data-ms-tab="library" aria-selected="true">Pilih dari Pustaka Media</button>
+        <button type="button" class="gsearch-tab" role="tab" data-ms-tab="upload" aria-selected="false">Unggah Langsung (Dropzone)</button>
+      </div>
+      <div class="ms-pane" data-ms-pane="library">
+        <div class="ms-toolbar">
+          <input type="search" data-ms-search placeholder="Cari nama berkas, judul, atau tipe media…">
+          <div class="gsearch-tabs" role="tablist" aria-label="Filter jenis berkas">
+            <button type="button" class="gsearch-tab" role="tab" data-ms-filter="all" aria-selected="true">Semua</button>
+            <button type="button" class="gsearch-tab" role="tab" data-ms-filter="image" aria-selected="false">Gambar</button>
+            <button type="button" class="gsearch-tab" role="tab" data-ms-filter="file" aria-selected="false">Dokumen / Berkas</button>
+          </div>
+        </div>
+        <div class="ms-grid" data-ms-list></div>
+      </div>
+      <div class="ms-pane" data-ms-pane="upload" hidden>
+        <form class="admin-form-grid" data-ms-upload-form>
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <div class="dz-area" data-dropzone-upload>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+            <strong>Tarik &amp; lepaskan gambar atau dokumen ke sini, atau pilih berkas</strong>
+            <small class="subtle" data-dz-policy>Memuat kebijakan ukuran &amp; format dari Portal API…</small>
+            <input type="file" name="file" required aria-label="Pilih berkas untuk diunggah langsung">
+            <ul class="dz-list" data-dz-list></ul>
+          </div>
+          <div class="form-two-col">
+            <label>Judul Aset (opsional)<input type="text" name="title" placeholder="Judul ringkas gambar atau dokumen"></label>
+            <label>Teks Alternatif / Alt (opsional)<input type="text" name="alt_text" placeholder="Deskripsi gambar bagi pembaca layar"></label>
+          </div>
+          <label>Keterangan / Caption (opsional)<input type="text" name="caption" placeholder="Keterangan tambahan"></label>
+          <p class="field-err-msg" data-ms-upload-err hidden role="alert"></p>
+          <div class="row-actions">
+            <button type="submit" class="button button-primary" data-ms-upload-btn>Unggah &amp; Gunakan Sekarang</button>
+            <button type="button" class="button button-quiet" data-ms-tab="library">Kembali ke Pustaka Media</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+  {{end}}
+  {{if not .IsAdmin}}
+  <dialog id="ai-assistant-modal" class="tb-modal ai-modal" aria-labelledby="ai-modal-title">
+    <div class="tb-modal-head">
+      <div>
+        <h2 id="ai-modal-title">Asisten Belajar AI</h2>
+        <small class="subtle" data-ai-mode-badge>RAG Lokal &amp; Pencarian Real-Time</small>
+      </div>
+      <div class="tb-modal-actions">
+        <a class="button button-quiet" href="/assistant">Halaman Penuh</a>
+        <button type="button" class="button button-quiet" data-modal-close aria-label="Tutup Asisten AI">Tutup (Esc)</button>
+      </div>
+    </div>
+    <div class="tb-modal-body ai-modal-body">
+      <div class="ai-prompt-chips" aria-label="Pertanyaan populer">
+        <button type="button" class="filter" data-ai-prompt="Pelatihan apa saja yang sedang buka pendaftarannya?">Pelatihan yang buka?</button>
+        <button type="button" class="filter" data-ai-prompt="Apa syarat berkas, kuota, dan jadwal gelombang pelatihan?">Syarat &amp; kuota pelatihan</button>
+        <button type="button" class="filter" data-ai-prompt="Bagaimana aturan prasyarat Learning Path dan Learning Journey?">Prasyarat Learning Journey</button>
+        <button type="button" class="filter" data-ai-prompt="Bagaimana cara melihat akumulasi Jam Pelajaran (JP) ASN dan sertifikat?">Akumulasi JP &amp; Sertifikat</button>
+      </div>
+      <div class="ai-chat-log" data-ai-log role="log" aria-live="polite">
+        <div class="ai-msg ai-msg-bot">
+          <div class="ai-msg-text">Halo! Saya Asisten Belajar AI Teman Belajar. Tanyakan syarat pendaftaran, prasyarat berjenjang, kuota gelombang, bobot JP ASN, hingga ringkasan materi pembelajaran.</div>
+        </div>
+      </div>
+      <form class="ai-chat-form" action="/assistant" method="get" data-ai-form>
+        <label class="sr-only" for="ai-modal-input">Ketik pertanyaan Anda untuk Asisten Belajar AI</label>
+        <input id="ai-modal-input" name="q" type="text" required minlength="2" maxlength="600" data-ai-input placeholder="Tanyakan syarat pelatihan, jadwal gelombang, JP, atau topik materi…" autocomplete="off">
+        <button type="submit" class="button button-primary" data-ai-submit>Kirim</button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="public-global-search" class="tb-modal gsearch-modal" aria-labelledby="pgsearch-title">
+    <div class="tb-modal-head">
+      <h2 id="pgsearch-title">Pencarian Global Teman Belajar</h2>
+      <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-modal-close aria-label="Tutup pencarian">Tutup (Esc)</button>
+      </div>
+    </div>
+    <div class="tb-modal-body">
+      <div class="gsearch-input-wrap">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input type="search" data-pgsearch-input placeholder="Cari materi, atau ketik '>' untuk aksi cepat (mis. > gelap, > cetak)…" autocomplete="off">
+      </div>
+      <div class="gsearch-tabs" role="tablist" aria-label="Kategori pencarian global publik">
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="all" aria-selected="true">Semua</button>
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="commands" aria-selected="false">Aksi Cepat (&gt;)</button>
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="learning" aria-selected="false">Pembelajaran</button>
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="knowledge" aria-selected="false">Pengetahuan</button>
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="news" aria-selected="false">Berita &amp; Info</button>
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="media" aria-selected="false">FAQ &amp; Media</button>
+        <button type="button" class="gsearch-tab" role="tab" data-pgsearch-tab="nav" aria-selected="false">Halaman &amp; Menu</button>
+      </div>
+      <div class="gsearch-results" data-pgsearch-results></div>
+      <div class="gsearch-foot">
+        <small class="subtle">Gunakan tombol ↑ ↓ dan Enter untuk membuka cepat.</small>
+        <a class="button button-quiet" href="/search" data-pgsearch-full-link>Buka halaman pencarian lengkap →</a>
+      </div>
+    </div>
+  </dialog>
+  {{end}}
+  <dialog id="shortcuts-modal" class="tb-modal shortcuts-modal" aria-labelledby="shortcuts-title">
+    <div class="tb-modal-head">
+      <h2 id="shortcuts-title">Panduan Pintasan Keyboard</h2>
+      <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-close aria-label="Tutup panduan pintasan">Tutup (Esc)</button>
+      </div>
+    </div>
+    <div class="tb-modal-body">
+      <p class="subtle">Gunakan pintasan berikut untuk bernavigasi dan menjalankan perintah cepat tanpa melepas keyboard.</p>
+      <div class="shortcuts-grid">
+        <section class="shortcut-group">
+          <h3>Navigasi &amp; Command Palette</h3>
+          <div class="shortcut-row"><span>Buka Pencarian Global &amp; Aksi Cepat</span><span class="shortcut-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd></span></div>
+          <div class="shortcut-row"><span>Filter hanya Aksi Cepat di Command Palette</span><span class="shortcut-keys"><kbd>&gt;</kbd></span></div>
+          <div class="shortcut-row"><span>Pilih hasil di Command Palette</span><span class="shortcut-keys"><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></span></div>
+          <div class="shortcut-row"><span>Buka Panduan Pintasan ini</span><span class="shortcut-keys"><kbd>Shift</kbd> + <kbd>?</kbd></span></div>
+          <div class="shortcut-row"><span>Tutup modal, lightbox, atau menu dropdown</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
+        </section>
+        <section class="shortcut-group">
+          <h3>Ruang Kerja &amp; Media</h3>
+          <div class="shortcut-row"><span>Ciutkan / lebarkan Sidebar Web Admin</span><span class="shortcut-keys"><kbd>Ctrl</kbd> + <kbd>\</kbd></span></div>
+          <div class="shortcut-row"><span>Geser foto sebelumnya / berikutnya di Lightbox Galeri</span><span class="shortcut-keys"><kbd>←</kbd> <kbd>→</kbd></span></div>
+          <div class="shortcut-row"><span>Cetak / simpan PDF halaman aktif</span><span class="shortcut-keys"><kbd>Ctrl</kbd> + <kbd>P</kbd></span></div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="appearance" class="appearance-dialog" aria-labelledby="appearance-title">
+    <div class="dialog-head">
+      <div class="dialog-title-wrap">
+        <span class="dialog-icon-badge" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".8" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".8" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".8" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".8" fill="currentColor"/><path d="M12 2a10 10 0 0 0 0 20c1.4 0 2.5-1.1 2.5-2.5 0-.6-.2-1.2-.6-1.6-.4-.4-.6-1-.6-1.6a2.3 2.3 0 0 1 2.3-2.3H18a4 4 0 0 0 4-4c0-4.4-4.5-8-10-8Z"/></svg>
+        </span>
+        <div>
+          <h2 id="appearance-title">Pengaturan tampilan</h2>
+          <p class="dialog-subtitle">Sesuaikan mode warna dan suasana ruang belajar Anda.</p>
+        </div>
+      </div>
+      <button class="button button-quiet dialog-close-btn" type="button" data-close aria-label="Tutup pengaturan tampilan">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        <span>Tutup</span>
+      </button>
+    </div>
+    <div class="appearance-body">
+      <fieldset class="pref-group mode-group">
+        <legend>Mode warna</legend>
+        <div class="mode-grid">
+          <label class="pref-pill">
+            <input type="radio" name="mode" value="system" checked>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>
+            <span>Sistem</span>
+          </label>
+          <label class="pref-pill">
+            <input type="radio" name="mode" value="light">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></svg>
+            <span>Terang</span>
+          </label>
+          <label class="pref-pill">
+            <input type="radio" name="mode" value="dark">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+            <span>Gelap</span>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset class="pref-group mood-group">
+        <legend>Tema suasana</legend>
+        <div class="mood-grid">
+          <label class="mood-option" data-swatch="pagi">
+            <span class="mood-preview" aria-hidden="true">
+              <span class="mp-bar"></span>
+              <span class="mp-card"><span class="mp-btn"></span></span>
+            </span>
+            <span class="mood-header">
+              <input type="radio" name="mood" value="pagi" checked>
+              <strong>Pagi</strong>
+            </span>
+            <small class="mood-desc">Biru kabut segar &amp; jernih</small>
+          </label>
+          <label class="mood-option" data-swatch="teduh">
+            <span class="mood-preview" aria-hidden="true">
+              <span class="mp-bar"></span>
+              <span class="mp-card"><span class="mp-btn"></span></span>
+            </span>
+            <span class="mood-header">
+              <input type="radio" name="mood" value="teduh">
+              <strong>Teduh</strong>
+            </span>
+            <small class="mood-desc">Batu hangat nyaman dibaca</small>
+          </label>
+          <label class="mood-option" data-swatch="senja">
+            <span class="mood-preview" aria-hidden="true">
+              <span class="mp-bar"></span>
+              <span class="mp-card"><span class="mp-btn"></span></span>
+            </span>
+            <span class="mood-header">
+              <input type="radio" name="mood" value="senja">
+              <strong>Senja</strong>
+            </span>
+            <small class="mood-desc">Lavender redup &amp; tenang</small>
+          </label>
+        </div>
+      </fieldset>
+      {{if .IsAdmin}}<label class="inline-choice appearance-compact"><input type="checkbox" name="compact"> <span>Rapatkan jarak antardata tabel</span></label>{{end}}
+    </div>
+  </dialog>
+  <div class="toasts" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>{{end}}
+
+{{define "pager"}}{{if or .Previous .Next}}<nav class="pager" aria-label="Halaman hasil">
+  {{if .Previous}}<a class="button button-quiet" rel="prev" href="{{.Previous}}">Sebelumnya</a>{{end}}
+  {{if .Next}}<a class="button button-quiet" rel="next" href="{{.Next}}">Berikutnya</a>{{end}}
+</nav>{{end}}{{end}}
+
+{{define "feed-switcher"}}<div class="view-switcher" role="group" aria-label="Konfigurasi tampilan daftar" data-feed-controls>
+  <button type="button" class="view-btn" data-feed-layout="magazine" aria-pressed="true" title="Tampilan Majalah Sorotan">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/></svg>
+    <span>Majalah</span>
+  </button>
+  <button type="button" class="view-btn" data-feed-layout="grid" aria-pressed="false" title="Tampilan Kisi Kartu">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.5"/></svg>
+    <span>Kartu</span>
+  </button>
+  <button type="button" class="view-btn" data-feed-layout="list" aria-pressed="false" title="Tampilan Daftar Ringkas">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h12"/></svg>
+    <span>Daftar</span>
+  </button>
+</div>{{end}}
+
+{{define "news-card"}}<article class="card story visual-card editorial-item">
+  <div class="editorial-thumb">
+    {{if .Image}}<img class="card-artwork" src="{{.Image}}" data-image-fallback="/assets/visuals/{{.Artwork}}-800.webp" width="800" height="450" loading="lazy" decoding="async" alt="">
+    {{else}}{{template "card-artwork" .Artwork}}{{end}}
+  </div>
+  <div class="visual-card-copy">
+    <div class="card-meta-row">
+      {{if .Meta}}<span class="status-pill">{{.Meta}}</span>{{end}}
+      {{if .PublishedAt}}<time>{{dateLabel .PublishedAt}}</time>{{end}}
+    </div>
+    <h3><a href="{{.URL}}">{{.Title}}</a></h3>
+    {{if .Excerpt}}<p>{{.Excerpt}}</p>{{end}}
+    <a class="card-read-link" href="{{.URL}}">
+      <span>Baca selengkapnya</span>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </a>
+  </div>
+</article>{{end}}
+
+{{define "body-blocks"}}{{range .}}
+  {{if eq .Kind "heading"}}<h2 id="{{.ID}}">{{.Text}}</h2>
+  {{else if eq .Kind "subheading"}}<h3>{{.Text}}</h3>
+  {{else if eq .Kind "h4"}}<h4>{{.Text}}</h4>
+  {{else if eq .Kind "hr"}}<hr>
+  {{else if eq .Kind "media"}}<figure><img src="{{.URL}}" alt="{{.Text}}" loading="lazy" decoding="async">{{if .Text}}<figcaption>{{.Text}}</figcaption>{{end}}</figure>
+  {{else if eq .Kind "code"}}<pre class="md-code"><code>{{.Text}}</code></pre>
+  {{else if eq .Kind "quote"}}<blockquote class="md-quote"><p>{{.HTML}}</p></blockquote>
+  {{else if eq .Kind "ul"}}<ul class="md-list">{{.HTML}}</ul>
+  {{else if eq .Kind "ol"}}<ol class="md-list">{{.HTML}}</ol>
+  {{else if eq .Kind "table"}}<div class="table-scroll md-table-wrap"><table>{{.HTML}}</table></div>
+  {{else}}<p>{{if .HTML}}{{.HTML}}{{else}}{{.Text}}{{end}}</p>{{end}}
+{{end}}{{end}}
+
+{{define "nav-learning"}}
+  <a class="nav-item" href="/catalog">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+    <span><strong>Katalog pembelajaran</strong><small>Jelajahi semua format belajar</small></span>
+  </a>
+  <a class="nav-item" href="/training-programs">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/></svg></span>
+    <span><strong>Pelatihan Penuh</strong><small>Program terstruktur &amp; jadwal gelombang</small></span>
+  </a>
+  <a class="nav-item" href="/microlearning">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7Z"/></svg></span>
+    <span><strong>Pembelajaran Singkat</strong><small>Materi ringkas 5–15 menit siap praktik</small></span>
+  </a>
+  <a class="nav-item" href="/learning-paths">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H13a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h4.5"/></svg></span>
+    <span><strong>Jalur Belajar</strong><small>Rangkaian langkah bertahap &amp; prasyarat</small></span>
+  </a>
+  <a class="nav-item" href="/learning-journeys">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7 16.5 10.2 13.8"/><path d="M13.8 10.2 17 7.5"/></svg></span>
+    <span><strong>Learning Journey</strong><small>Gabungan jalur belajar berjenjang</small></span>
+  </a>
+  <a class="nav-item" href="/webinars">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3Z"/></svg></span>
+    <span><strong>Webinar &amp; Live</strong><small>Sesi daring bersama narasumber</small></span>
+  </a>
+  <a class="nav-item" href="/events">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M3 11h18"/></svg></span>
+    <span><strong>Kalender &amp; Event</strong><small>Jadwal pelatihan, webinar &amp; agenda WIB</small></span>
+  </a>
+  <a class="nav-item" href="/my-learning">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg></span>
+    <span><strong>Koleksi Saya</strong><small>Kelas aktif, bookmark &amp; progres</small></span>
+  </a>
+  <a class="nav-item" href="/search?content_type=course">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+    <span><strong>Cari Kelas Moodle</strong><small>Temukan kursus formal berdasarkan topik</small></span>
+  </a>
+  <span class="nav-item is-disabled" aria-disabled="true">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 20a5 5 0 0 1 5-4"/></svg></span>
+    <span><strong>Komunitas Belajar <em class="soon-badge">Segera</em></strong><small>Forum diskusi pembelajar &amp; mentor</small></span>
+  </span>
+{{end}}
+{{define "nav-knowledge"}}
+  <a class="nav-item" href="/knowledge">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M9 7h7"/><path d="M9 11h5"/></svg></span>
+    <span><strong>Pusat Pengetahuan</strong><small>Panduan, SOP &amp; Paspor Pengetahuan</small></span>
+  </a>
+  <a class="nav-item" href="/search?content_type=knowledge">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
+    <span><strong>Cari Materi Pengetahuan</strong><small>Cari panduan &amp; praktik baik cepat</small></span>
+  </a>
+  <a class="nav-item" href="/categories">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><circle cx="7" cy="7" r="1.5"/></svg></span>
+    <span><strong>Kategori Konten</strong><small>Telusuri materi berdasarkan kategori</small></span>
+  </a>
+  <a class="nav-item" href="/tags">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/></svg></span>
+    <span><strong>Tag Topik</strong><small>Kumpulan materi lintas tag kunci</small></span>
+  </a>
+  <a class="nav-item" href="/media-gallery">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-8 8"/></svg></span>
+    <span><strong>Galeri Media</strong><small>Kurasi visual dan koleksi video</small></span>
+  </a>
+{{end}}
+{{define "nav-information"}}
+  <a class="nav-item" href="/news">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h12v16H6a2 2 0 0 1-2-2Z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2"/><path d="M8 9h4"/><path d="M8 13h5"/></svg></span>
+    <span><strong>Berita</strong><small>Kabar terbaru ekosistem belajar</small></span>
+  </a>
+  <a class="nav-item" href="/announcements">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="m3 11 14-5v12L3 13Z"/><path d="M7 14.5 8.5 20"/><path d="M20 9.5a3.5 3.5 0 0 1 0 5"/></svg></span>
+    <span><strong>Pengumuman</strong><small>Pemberitahuan resmi yang berlaku</small></span>
+  </a>
+  <a class="nav-item" href="/certificates/verify">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+    <span><strong>Verifikasi Sertifikat</strong><small>Validasi keaslian kode sertifikat</small></span>
+  </a>
+  <a class="nav-item" href="/help">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.5" r=".6" fill="currentColor"/></svg></span>
+    <span><strong>Bantuan &amp; FAQ</strong><small>Jawaban cepat kendala layanan</small></span>
+  </a>
+  <a class="nav-item" href="/about">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg></span>
+    <span><strong>Tentang Kami</strong><small>Visi, pilar &amp; profil Teman Belajar</small></span>
+  </a>
+  <a class="nav-item" href="/privacy">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+    <span><strong>Kebijakan Privasi</strong><small>Pelindungan data sesuai UU PDP</small></span>
+  </a>
+  <a class="nav-item" href="/terms">
+    <span class="nav-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span>
+    <span><strong>Syarat &amp; Ketentuan</strong><small>Tata tertib &amp; pedoman layanan</small></span>
+  </a>
+{{end}}
+{{define "card-artwork"}}{{if .}}<img class="card-artwork" src="/assets/visuals/{{.}}-480.webp"
+  srcset="/assets/visuals/{{.}}-480.webp 480w, /assets/visuals/{{.}}-800.webp 800w, /assets/visuals/{{.}}-1536.webp 1536w"
+  sizes="(min-width: 54rem) 33vw, (min-width: 36rem) 50vw, 100vw" width="800" height="450" loading="lazy" decoding="async" alt="">{{end}}{{end}}

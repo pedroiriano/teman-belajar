@@ -1,0 +1,361 @@
+{{define "content"}}
+{{with .AdminSchedules}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Kalender Terpadu, Agenda &amp; Publikasi · Asia/Jakarta (WIB)</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  {{if $.User}}
+  <div class="row-actions">
+    <button type="button" class="button button-primary" data-open-modal="modal-event-create">+ Buat Event / Agenda</button>
+    <button type="button" class="button" data-open-modal="modal-sched-create">+ Jadwalkan Publikasi</button>
+    <button type="button" class="button button-quiet" data-open-modal="modal-pin-create">+ Pin Rekomendasi</button>
+  </div>
+  {{end}}
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan kalender event dan jadwal">
+  <article class="kpi-card"><div class="kpi-top"><span>Agenda &amp; Jadwal Bulan Ini</span></div><strong>{{if .Calendar}}{{.Calendar.TotalMonthEvents}}{{else}}{{len .Events}}{{end}}</strong><small>Lintas pelatihan, webinar &amp; editorial</small></article>
+  <article class="kpi-card"><div class="kpi-top"><span>Konflik Slot Waktu</span></div><strong>{{.ConflictCount}}</strong><small>Jadwal tayang di jam yang sama</small></article>
+  <article class="kpi-card"><div class="kpi-top"><span>Kandidat Siap Jadwal</span></div><strong>{{len .Candidates}}</strong><small>Konten disetujui siap rilis</small></article>
+  <article class="kpi-card"><div class="kpi-top"><span>Pin Rekomendasi Aktif</span></div><strong>{{len .Pins}}</strong><small>Konten prioritas di portal</small></article>
+</section>
+
+{{if gt .ConflictCount 0}}
+<p class="flash-banner is-error" role="alert">Terdeteksi {{.ConflictCount}} jadwal memiliki konflik slot waktu pada bulan ini. Klik tanggal bertanda peringatan di kalender untuk meninjau atau menjadwalkan ulang.</p>
+{{end}}
+
+{{with .Calendar}}
+<section class="cal-studio" aria-label="Kalender bulanan dan agenda harian admin">
+  <div class="panel cal-board-panel">
+    <div class="cal-toolbar">
+      <div class="cal-month-nav">
+        <a class="button button-quiet cal-nav-btn" href="{{.PrevHref}}" aria-label="Bulan sebelumnya">←</a>
+        <h2 class="cal-month-title">{{.MonthLabel}}</h2>
+        <a class="button button-quiet cal-nav-btn" href="{{.NextHref}}" aria-label="Bulan berikutnya">→</a>
+      </div>
+      <div class="row-actions">
+        <a class="button button-quiet" href="{{.TodayHref}}">Hari Ini</a>
+        <a class="button button-quiet" href="{{if $.AdminMode}}{{$.Portal}}/events{{else}}/events{{end}}" target="_blank" rel="noopener noreferrer">Lihat Kalender Publik</a>
+      </div>
+    </div>
+
+    <div class="cal-filter-chips" role="navigation" aria-label="Filter modul kalender">
+      {{$curMonth := .Month}}
+      {{$curFilter := $.AdminSchedules.ModuleFilter}}
+      {{range $.AdminSchedules.ModuleOptions}}
+      <a class="filter" href="/admin/schedules?month={{$curMonth}}{{if .Value}}&module={{.Value}}{{end}}" {{if eq $curFilter .Value}}aria-current="page"{{end}}>{{.Label}}</a>
+      {{end}}
+    </div>
+
+    <div class="cal-legend" aria-label="Keterangan warna kalender">
+      <span><i class="cal-dot tone-primary" aria-hidden="true"></i>Pelatihan</span>
+      <span><i class="cal-dot tone-webinar" aria-hidden="true"></i>Webinar</span>
+      <span><i class="cal-dot tone-warn" aria-hidden="true"></i>Pengumuman</span>
+      <span><i class="cal-dot tone-editorial" aria-hidden="true"></i>Publikasi Editorial</span>
+      <span><i class="cal-dot tone-internal" aria-hidden="true"></i>Agenda Internal</span>
+    </div>
+
+    <div class="cal-weekdays" aria-hidden="true">
+      <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+    </div>
+    <div class="cal-grid" role="region" aria-label="Kalender {{.MonthLabel}}">
+      {{range .Cells}}
+      <a class="cal-cell{{if .Outside}} is-outside{{end}}{{if .IsToday}} is-today{{end}}{{if .IsSelected}} is-selected{{end}}{{if .HasConflict}} has-conflict{{end}}{{if .Events}} has-events{{end}}" href="{{.Href}}" aria-label="{{.Date}}{{if .Events}}, {{len .Events}} agenda{{end}}{{if .HasConflict}}, ada konflik slot{{end}}">
+        <div class="cal-cell-head">
+          <span class="cal-day-num">{{.DayNum}}</span>
+          {{if .HasConflict}}<span class="cal-conflict-dot" title="Konflik slot waktu" aria-hidden="true">!</span>{{else if .Events}}<span class="cal-count-dot" aria-hidden="true">{{len .Events}}</span>{{end}}
+        </div>
+        {{if .Events}}
+        <ul class="cal-pill-list">
+          {{range .Events}}
+          <li class="cal-pill tone-{{.Tone}}">{{.Time}} {{.Title}}</li>
+          {{end}}
+          {{if gt .OverflowCount 0}}<li class="cal-pill-more">+{{.OverflowCount}} lagi</li>{{end}}
+        </ul>
+        {{end}}
+      </a>
+      {{end}}
+    </div>
+  </div>
+
+  <aside class="panel cal-agenda-panel" aria-labelledby="admin-agenda-day-t">
+    <div class="cal-agenda-head">
+      <p class="eyebrow">Agenda Tanggal Terpilih</p>
+      <h2 id="admin-agenda-day-t">{{.SelectedDateLabel}}</h2>
+    </div>
+    {{if .SelectedEvents}}
+    <div class="cal-agenda-list">
+      {{range .SelectedEvents}}
+      <article class="cal-agenda-card tone-{{.Tone}}">
+        <div class="card-meta-row">
+          <span class="type-tag">{{.CategoryLabel}}</span>
+          <span class="meta-chip">{{.Time}} WIB</span>
+          <span class="status-pill">{{.StatusLabel}}</span>
+        </div>
+        <h3>{{.Title}}</h3>
+        {{if .Meta}}<p class="subtle">{{.Meta}}</p>{{end}}
+        {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+        {{if .HasConflict}}<p class="sla-badge sla-warning">{{.ConflictDetails}}</p>{{end}}
+        {{if $.User}}
+        <div class="row-actions">
+          {{if .CanPublishNow}}
+          <form method="post" action="/admin/schedules/{{.ID}}/publish-now" class="inline-action-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="button button-primary">Terbitkan Sekarang</button>
+          </form>
+          {{end}}
+          {{if .CanCancel}}
+          <form method="post" action="/admin/schedules/{{.ID}}/cancel" class="inline-action-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+            <button type="submit" class="button button-quiet">Batalkan</button>
+          </form>
+          {{end}}
+          {{if .Href}}<a class="button button-quiet" href="{{.Href}}">Kelola di Modul</a>{{end}}
+        </div>
+        {{end}}
+      </article>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="cal-empty-day">
+      <p class="subtle">Belum ada agenda atau jadwal publikasi pada tanggal <strong>{{.SelectedDateLabel}}</strong>.</p>
+      {{if $.User}}
+      <div class="row-actions">
+        <button type="button" class="button button-primary" data-open-modal="modal-event-create">+ Tambah Event</button>
+        <button type="button" class="button button-quiet" data-open-modal="modal-sched-create">+ Jadwalkan Konten</button>
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+  </aside>
+</section>
+{{end}}
+
+<section class="panel" aria-labelledby="sched-list-t" data-table data-export-name="admin-kalender-jadwal">
+  <div class="section-head">
+    <div>
+      <h2 id="sched-list-t">Daftar Lengkap Event &amp; Jadwal Bulan Ini ({{len .Events}})</h2>
+      <p class="subtle">Mencakup jadwal publikasi editorial, gelombang pelatihan, sesi webinar, pengumuman terjadwal, dan agenda internal.</p>
+    </div>
+  </div>
+  {{if .Events}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Agenda / Jadwal<input class="table-search-input" type="search" data-table-search placeholder="Judul, modul, pemilik, gelombang…"></label>
+    <label>Status<select data-table-status><option value="">Semua status</option><option value="scheduled">Terjadwal</option><option value="published">Terbit / Selesai</option><option value="cancelled">Dibatalkan</option></select></label>
+    <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel jadwal publikasi dan event">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Judul Agenda / Konten <button type="button" data-sort="0" hidden>↕</button></th>
+          <th scope="col">Modul <button type="button" data-sort="1" hidden>↕</button></th>
+          <th scope="col">Tanggal &amp; Jam (WIB) <button type="button" data-sort="2" hidden>↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden>↕</button></th>
+          {{if $.User}}<th scope="col" data-no-export>Pengelolaan</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Events}}
+        <tr data-item="{{.ID}}" data-status="{{.Status}}">
+          <th scope="row" data-sort-value="{{.Title}}">
+            {{.Title}}
+            {{if .CohortLabel}}<div class="subtle">{{.CohortLabel}}{{if gt .ParticipantsCount 0}} · {{.ParticipantsCount}} peserta{{end}}</div>{{end}}
+            {{if .HasConflict}}<div class="subtle"><span class="sla-badge sla-warning">{{.ConflictDetails}}</span></div>{{end}}
+          </th>
+          <td><span class="type-tag">{{.Module}}</span></td>
+          <td data-sort-value="{{.TargetDate}} {{.TargetTime}}">{{.TargetDate}} · {{.TargetTime}} WIB</td>
+          <td><span class="status-pill">{{if .StatusLabel}}{{.StatusLabel}}{{else}}{{.Status}}{{end}}</span></td>
+          {{if $.User}}
+          <td>
+            <div class="row-actions">
+              {{if .CanPublishNow}}
+              <form method="post" action="/admin/schedules/{{.ID}}/publish-now" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="{{$.CurrentPath}}">
+                <button type="submit" class="button button-primary">Terbitkan</button>
+              </form>
+              {{end}}
+              {{if .CanCancel}}
+              <form method="post" action="/admin/schedules/{{.ID}}/cancel" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="{{$.CurrentPath}}">
+                <button type="submit" class="button button-quiet">Batalkan</button>
+              </form>
+              {{end}}
+              {{if and (not .CanPublishNow) (not .CanCancel)}}
+                {{if .Href}}<a class="button button-quiet" href="{{.Href}}">Kelola di Modul</a>{{else}}<span class="subtle">Tercatat</span>{{end}}
+              {{end}}
+            </div>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Agenda tidak ditemukan untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada event atau jadwal pada bulan ini. Klik <strong>+ Buat Event / Agenda</strong> atau <strong>+ Jadwalkan Publikasi</strong> di kanan atas.</p>
+  {{end}}
+</section>
+
+<section class="panel" aria-labelledby="pins-list-t" data-table data-export-name="admin-pin-rekomendasi">
+  <div class="section-head">
+    <div>
+      <h2 id="pins-list-t">Pin Rekomendasi Editorial ({{len .Pins}})</h2>
+      <p class="subtle">Atur bobot prioritas konten yang dipromosikan pada bagian rekomendasi pembelajar.</p>
+    </div>
+  </div>
+  {{if .Pins}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Pin<input class="table-search-input" type="search" data-table-search placeholder="Judul atau tipe target…"></label>
+    <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel pin rekomendasi editorial">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Judul Konten</th>
+          <th scope="col">Tipe &amp; ID Target</th>
+          <th scope="col">Bobot</th>
+          <th scope="col">Disematkan Oleh</th>
+          {{if $.User}}<th scope="col" data-no-export>Pengelolaan</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Pins}}
+        <tr>
+          <th scope="row">{{.Title}}</th>
+          <td><span class="type-tag">{{.TargetType}}</span> · <code>{{.TargetID}}</code></td>
+          <td><span class="status-pill">Bobot {{.Weight}}</span></td>
+          <td>{{.PinnedBy}}</td>
+          {{if $.User}}
+          <td>
+            <button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/recommendations/pins/{{.ID}}/delete" data-modal-title="Lepas Pin Rekomendasi?" data-modal-message="Konten '{{.Title}}' akan kembali mengikuti peringkat rekomendasi otomatis.">Lepas Pin</button>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Pin rekomendasi tidak ditemukan untuk pencarian ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="subtle">Belum ada konten yang disematkan. Klik <strong>+ Pin Rekomendasi</strong> untuk menambahkan prioritas editorial.</p>
+  {{end}}
+</section>
+
+{{if $.User}}
+<dialog id="modal-event-create" class="tb-modal" aria-labelledby="ev-c-t">
+  <div class="tb-modal-head"><h2 id="ev-c-t">Buat Event / Agenda Internal</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/schedules" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <label>Judul Event / Agenda *<input type="text" name="title" required minlength="3" placeholder="Contoh: Rapat Kurasi Kurikulum Q4 atau Workshop Pengelola Moodle"></label>
+      <div class="form-three-col">
+        <label>Kategori Modul *
+          <select name="entity_type" required>
+            <option value="training_programs">Pelatihan</option>
+            <option value="webinars">Webinar</option>
+            <option value="knowledge">Pengetahuan</option>
+            <option value="announcements">Pengumuman</option>
+            <option value="news">Berita</option>
+          </select>
+        </label>
+        <label>Tanggal (WIB) *<input type="date" name="target_date" required value="{{if .Calendar}}{{.Calendar.SelectedDate}}{{end}}"></label>
+        <label>Waktu Mulai (WIB) *<input type="time" name="target_time" value="09:00" required></label>
+      </div>
+      <div class="form-three-col">
+        <label>Label Gelombang / Kegiatan<input type="text" name="cohort_label" placeholder="Contoh: Gelombang 2 / Internal"></label>
+        <label>Estimasi Peserta<input type="number" name="participants_count" min="0" value="0"></label>
+        <label>Penanggung Jawab<input type="text" name="owner" value="{{$.User.Name}}"></label>
+      </div>
+      <label>Keterangan / Agenda Singkat<textarea name="description" rows="3" placeholder="Detail lokasi, tautan koordinasi, atau tujuan kegiatan…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan ke Kalender</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-sched-create" class="tb-modal" aria-labelledby="sc-c-t">
+  <div class="tb-modal-head"><h2 id="sc-c-t">Jadwalkan Publikasi Konten</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/schedules" class="admin-form-grid" data-autosave="sched-create" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      {{if .Candidates}}
+      <label>Pilih Kandidat Konten *
+        <select name="candidate" required data-select2>
+          <option value="">— Pilih konten yang siap dijadwalkan —</option>
+          {{range .Candidates}}<option value="{{.EntityType}}|{{.ID}}|{{.Module}}|{{.Title}}">[{{.Module}}] {{.Title}} ({{.Status}})</option>{{end}}
+        </select>
+      </label>
+      {{else}}
+      <div class="form-two-col">
+        <label>Tipe Entitas *<select name="entity_type" required><option value="knowledge">Pengetahuan</option><option value="news">Berita</option><option value="announcements">Pengumuman</option><option value="microlearning">Microlearning</option></select></label>
+        <label>ID Konten *<input type="text" name="entity_id" required placeholder="UUID konten"></label>
+      </div>
+      <label>Judul Konten *<input type="text" name="title" required minlength="4"></label>
+      {{end}}
+      <div class="form-three-col">
+        <label>Tanggal Tayang *<input type="date" name="target_date" required value="{{if .Calendar}}{{.Calendar.SelectedDate}}{{end}}"></label>
+        <label>Waktu Tayang (WIB) *<input type="time" name="target_time" value="09:00" required></label>
+        <label>Penanggung Jawab<input type="text" name="owner" value="{{$.User.Name}}"></label>
+      </div>
+      <label>Catatan Jadwal<textarea name="description" rows="2" placeholder="Catatan koordinasi publikasi opsional…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Jadwal</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-pin-create" class="tb-modal" aria-labelledby="pin-c-t">
+  <div class="tb-modal-head"><h2 id="pin-c-t">Sematkan Pin Rekomendasi Editorial</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/recommendations/pins" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      {{if .PinOptions}}
+      <label>Pilih Konten Terbit *
+        <select name="pin_pick" required data-select2 data-placeholder="Cari judul konten terbit…">
+          <option value="">— Pilih konten dari katalog —</option>
+          {{range .PinOptions}}<option value="{{.TargetType}}|{{.TargetID}}|{{.Title}}">[{{.TypeLabel}}] {{.Title}}</option>{{end}}
+        </select>
+      </label>
+      <div class="form-two-col">
+        <label>Judul Tampilan Pin (opsional — otomatis ikut judul konten)<input type="text" name="title" placeholder="Kosongkan untuk memakai judul asli"></label>
+        <label>Bobot Prioritas (1–100)<input type="number" name="weight" min="1" max="100" value="50"></label>
+      </div>
+      {{else}}
+      <div class="form-two-col">
+        <label>Jenis Konten *
+          <select name="target_type" required data-select2>
+            <option value="knowledge">Artikel Pengetahuan</option>
+            <option value="microlearning">Pembelajaran Singkat</option>
+            <option value="training_program">Program Pelatihan</option>
+          </select>
+        </label>
+        <label>Bobot Prioritas (1–100)<input type="number" name="weight" min="1" max="100" value="50"></label>
+      </div>
+      <label>ID Target Konten *<input type="text" name="target_id" required placeholder="UUID atau slug konten terbit"></label>
+      <label>Judul Tampilan Pin *<input type="text" name="title" required minlength="4" placeholder="Judul ringkas rekomendasi"></label>
+      {{end}}
+      <div class="row-actions"><button type="submit" class="button button-primary">Sematkan Pin</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

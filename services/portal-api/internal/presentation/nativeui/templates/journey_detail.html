@@ -1,0 +1,89 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/catalog">Katalog</a><a href="/learning-journeys">Learning Journey</a><span aria-current="page">{{.Title}}</span></nav>
+
+{{with .Journey}}
+<header class="learning-intro">
+  <div class="learning-intro-top">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7 16.5 10.2 13.8"/><path d="M13.8 10.2 17 7.5"/></svg>
+    </span>
+    <p class="learning-type">Learning Journey{{if .AcademyName}} · {{.AcademyName}}{{end}}</p>
+  </div>
+  <h1>{{.Title}}</h1>
+  {{if .Summary}}<p class="learning-lead">{{.Summary}}</p>{{end}}
+  <div class="learning-chips">
+    <span class="status-pill">{{.TotalPaths}} Learning Path tergabung</span>
+    {{if .HasProgress}}<span class="status-pill accent-pill">Progres Anda: {{.ProgressPercent}}% ({{.CompletedPaths}}/{{.TotalPaths}} Path selesai)</span>{{end}}
+  </div>
+</header>
+
+<div class="learning-layout">
+  <aside class="card learning-action sticky-panel" aria-labelledby="journey-action-title">
+    <div class="aside-head">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/></svg>
+      <h2 id="journey-action-title">Progres &amp; prasyarat</h2>
+    </div>
+    {{if .HasProgress}}
+      <div class="action-fact">
+        <p><strong>Capaian Learning Journey</strong><br>{{.ProgressPercent}}% ({{.CompletedPaths}}/{{.TotalPaths}} Learning Path selesai)</p>
+        <meter class="progress-meter" min="0" max="100" value="{{.ProgressPercent}}">{{.ProgressPercent}}%</meter>
+      </div>
+      {{if .NextStageURL}}
+        <div class="action-fact">
+          <p><strong>Tahap Berikutnya</strong><br>{{.NextStageTitle}}</p>
+        </div>
+        <a class="button button-primary action-cta" href="{{.NextStageURL}}"><span>Lanjutkan tahap ini</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+      {{else}}
+        <p class="status-pill accent-pill">Seluruh tahap selesai!</p>
+      {{end}}
+    {{else}}
+      <p>Learning Journey menyusun beberapa Learning Path secara berjenjang. Tahap yang memiliki prasyarat akan berstatus <strong>Belum Memenuhi Syarat</strong> sampai Learning Path sebelumnya Anda selesaikan.</p>
+      {{if $.User}}
+        <a class="button button-primary action-cta" href="/my-learning">Buka Koleksi Saya</a>
+      {{else}}
+        <a class="button button-primary action-cta" href="{{if $.AuthEnabled}}/auth/login?next={{urlquery $.CurrentPath}}{{else}}/my-learning{{end}}">Masuk untuk melacak progres</a>
+      {{end}}
+    {{end}}
+  </aside>
+
+  <div class="learning-main">
+    {{if $.Blocks}}
+    <section class="panel learning-overview article-body" aria-labelledby="journey-overview-title">
+      <h2 id="journey-overview-title">Ikhtisar perjalanan kompetensi</h2>
+      {{template "body-blocks" $.Blocks}}
+    </section>
+    {{end}}
+
+    <section class="section" aria-labelledby="journey-stages-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Gabungan Learning Path Berjenjang</p>
+          <h2 id="journey-stages-title">Tahapan Learning Path ({{len .Stages}})</h2>
+        </div>
+      </div>
+      <ol class="learning-steps">
+        {{range $idx, $st := .Stages}}
+        <li class="{{if $st.Locked}}is-locked-stage{{end}}">
+          <span class="step-num" aria-hidden="true">{{slideNum $idx}}</span>
+          <div class="step-detail">
+            <h3>{{if not $st.Locked}}<a href="{{$st.URL}}">{{$st.Title}}</a>{{else}}{{$st.Title}}{{end}}</h3>
+            <p>Learning Path · {{if $st.Required}}Wajib{{else}}Pilihan{{end}}{{if gt $st.JPCredits 0.0}} · {{jpFmt $st.JPCredits}} JP{{end}}{{if $.Journey.HasProgress}} · Progres {{$st.ProgressPercent}}%{{end}}</p>
+            {{if $st.Summary}}<p>{{$st.Summary}}</p>{{end}}
+            {{if $st.Locked}}
+            <div class="prereq-warning-box" role="alert">
+              <strong class="prereq-warn-pill">⚠ Belum Memenuhi Syarat</strong>
+              <p>Selesaikan Learning Path prasyarat terlebih dahulu{{if $st.UnmetPrerequisites}}: <strong>{{joinComma $st.UnmetPrerequisites}}</strong>{{else if $st.PrerequisiteTitles}}: <strong>{{joinComma $st.PrerequisiteTitles}}</strong>{{end}}.</p>
+            </div>
+            {{else}}
+            <a class="card-read-link" href="{{$st.URL}}"><span>Buka Learning Path ini</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+            {{end}}
+          </div>
+          <span class="{{if $st.Locked}}prereq-warn-pill{{else if eq $st.State "completed"}}status-pill accent-pill{{else}}status-pill{{end}}">{{$st.StateLabel}}</span>
+        </li>
+        {{end}}
+      </ol>
+    </section>
+  </div>
+</div>
+{{end}}
+{{end}}

@@ -173,3 +173,68 @@ func TestReviewerCannotCreateAndUnknownFieldsRemainHandlerConcern(t *testing.T) 
 		t.Fatalf("reviewer create must fail: %v", e)
 	}
 }
+
+func TestProgressRequiresFormalCompletionAndIgnoresDisplayOrder(t *testing.T) {
+	input := validInput()
+	items := []Item{}
+	for _, x := range input.Items {
+		items = append(items, Item{Key: x.Key, Required: x.Required, PrerequisiteKeys: x.PrerequisiteKeys})
+	}
+	items[0], items[1] = items[1], items[0]
+	repo := &memoryRepo{public: &Path{Slug: input.Slug, Version: Version{Number: 1, Items: items}}}
+	sources := &sourceStub{progress: map[string]ItemProgress{
+		"course-utama":     {Progress: 100, State: "in_progress"},
+		"materi-lanjutan":  {Progress: 100, State: "completed"},
+		"webinar-opsional": {State: "unavailable"},
+	}}
+	svc := NewService(repo, sources, nil)
+	result, err := svc.Progress(context.Background(), input.Slug, "learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.CompletedItems != 0 || !result.Items[0].Locked || result.ProgressPercent >= 100 || result.NextStep == nil || result.NextStep.Key != "course-utama" {
+		t.Fatalf("incomplete Moodle course unlocked path: %#v", result)
+	}
+	sources.progress["course-utama"] = ItemProgress{Progress: 100, State: "completed"}
+	result, err = svc.Progress(context.Background(), input.Slug, "learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.CompletedItems != 2 || result.ProgressPercent != 100 || result.Items[0].Locked || result.NextStep != nil {
+		t.Fatalf("display order or optional source blocked completion: %#v", result)
+	}
+}
+func TestRejectsOptionalPrerequisiteAndIdentityMismatch(t *testing.T) {
+	repo := &memoryRepo{}
+	svc := NewService(repo, &sourceStub{}, nil)
+	input := validInput()
+	input.Items[0].PrerequisiteKeys = []string{"webinar-opsional"}
+	input.Items[2].PrerequisiteKeys = nil
+	if _, err := svc.Create(context.Background(), input, []string{"Content Editor"}, "actor"); !errors.Is(err, ErrValidation) {
+		t.Fatalf("optional prerequisite accepted: %v", err)
+	}
+	for i := range input.Items {
+		input.Items[i].Required = false
+	}
+	if _, err := svc.Create(context.Background(), input, []string{"Content Editor"}, "actor"); !errors.Is(err, ErrValidation) {
+		t.Fatalf("path without required step accepted: %v", err)
+	}
+	if _, err := svc.Progress(context.Background(), "jalur-aman", "learner", LearnerIdentity{Subject: "other"}); !errors.Is(err, ErrForbidden) || repo.bound != nil {
+		t.Fatalf("identity mismatch must fail before binding: %v", err)
+	}
+}
+
+func TestCreateResponseSerializesEmptyPrerequisitesAsArray(t *testing.T) {
+	sources := &sourceStub{states: map[string]SourceState{"10": SourceAvailable}}
+	svc := NewService(&memoryRepo{}, sources, nil)
+	input := validInput()
+	input.Items = input.Items[:1]
+	input.Items[0].PrerequisiteKeys = nil
+	path, err := svc.Create(context.Background(), input, []string{"Content Editor"}, "actor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path.Version.Items[0].PrerequisiteKeys == nil {
+		t.Fatal("API array must not serialize as null")
+	}
+}

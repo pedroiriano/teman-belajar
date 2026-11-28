@@ -1,0 +1,312 @@
+{{define "content"}}
+{{with .AdminAssistant}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Kecerdasan Pembelajaran · ADR-024 Native RAG CPU-Only</p>
+    <h1>Studio Konfigurasi &amp; Pembekalan AI</h1>
+    <p>Atur perilaku Asisten Belajar AI tanpa restart kontainer, tambahkan pengetahuan prioritas instansi ke indeks <code>pgvector</code>, kelola model Ollama, serta uji jawaban secara langsung.</p>
+  </div>
+  <div class="row-actions">
+    {{if $.User}}
+    <form method="post" action="/admin/ai-assistant/clear-cache" class="inline-action-form">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <button type="submit" class="button">Segarkan Cache Jawaban</button>
+    </form>
+    {{end}}
+    <a class="button" href="{{$.Portal}}/assistant" target="_blank" rel="noopener noreferrer">Buka Asisten Publik</a>
+    <a class="button" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="ai-studio-kpi" aria-label="Ringkasan status mesin AI">
+  <article class="card">
+    <span class="subtle">Mode Operasi Aktif</span>
+    <strong>{{if eq .Status.ActiveMode "llm_rag"}}RAG Lokal (Ollama){{else}}Pencarian Terstruktur Real-Time{{end}}</strong>
+    <small>{{if .Settings.Enabled}}Asisten AI Aktif{{else}}Mode Fallback Paksa (AI Nonaktif){{end}}</small>
+  </article>
+  <article class="card">
+    <span class="subtle">Konektivitas Ollama (CPU-Only)</span>
+    <strong>{{if .Status.OllamaReachable}}Terhubung{{else}}Luring / Fallback{{end}}</strong>
+    <small>Chat: <code>{{.Status.ChatModel}}</code>{{if .Status.ChatModelReady}} ✓{{else}} (belum diunduh){{end}}</small>
+  </article>
+  <article class="card">
+    <span class="subtle">Basis Pengetahuan Terindeks</span>
+    <strong>{{.Status.IndexedDocuments}} dokumen</strong>
+    <small>{{.Status.IndexedChunks}} potongan teks di <code>ai-db</code></small>
+  </article>
+  <article class="card">
+    <span class="subtle">Vektor Semantik (<code>pgvector</code>)</span>
+    <strong>{{.Status.EmbeddedChunks}} / {{.Status.IndexedChunks}}</strong>
+    <small>Embedding: <code>{{.Status.EmbedModel}}</code>{{if .Status.EmbedModelReady}} ✓{{else}} (menunggu unduh){{end}}</small>
+  </article>
+</section>
+
+<div class="ai-studio-grid">
+  <section class="panel" aria-labelledby="ai-cfg-title">
+    <div class="section-head">
+      <div>
+        <h2 id="ai-cfg-title">1. Konfigurasi Perilaku &amp; Guardrail AI</h2>
+        <p class="subtle">Perubahan berlaku seketika tanpa perlu me-restart kontainer Docker.</p>
+      </div>
+      {{if .Settings.UpdatedBy}}<span class="meta-chip">Diperbarui oleh {{.Settings.UpdatedBy}}</span>{{end}}
+    </div>
+    <form method="post" action="/admin/ai-assistant/settings" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-two-col">
+        <label>Status Generasi LLM Lokal
+          <select name="enabled">
+            <option value="true" {{if .Settings.Enabled}}selected{{end}}>Aktif (RAG Lokal + Fallback Otomatis)</option>
+            <option value="false" {{if not .Settings.Enabled}}selected{{end}}>Nonaktif (Hanya Pencarian Terstruktur)</option>
+          </select>
+        </label>
+        <label>Nama Tampilan Asisten *
+          <input type="text" name="assistant_name" required maxlength="80" value="{{.Settings.AssistantName}}">
+        </label>
+      </div>
+      <label>Pesan Sapaan Awal di Panel Chat *
+        <textarea name="greeting_message" rows="2" required maxlength="400">{{.Settings.GreetingMessage}}</textarea>
+      </label>
+      <div class="form-two-col">
+        <label>Model Chat Ollama (kosong = default <code>{{.EnvChatModel}}</code>)
+          <input type="text" name="chat_model" maxlength="80" value="{{.Settings.ChatModel}}" placeholder="{{.EnvChatModel}}">
+        </label>
+        <label>Model Embedding Ollama (kosong = default <code>{{.EnvEmbedModel}}</code>)
+          <input type="text" name="embed_model" maxlength="80" value="{{.Settings.EmbedModel}}" placeholder="{{.EnvEmbedModel}}">
+        </label>
+      </div>
+      <div class="form-three-col">
+        <label>Temperatur (0,0–1,0)
+          <input type="number" name="temperature" min="0" max="1" step="0.05" value="{{.Settings.Temperature}}" required>
+        </label>
+        <label>Maksimal Token Jawaban (100–1200)
+          <input type="number" name="max_tokens" min="100" max="1200" step="20" value="{{.Settings.MaxTokens}}" required>
+        </label>
+        <label>Batas Permintaan / Menit (5–120)
+          <input type="number" name="rate_limit_per_min" min="5" max="120" value="{{.Settings.RateLimitPerMin}}" required>
+        </label>
+      </div>
+      <label>Instruksi Sistem Khusus Instansi (System Prompt Tambahan)
+        <textarea name="system_instructions" rows="4" maxlength="2000" placeholder="Contoh: Gunakan bahasa formal ASN Pemerintah Kota Depok. Jika ditanya kendala login SSO, arahkan ke Helpdesk BKPSDM/Diskominfo…">{{.Settings.SystemInstructions}}</textarea>
+      </label>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Simpan Konfigurasi AI</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="ai-models-title">
+    <div class="section-head">
+      <div>
+        <h2 id="ai-models-title">2. Manajemen Model Ollama &amp; Indeks <code>ai-db</code></h2>
+        <p class="subtle">Unduh model terbuka ke volume internal <code>teman-belajar-ollama-data</code> dan pantau sinkronisasi otomatis.</p>
+      </div>
+    </div>
+
+    <div class="ai-model-box">
+      <p class="subtle"><strong>Model Terpasang di Ollama:</strong></p>
+      {{if .Status.InstalledModels}}
+      <div class="ai-model-pills">
+        {{range .Status.InstalledModels}}<span class="status-pill accent-pill">{{.}}</span>{{end}}
+      </div>
+      {{else}}
+      <p class="subtle">Belum ada model yang diunduh di kontainer Ollama. Gunakan formulir di bawah untuk mengunduh <code>bge-m3</code> dan <code>qwen2.5:3b-instruct</code>.</p>
+      {{end}}
+      {{if and .PullStatus.State (ne .PullStatus.State "idle")}}
+      <p class="flash-banner {{if eq .PullStatus.State "failed"}}is-error{{else}}is-info{{end}}">
+        <strong>Status Unduh ({{.PullStatus.Model}}):</strong> {{.PullStatus.Message}}
+      </p>
+      {{end}}
+    </div>
+
+    <form method="post" action="/admin/ai-assistant/pull-model" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-two-col">
+        <label>Pilih Model Rekomendasi CPU-Only
+          <select name="model">
+            <option value="bge-m3">bge-m3 — Embedding Bahasa Indonesia (~1,2 GB, Wajib)</option>
+            <option value="qwen2.5:3b-instruct">qwen2.5:3b-instruct — Chat Ringan Cepat (~2 GB)</option>
+            <option value="qwen3:4b">qwen3:4b — Chat Seimbang (~2,6 GB)</option>
+            <option value="olmo-3:7b-instruct">olmo-3:7b-instruct — Apache 2.0 7B (~4,5 GB)</option>
+            <option value="qwen3:8b">qwen3:8b — Akurasi Tinggi 8B (~5,2 GB)</option>
+          </select>
+        </label>
+        <label>Atau Tag Model Kustom (opsional)
+          <input type="text" name="custom_model" maxlength="80" placeholder="Kosongkan untuk pakai pilihan di samping">
+        </label>
+      </div>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Unduh Model ke Ollama</button>
+      </div>
+    </form>
+
+    <h3>Rincian Indeks Pengetahuan di <code>ai-db</code> (Sinkron Otomatis ≤ 60 detik)</h3>
+    {{if .SourceBreakdown}}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Rincian sumber indeks ai-db">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Sumber Modul</th>
+            <th scope="col">Dokumen</th>
+            <th scope="col">Potongan Teks</th>
+            <th scope="col">Vektor <code>pgvector</code></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .SourceBreakdown}}
+          <tr>
+            <th scope="row"><code>{{.SourceType}}</code></th>
+            <td>{{.DocCount}}</td>
+            <td>{{.ChunkCount}}</td>
+            <td>{{.EmbeddedCount}} / {{.ChunkCount}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="empty">Menunggu siklus sinkronisasi pertama dari <code>search-worker</code>.</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="panel" aria-labelledby="ai-kb-title">
+  <div class="section-head">
+    <div>
+      <h2 id="ai-kb-title">3. Pembekalan Pengetahuan Khusus AI (Custom Knowledge &amp; Q&amp;A Prioritas)</h2>
+      <p class="subtle">Tambahkan kebijakan operasional, kontak helpdesk, kamus istilah daerah, atau panduan khusus agar AI selalu menjawab tepat dan menyertakan tautan rujukan resmi. Langsung masuk ke <code>ai-db</code>.</p>
+    </div>
+    <button type="button" class="button button-primary" data-open-modal="modal-ai-kb-create">+ Tambah Pengetahuan AI</button>
+  </div>
+
+  {{if .CustomKnowledge}}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Daftar pengetahuan khusus AI">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Topik &amp; Kata Kunci Pemicu</th>
+          <th scope="col">Isi Jawaban Resmi</th>
+          <th scope="col">Prioritas &amp; Status</th>
+          <th scope="col">Pengelolaan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .CustomKnowledge}}
+        <tr>
+          <th scope="row">
+            <strong>{{.Topic}}</strong>
+            {{if .TriggerKeywords}}<div class="subtle">Kata kunci: {{.TriggerKeywords}}</div>{{end}}
+            {{if .ReferenceURL}}<div class="subtle">Rujukan: <code>{{.ReferenceURL}}</code></div>{{end}}
+          </th>
+          <td>{{.Content}}</td>
+          <td>
+            <span class="status-pill {{if .IsActive}}accent-pill{{end}}">{{if .IsActive}}Aktif{{else}}Nonaktif{{end}}</span>
+            <div class="subtle">Prioritas {{.Priority}}</div>
+          </td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="button button-quiet" data-open-modal="modal-ai-kb-edit" data-form-action="/admin/ai-assistant/knowledge/{{.ID}}/update" data-prefill="{{toJSON (dict "topic" .Topic "trigger_keywords" .TriggerKeywords "content" .Content "reference_url" .ReferenceURL "priority" .Priority "is_active" (printf "%t" .IsActive))}}">Ubah</button>
+              <form method="post" action="/admin/ai-assistant/knowledge/{{.ID}}/delete" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="button button-quiet">Hapus</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada entri pengetahuan khusus AI. Klik tombol <strong>+ Tambah Pengetahuan AI</strong> untuk membekali asisten dengan jawaban prioritas instansi.</p>
+  {{end}}
+</section>
+
+<section class="panel" id="ai-playground" aria-labelledby="ai-pg-title">
+  <div class="section-head">
+    <div>
+      <h2 id="ai-pg-title">4. Sandbox Uji Coba &amp; Inspektor Konteks AI</h2>
+      <p class="subtle">Uji pertanyaan langsung dari sisi Admin untuk memeriksa jawaban, mode aktif, sitasi, dan potongan konteks yang ditarik oleh mesin RAG.</p>
+    </div>
+  </div>
+  <form method="get" action="/admin/ai-assistant#ai-playground" class="admin-form-grid">
+    <div class="ai-chat-form">
+      <label class="sr-only" for="admin-test-q">Pertanyaan uji coba</label>
+      <input id="admin-test-q" type="search" name="test_q" required minlength="2" maxlength="600" value="{{if .Playground}}{{.Playground.Question}}{{end}}" placeholder="Uji pertanyaan: Berapa target JP tahunan ASN dan pelatihan SPBE apa yang buka?">
+      <button type="submit" class="button button-primary">Uji Jawaban AI</button>
+    </div>
+  </form>
+
+  {{with .Playground}}
+    {{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+    {{if .AnswerBlocks}}
+    <div class="ai-playground-result">
+      <div class="card-meta-row">
+        <span class="status-pill accent-pill">Mode: {{.Mode}} ({{.Model}})</span>
+        <span class="meta-chip">Pengetahuan Khusus: {{.MatchedCustom}}</span>
+        <span class="meta-chip">Pelatihan Real-Time: {{.MatchedTrain}}</span>
+        <span class="meta-chip">Potongan Vektor: {{.MatchedChunks}}</span>
+      </div>
+      <div class="article-body ai-answer-prose">
+        {{template "body-blocks" .AnswerBlocks}}
+      </div>
+      {{if .Citations}}
+      <div class="ai-cit-links">
+        {{range .Citations}}<a class="ai-cit-pill" href="{{$.Portal}}{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}}</a>{{end}}
+      </div>
+      {{end}}
+      {{if .ContextPreview}}
+      <details class="ai-context-details">
+        <summary>Lihat Konteks Grounding yang Dikirim ke AI</summary>
+        <pre class="md-code ai-context-pre"><code>{{.ContextPreview}}</code></pre>
+      </details>
+      {{end}}
+    </div>
+    {{end}}
+  {{end}}
+</section>
+
+{{if $.User}}
+<dialog id="modal-ai-kb-create" class="tb-modal" aria-labelledby="ai-kb-c-t">
+  <div class="tb-modal-head"><h2 id="ai-kb-c-t">Tambah Pengetahuan Khusus AI</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/ai-assistant/knowledge" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <label>Judul Topik *<input type="text" name="topic" required minlength="3" maxlength="160" placeholder="Contoh: Kontak Helpdesk & Jam Layanan Seleksi"></label>
+      <label>Kata Kunci Pemicu (pisahkan koma)<input type="text" name="trigger_keywords" maxlength="400" placeholder="helpdesk, kontak, nomor wa, kendala login, admin"></label>
+      <label>Isi Jawaban / Aturan Resmi *<textarea name="content" rows="5" required minlength="10" maxlength="4000" placeholder="Tuliskan jawaban akurat dan ringkas yang wajib dipakai Asisten AI saat menjawab topik ini…"></textarea></label>
+      <div class="form-three-col">
+        <label>Tautan Rujukan Resmi<input type="text" name="reference_url" maxlength="300" placeholder="/help atau /training-programs"></label>
+        <label>Prioritas (1–100)<input type="number" name="priority" min="1" max="100" value="20"></label>
+        <label>Status
+          <select name="is_active"><option value="true" selected>Aktif</option><option value="false">Nonaktif</option></select>
+        </label>
+      </div>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan &amp; Sinkron ke AI</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-ai-kb-edit" class="tb-modal" aria-labelledby="ai-kb-e-t">
+  <div class="tb-modal-head"><h2 id="ai-kb-e-t">Ubah Pengetahuan Khusus AI</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <label>Judul Topik *<input type="text" name="topic" required minlength="3" maxlength="160"></label>
+      <label>Kata Kunci Pemicu (pisahkan koma)<input type="text" name="trigger_keywords" maxlength="400"></label>
+      <label>Isi Jawaban / Aturan Resmi *<textarea name="content" rows="5" required minlength="10" maxlength="4000"></textarea></label>
+      <div class="form-three-col">
+        <label>Tautan Rujukan Resmi<input type="text" name="reference_url" maxlength="300"></label>
+        <label>Prioritas (1–100)<input type="number" name="priority" min="1" max="100" value="20"></label>
+        <label>Status
+          <select name="is_active"><option value="true">Aktif</option><option value="false">Nonaktif</option></select>
+        </label>
+      </div>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

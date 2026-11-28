@@ -234,7 +234,18 @@ func (s *Service) GetPublicContent(ctx context.Context, id string) (*Content, er
 	if err != nil {
 		return nil, err
 	}
-	return &Content{Reader: reader, MimeType: asset.DetectedMimeType, SizeBytes: asset.SizeBytes, DisplayFilename: displayFilename(asset)}, nil
+	etag := ""
+	if asset.ChecksumSHA256 != "" {
+		etag = `"` + asset.ChecksumSHA256 + `"`
+	}
+	return &Content{
+		Reader:          reader,
+		MimeType:        asset.DetectedMimeType,
+		SizeBytes:       asset.SizeBytes,
+		DisplayFilename: displayFilename(asset),
+		ETag:            etag,
+		ModTime:         asset.UpdatedAt,
+	}, nil
 }
 
 func (s *Service) GetAdminContent(ctx context.Context, id string) (*Content, error) {
@@ -247,7 +258,18 @@ func (s *Service) GetAdminContent(ctx context.Context, id string) (*Content, err
 	if err != nil {
 		return nil, err
 	}
-	return &Content{Reader: reader, MimeType: asset.DetectedMimeType, SizeBytes: asset.SizeBytes, DisplayFilename: displayFilename(asset)}, nil
+	etag := ""
+	if asset.ChecksumSHA256 != "" {
+		etag = `"` + asset.ChecksumSHA256 + `"`
+	}
+	return &Content{
+		Reader:          reader,
+		MimeType:        asset.DetectedMimeType,
+		SizeBytes:       asset.SizeBytes,
+		DisplayFilename: displayFilename(asset),
+		ETag:            etag,
+		ModTime:         asset.UpdatedAt,
+	}, nil
 }
 
 func displayFilename(asset *MediaAsset) string {
@@ -351,3 +373,25 @@ func (s *Service) DetachUsage(ctx context.Context, mediaID, entityType, entityID
 
 	return nil
 }
+
+func (s *Service) GetAssetUsages(ctx context.Context, id string) (*UsagesSummary, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return nil, ErrAssetNotFound
+	}
+	if _, err := s.repo.GetAssetByID(ctx, id); err != nil {
+		return nil, err
+	}
+	usages, err := s.repo.GetActiveUsagesDetail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if usages == nil {
+		usages = []MediaUsageDetail{}
+	}
+	return &UsagesSummary{
+		IsInUse:    len(usages) > 0,
+		UsageCount: len(usages),
+		Usages:     usages,
+	}, nil
+}
+

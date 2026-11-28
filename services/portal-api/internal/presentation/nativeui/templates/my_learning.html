@@ -1,0 +1,187 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">Koleksi Saya</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Ruang Pembelajar · {{if .User}}{{.User.Name}}{{end}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/my-learning" aria-current="page">Koleksi Saya</a>
+    <a class="filter" href="/dashboard">Dasbor</a>
+    <a class="filter" href="/profile">Profil</a>
+    <a class="filter" href="/profile/jp">Target JP ASN</a>
+    <a class="filter" href="/profile/transcript">Transkrip</a>
+    <a class="filter" href="/notifications">Notifikasi</a>
+  </div>
+</header>
+
+<section class="section" aria-labelledby="courses-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Moodle LMS · Pelatihan Formal</p>
+      <h2 id="courses-heading">Kelas aktif saya ({{len .MyLearning.Courses}})</h2>
+    </div>
+    <a class="section-link" href="/training-programs"><span>Cari program pelatihan</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  {{if .MyLearning.MoodleWarning}}<p class="empty" role="alert">{{.MyLearning.MoodleWarning}}</p>{{end}}
+  {{if .MyLearning.Courses}}
+  <div class="card-grid quick-service-grid">
+    {{range .MyLearning.Courses}}
+    <article class="card course-progress-card">
+      <div class="card-meta-row">
+        <span class="status-pill{{if .Completed}} accent-pill{{end}}">{{if .Completed}}Lulus / Selesai{{else}}Sedang berjalan{{end}}</span>
+        <span class="meta-chip">{{pctInt .Progress}}%</span>
+      </div>
+      <h3>{{.FullName}}</h3>
+      <meter class="progress-meter" min="0" max="100" value="{{pctInt .Progress}}">{{pctInt .Progress}}%</meter>
+      <div class="sticky-actions">
+        {{if .CourseURL}}<a class="button button-primary" href="{{.CourseURL}}">Lanjutkan di Moodle</a>{{end}}
+        <a class="button button-quiet" href="/profile/transcript">Lihat transkrip</a>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="panel empty-action-box">
+    <p>Anda belum terdaftar pada kelas formal Moodle saat ini.</p>
+    <a class="button button-primary" href="/training-programs">Jelajahi Pelatihan Penuh</a>
+  </div>
+  {{end}}
+</section>
+
+<section class="section" aria-labelledby="my-certs-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Kredensial Resmi · Moodle mod_customcert</p>
+      <h2 id="my-certs-heading">Sertifikat saya ({{len .MyLearning.Certificates}})</h2>
+    </div>
+    <a class="section-link" href="/profile/transcript"><span>Buka Transkrip &amp; Cetak</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  {{if .MyLearning.Certificates}}
+  <div class="card-grid quick-service-grid">
+    {{range .MyLearning.Certificates}}
+    <article class="card">
+      <div class="card-meta-row">
+        <span class="status-pill accent-pill">Sertifikat Sah</span>
+        {{if .PublicVerification}}<span class="meta-chip">Verifikasi Publik</span>{{end}}
+      </div>
+      <h3>{{.CertificateName}}</h3>
+      <p>{{.CourseName}}</p>
+      <p class="subtle">Kode: <code>{{.Code}}</code>{{if .IssuedLabel}} · {{.IssuedLabel}}{{end}}</p>
+      <div class="sticky-actions">
+        {{if .DownloadURL}}<a class="button button-primary" href="{{.DownloadURL}}" target="_blank" rel="noopener noreferrer">Unduh PDF</a>{{end}}
+        <a class="button button-quiet" href="/certificates/verify?code={{urlquery .Code}}">Validasi</a>
+        {{if .LinkedInAddURL}}<a class="button button-quiet btn-linkedin" href="{{.LinkedInAddURL}}" target="_blank" rel="noopener noreferrer" aria-label="Tambahkan sertifikat {{.CourseName}} ke Profil LinkedIn">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6Z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
+          <span>Tambah ke LinkedIn</span>
+        </a>{{end}}
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="panel empty-action-box">
+    <p>Belum ada sertifikat terbit pada akun Anda. Selesaikan seluruh aktivitas wajib pada kelas pelatihan formal untuk memperoleh sertifikat otomatis, atau periksa keaslian kode sertifikat di layanan validasi publik.</p>
+    <div class="sticky-actions">
+      <a class="button button-primary" href="/certificates/verify">Verifikasi Kode Sertifikat</a>
+      <a class="button" href="/profile/transcript">Lihat Transkrip Kompetensi</a>
+    </div>
+  </div>
+  {{end}}
+</section>
+
+<section class="section" aria-labelledby="wishlist-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Rencana Pelatihan</p>
+      <h2 id="wishlist-heading">Wishlist pelatihan ({{len .MyLearning.Wishlist}})</h2>
+    </div>
+    <a class="section-link" href="/training-programs"><span>Jelajahi Pelatihan Penuh</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  {{if .MyLearning.Wishlist}}
+  <div class="card-grid quick-service-grid">
+    {{range .MyLearning.Wishlist}}
+    <article class="card">
+      <span class="status-pill accent-pill">Wishlist Pelatihan</span>
+      <h3>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+      {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+      <div class="sticky-actions">
+        {{if .URL}}<a class="button button-primary" href="{{.URL}}">Lihat &amp; Daftar</a>{{end}}
+        <form method="post" action="/actions/bookmark">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="target_type" value="training_program">
+          <input type="hidden" name="target_id" value="{{.TargetID}}">
+          <input type="hidden" name="mode" value="remove">
+          <input type="hidden" name="next" value="/my-learning">
+          <button type="submit" class="button button-quiet">Hapus wishlist</button>
+        </form>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">Belum ada pelatihan di Wishlist Anda. Buka katalog <a href="/training-programs">Pelatihan Penuh</a> lalu tekan <strong>Simpan ke Wishlist Pelatihan</strong>.</p>
+  {{end}}
+</section>
+
+<section class="section" aria-labelledby="bookmarks-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Materi Tersimpan</p>
+      <h2 id="bookmarks-heading">Bookmark saya ({{len .MyLearning.Bookmarks}})</h2>
+    </div>
+    <a class="section-link" href="/knowledge"><span>Jelajahi Pusat Pengetahuan</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  {{if .MyLearning.Bookmarks}}
+  <div class="card-grid quick-service-grid">
+    {{range .MyLearning.Bookmarks}}
+    <article class="card">
+      <span class="status-pill">{{typeLabel .TargetType}}</span>
+      <h3>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+      {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+      <div class="sticky-actions">
+        {{if .URL}}<a class="button button-quiet" href="{{.URL}}">Buka materi</a>{{end}}
+        <form method="post" action="/actions/bookmark">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="target_type" value="{{.TargetType}}">
+          <input type="hidden" name="target_id" value="{{.TargetID}}">
+          <input type="hidden" name="mode" value="remove">
+          <input type="hidden" name="next" value="/my-learning">
+          <button type="submit" class="button button-quiet">Hapus simpanan</button>
+        </form>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">Belum ada materi yang disimpan. Buka artikel Pusat Pengetahuan atau Microlearning lalu tekan <strong>Simpan Bookmark</strong>.</p>
+  {{end}}
+</section>
+
+{{if .MyLearning.RecentViews}}
+<section class="section" aria-labelledby="recent-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Riwayat Aktivitas</p>
+      <h2 id="recent-heading">Baru saja dilihat</h2>
+    </div>
+  </div>
+  <div class="card-grid quick-service-grid">
+    {{range .MyLearning.RecentViews}}
+    <article class="card">
+      <span class="status-pill">{{typeLabel .TargetType}}</span>
+      <h3>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</h3>
+      {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

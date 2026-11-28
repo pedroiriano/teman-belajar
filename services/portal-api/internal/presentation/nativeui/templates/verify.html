@@ -1,0 +1,99 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/help">Bantuan &amp; Layanan</a><span aria-current="page">Verifikasi Sertifikat</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Layanan Validasi Publik · Moodle mod_customcert</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/profile/transcript">Transkrip &amp; Sertifikat Saya</a>
+    <a class="filter" href="/training-programs">Program Pelatihan</a>
+    <a class="filter" href="/events">Kalender Kegiatan</a>
+    <a class="filter" href="/help">Bantuan &amp; FAQ</a>
+  </div>
+</header>
+
+<section class="verify-studio">
+  <form class="panel verify-form" action="/certificates/verify" method="get" role="search">
+    <label for="cert-code">Kode Verifikasi Sertifikat</label>
+    <p class="subtle">Masukkan kode unik yang tertera di bagian bawah sertifikat kelulusan Teman Belajar{{if .Example}} (contoh: <code>TB-2026-DEMO01</code>){{end}}.</p>
+    <div class="search-form">
+      <div class="suggest-wrap search-field-wrap">
+        <svg class="ico search-leading-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+        <input id="cert-code" name="code" type="text" maxlength="64" required value="{{.Certificate.Code}}" placeholder="Contoh: TB-2026-XXXXXX" autocomplete="off">
+      </div>
+      <button class="button button-primary" type="submit">Verifikasi sekarang</button>
+    </div>
+  </form>
+
+  {{if .Certificate.Queried}}
+    {{if .Certificate.Valid}}
+    <section class="card cert-official-card verify-result is-valid" aria-live="polite">
+      <div class="cert-official-head">
+        <span class="cert-seal-badge" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+        <div>
+          <span class="status-pill accent-pill">Sertifikat Terverifikasi Sah</span>
+          <h2>{{.Certificate.CertificateName}}</h2>
+          <p class="subtle">Keabsahan sertifikat ini terkonfirmasi pada catatan kelulusan resmi Teman Belajar.</p>
+        </div>
+      </div>
+      <dl class="passport-facts">
+        <div><dt>Kode Sertifikat</dt><dd><code>{{.Certificate.Code}}</code></dd></div>
+        <div><dt>Nama Pemegang</dt><dd><strong>{{.Certificate.RecipientName}}</strong></dd></div>
+        <div><dt>Program / Kursus</dt><dd>{{.Certificate.CourseName}}</dd></div>
+        {{if .Certificate.Issuer}}<div><dt>Penerbit Resmi</dt><dd>{{.Certificate.Issuer}}</dd></div>{{end}}
+        {{if .Certificate.IssuedAt}}<div><dt>Tanggal Terbit (WIB)</dt><dd>{{.Certificate.IssuedAt}}</dd></div>{{end}}
+      </dl>
+      <div class="sticky-actions">
+        <button type="button" class="button button-primary" data-print-page>Cetak / Simpan PDF Bukti Verifikasi</button>
+        {{if .Certificate.LinkedInAddURL}}<a class="button btn-linkedin" href="{{.Certificate.LinkedInAddURL}}" target="_blank" rel="noopener noreferrer">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6Z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
+          <span>Tambahkan ke Profil LinkedIn</span>
+        </a>{{end}}
+        {{if .Certificate.LinkedInShareURL}}<a class="button button-quiet" href="{{.Certificate.LinkedInShareURL}}" target="_blank" rel="noopener noreferrer">Bagikan ke LinkedIn</a>{{end}}
+        {{if .Certificate.PublicVerifyURL}}<button type="button" class="button" data-copy="{{.Certificate.PublicVerifyURL}}">Salin Tautan Verifikasi</button>{{end}}
+        {{if .Certificate.VerificationURL}}<a class="button button-quiet" href="{{.Certificate.VerificationURL}}" target="_blank" rel="noopener noreferrer">Verifikasi Resmi Moodle</a>{{end}}
+        <a class="button button-quiet" href="/certificates/verify">Periksa kode lain</a>
+      </div>
+    </section>
+    {{else}}
+    <section class="card cert-official-card verify-result is-invalid" role="alert" aria-live="polite">
+      <span class="sla-badge sla-warning">{{if .Certificate.Unavailable}}Layanan Sedang Sibuk{{else}}Tidak Ditemukan{{end}}</span>
+      <h2>{{if .Certificate.Unavailable}}Layanan verifikasi sedang sibuk{{else}}Sertifikat tidak ditemukan{{end}}</h2>
+      <p>{{.Certificate.Message}}</p>
+      <ul class="cert-check-list">
+        <li>Periksa kembali huruf besar, angka, dan tanda hubung pada kode sertifikat Anda.</li>
+        <li>Pastikan pengelola kursus telah mengaktifkan verifikasi publik untuk sertifikat terkait di Moodle LMS.</li>
+      </ul>
+      <div class="sticky-actions">
+        <a class="button button-primary" href="/certificates/verify">Coba kode lain</a>
+        <a class="button" href="/profile/transcript">Cek Transkrip Saya</a>
+        <a class="button button-quiet" href="/help">Buka Bantuan &amp; FAQ</a>
+      </div>
+    </section>
+    {{end}}
+  {{else}}
+  <div class="card-grid quick-service-grid">
+    <article class="card">
+      <h3>Bagaimana menemukan kode sertifikat?</h3>
+      <p>Kode sertifikat tercetak di sudut bawah berkas PDF sertifikat atau pada halaman <a href="/profile/transcript">Transkrip &amp; Sertifikat Saya</a> setelah Anda dinyatakan lulus di Moodle LMS.</p>
+    </article>
+    <article class="card">
+      <h3>Cetak &amp; unduh sertifikat resmi</h3>
+      <p>Peserta yang telah memenuhi seluruh syarat kelulusan dapat langsung mengunduh berkas PDF sertifikat dari halaman <a href="/my-learning">Koleksi Saya</a> atau <a href="/profile/transcript">Transkrip Saya</a>.</p>
+    </article>
+    <article class="card">
+      <h3>Jaminan keaslian &amp; jejak audit</h3>
+      <p>Setiap permintaan verifikasi divalidasi langsung terhadap catatan kelulusan resmi Moodle LMS melalui Portal API Teman Belajar dan tercatat dalam jejak audit keamanan.</p>
+    </article>
+  </div>
+  {{end}}
+</section>
+{{end}}

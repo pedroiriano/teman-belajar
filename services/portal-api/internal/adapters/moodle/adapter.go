@@ -2,7 +2,7 @@ package moodle
 
 import (
 	"context"
-	"fmt"
+	"html"
 	"net/url"
 	"strconv"
 	"strings"
@@ -48,7 +48,7 @@ func (c *Client) ListCourses(ctx context.Context, filter learning.CourseFilter) 
 			ShortName: crs.ShortName,
 			FullName:  crs.FullName,
 			Summary:   crs.Summary,
-			Category:  crs.Category,
+			Category:  html.UnescapeString(crs.Category),
 			StartAt:   startAt,
 			EndAt:     endAt,
 			Visible:   crs.Visible == 1,
@@ -99,22 +99,26 @@ func (c *Client) ResolveCurrentUser(ctx context.Context, identity learning.Feder
 	return nil, learning.ErrLearningUserNotMapped
 }
 
-// ListUserCourses calls core_enrol_get_users_courses
+// ListUserCourses uses the restricted plugin contract. The core enrolment list
+// filters another learner's courses by the integration caller's course access.
 func (c *Client) ListUserCourses(ctx context.Context, user *learning.LearningUser) ([]learning.EnrolledCourse, error) {
 	params := url.Values{}
 	params.Set("userid", strconv.Itoa(user.ID))
 
 	var response []struct {
-		ID           int      `json:"id"`
-		ShortName    string   `json:"shortname"`
-		FullName     string   `json:"fullname"`
-		TimeAccess   int64    `json:"timeaccess"` // timeaccess used as last access
-		TimeEnrolled int64    `json:"timeenrolled,omitempty"`
-		Progress     *float64 `json:"progress"`
-		Completed    bool     `json:"completed"`
+		ID               int      `json:"id"`
+		ShortName        string   `json:"shortname"`
+		FullName         string   `json:"fullname"`
+		TimeAccess       int64    `json:"lastaccess"`
+		TimeEnrolled     int64    `json:"timeenrolled,omitempty"`
+		Progress         *float64 `json:"progress"`
+		Completed        bool     `json:"completed"`
+		CompletionStatus string   `json:"completion_status"`
+		CompletedAt      *int64   `json:"completed_at"`
+		GradesVisible    bool     `json:"grades_visible"`
 	}
 
-	err := c.callWS(ctx, "core_enrol_get_users_courses", params, &response)
+	err := c.callWS(ctx, "local_temanbelajar_get_user_courses", params, &response)
 	if err != nil {
 		return nil, err
 	}
@@ -131,13 +135,16 @@ func (c *Client) ListUserCourses(ctx context.Context, user *learning.LearningUse
 		}
 
 		courses = append(courses, learning.EnrolledCourse{
-			ID:         crs.ID,
-			ShortName:  crs.ShortName,
-			FullName:   crs.FullName,
-			EnrolledAt: enrolledAt,
-			LastAccess: lastAccess,
-			Progress:   crs.Progress,
-			Completed:  crs.Completed,
+			ID:               crs.ID,
+			ShortName:        crs.ShortName,
+			FullName:         crs.FullName,
+			EnrolledAt:       enrolledAt,
+			LastAccess:       lastAccess,
+			Progress:         crs.Progress,
+			Completed:        crs.Completed,
+			CompletionStatus: crs.CompletionStatus,
+			CompletedAt:      crs.CompletedAt,
+			GradesVisible:    crs.GradesVisible,
 		})
 	}
 
@@ -203,6 +210,10 @@ func (c *Client) GetCourseGrades(ctx context.Context, user *learning.LearningUse
 			GradeItems []struct {
 				ID             int      `json:"id"`
 				ItemName       string   `json:"itemname"`
+				ItemType       string   `json:"itemtype"`
+				GradeIsHidden  bool     `json:"gradeishidden"`
+				HiddenByDate   bool     `json:"gradehiddenbydate"`
+				NeedsUpdate    bool     `json:"gradeneedsupdate"`
 				GradeFormatted string   `json:"gradeformatted"`
 				GradeRaw       *float64 `json:"graderaw"`
 				GradeMin       float64  `json:"grademin"`
@@ -216,7 +227,7 @@ func (c *Client) GetCourseGrades(ctx context.Context, user *learning.LearningUse
 		} `json:"warnings,omitempty"`
 	}
 
-	err := c.callWS(ctx, "gradereport_user_get_grade_items", params, &response)
+	err := c.callWS(ctx, "local_temanbelajar_get_user_course_grades", params, &response)
 	if err != nil {
 		return nil, err
 	}
@@ -228,13 +239,14 @@ func (c *Client) GetCourseGrades(ctx context.Context, user *learning.LearningUse
 	var items []learning.GradeItem
 	for _, gi := range response.UserGrades[0].GradeItems {
 		// Do not expose hidden grades.
-		if gi.Hidden {
+		if gi.Hidden || gi.GradeIsHidden || gi.HiddenByDate || gi.NeedsUpdate {
 			continue
 		}
 
 		items = append(items, learning.GradeItem{
 			ID:             gi.ID,
 			ItemName:       gi.ItemName,
+			ItemType:       gi.ItemType,
 			Grade:          gi.GradeRaw,
 			GradeMin:       gi.GradeMin,
 			GradeMax:       gi.GradeMax,
@@ -266,16 +278,17 @@ func (c *Client) GetUserCertificates(ctx context.Context, user *learning.Learnin
 	params.Set("userid", strconv.Itoa(user.ID))
 
 	var response []struct {
-		ID              int64  `json:"id"`
-		CustomCertID    int64  `json:"customcertid"`
-		CourseID        int    `json:"courseid"`
-		CourseName      string `json:"coursename"`
-		CourseShortName string `json:"courseshortname"`
-		CertificateName string `json:"certificatename"`
-		Code            string `json:"code"`
-		TimeCreated     int64  `json:"timecreated"`
-		DownloadURL     string `json:"downloadurl"`
-		VerifyURL       string `json:"verifyurl"`
+		ID                 int64  `json:"id"`
+		CustomCertID       int64  `json:"customcertid"`
+		CourseID           int    `json:"courseid"`
+		CourseName         string `json:"coursename"`
+		CourseShortName    string `json:"courseshortname"`
+		CertificateName    string `json:"certificatename"`
+		Code               string `json:"code"`
+		TimeCreated        int64  `json:"timecreated"`
+		DownloadURL        string `json:"downloadurl"`
+		VerifyURL          string `json:"verifyurl"`
+		PublicVerification bool   `json:"publicverification"`
 	}
 
 	err := c.callWS(ctx, "local_temanbelajar_get_user_certificates", params, &response)
@@ -286,16 +299,17 @@ func (c *Client) GetUserCertificates(ctx context.Context, user *learning.Learnin
 	certs := make([]learning.UserCertificate, 0, len(response))
 	for _, r := range response {
 		certs = append(certs, learning.UserCertificate{
-			ID:              r.ID,
-			CustomCertID:    r.CustomCertID,
-			CourseID:        r.CourseID,
-			CourseName:      r.CourseName,
-			CourseShortName: r.CourseShortName,
-			CertificateName: r.CertificateName,
-			Code:            r.Code,
-			TimeCreated:     r.TimeCreated,
-			DownloadURL:     r.DownloadURL,
-			VerifyURL:       r.VerifyURL,
+			ID:                 r.ID,
+			CustomCertID:       r.CustomCertID,
+			CourseID:           r.CourseID,
+			CourseName:         r.CourseName,
+			CourseShortName:    r.CourseShortName,
+			CertificateName:    r.CertificateName,
+			Code:               r.Code,
+			TimeCreated:        r.TimeCreated,
+			DownloadURL:        r.DownloadURL,
+			VerifyURL:          r.VerifyURL,
+			PublicVerification: r.PublicVerification,
 		})
 	}
 
@@ -315,6 +329,7 @@ func (c *Client) VerifyCertificate(ctx context.Context, code string) (*learning.
 		CertificateName string `json:"certificate_name"`
 		IssuedAt        int64  `json:"issued_at"`
 		Message         string `json:"message"`
+		VerificationURL string `json:"verification_url"`
 	}
 
 	err := c.callWS(ctx, "local_temanbelajar_verify_certificate", params, &response)
@@ -338,8 +353,8 @@ func (c *Client) VerifyCertificate(ctx context.Context, code string) (*learning.
 			CourseName:      response.CourseName,
 			CertificateName: response.CertificateName,
 			IssuedAt:        response.IssuedAt,
-			Issuer:          "Teman Belajar LXP",
-			VerificationURL: fmt.Sprintf("http://localhost:3100/certificates/verify?code=%s", url.QueryEscape(response.Code)),
+			Issuer:          "Teman Belajar",
+			VerificationURL: response.VerificationURL,
 		},
 	}, nil
 }
@@ -357,6 +372,3 @@ func (c *Client) EnrolUser(ctx context.Context, userID int, courseID int, roleID
 
 	return c.callWSVoid(ctx, "enrol_manual_enrol_users", params)
 }
-
-
-

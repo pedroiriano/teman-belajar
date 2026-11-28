@@ -10,26 +10,43 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"teman-belajar-api/internal/domain/learning"
 )
 
 type Config struct {
-	BaseURL       string
-	PublicBaseURL string
-	Token         string
-	Timeout       time.Duration
+	BaseURL          string
+	PublicBaseURL    string
+	Token            string
+	Timeout          time.Duration
+	MaxRetries       int
+	FailureThreshold int
+	ResetTimeout     time.Duration
 }
 
 type Client struct {
 	config     Config
 	httpClient *http.Client
+
+	cbMu             sync.Mutex
+	consecutiveFails int
+	circuitOpenUntil time.Time
 }
 
 func NewClient(config Config) *Client {
 	if config.Timeout == 0 {
 		config.Timeout = 10 * time.Second
+	}
+	if config.MaxRetries <= 0 {
+		config.MaxRetries = 2
+	}
+	if config.FailureThreshold <= 0 {
+		config.FailureThreshold = 5
+	}
+	if config.ResetTimeout <= 0 {
+		config.ResetTimeout = 30 * time.Second
 	}
 
 	transport := &http.Transport{
@@ -47,6 +64,35 @@ func NewClient(config Config) *Client {
 	}
 }
 
+func (c *Client) allowRequest() error {
+	c.cbMu.Lock()
+	defer c.cbMu.Unlock()
+	if !c.circuitOpenUntil.IsZero() && time.Now().Before(c.circuitOpenUntil) {
+		return fmt.Errorf("%w: circuit breaker open", learning.ErrMoodleUnavailable)
+	}
+	return nil
+}
+
+func (c *Client) recordSuccess() {
+	c.cbMu.Lock()
+	c.consecutiveFails = 0
+	c.circuitOpenUntil = time.Time{}
+	c.cbMu.Unlock()
+}
+
+func (c *Client) recordTransientFailure() {
+	c.cbMu.Lock()
+	c.consecutiveFails++
+	if c.consecutiveFails >= c.config.FailureThreshold {
+		c.circuitOpenUntil = time.Now().Add(c.config.ResetTimeout)
+	}
+	c.cbMu.Unlock()
+}
+
+func isTransientMoodleErr(err error) bool {
+	return errors.Is(err, learning.ErrMoodleTimeout) || errors.Is(err, learning.ErrMoodleUnavailable)
+}
+
 // MoodleError represents an error payload returned by Moodle REST API
 type MoodleError struct {
 	Exception string `json:"exception"`
@@ -60,6 +106,38 @@ func (e *MoodleError) Error() string {
 }
 
 func (c *Client) callWS(ctx context.Context, wsfunction string, params url.Values, dst interface{}) error {
+	if err := c.allowRequest(); err != nil {
+		return err
+	}
+	var lastErr error
+	attempts := 1 + c.config.MaxRetries
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			backoff := time.Duration(150*(1<<(attempt-1))) * time.Millisecond
+			select {
+			case <-ctx.Done():
+				return learning.ErrMoodleTimeout
+			case <-time.After(backoff):
+			}
+			if err := c.allowRequest(); err != nil {
+				return err
+			}
+		}
+		err := c.callWSOnce(ctx, wsfunction, params, dst)
+		if err == nil {
+			c.recordSuccess()
+			return nil
+		}
+		lastErr = err
+		if !isTransientMoodleErr(err) {
+			return err
+		}
+		c.recordTransientFailure()
+	}
+	return lastErr
+}
+
+func (c *Client) callWSOnce(ctx context.Context, wsfunction string, params url.Values, dst interface{}) error {
 	u, err := url.Parse(c.config.BaseURL)
 	if err != nil {
 		return err

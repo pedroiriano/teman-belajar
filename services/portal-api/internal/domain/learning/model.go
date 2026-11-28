@@ -50,13 +50,16 @@ type CourseFilter struct {
 
 // EnrolledCourse represents a course the user is enrolled in
 type EnrolledCourse struct {
-	ID         int      `json:"id"`
-	ShortName  string   `json:"short_name"`
-	FullName   string   `json:"full_name"`
-	EnrolledAt *int64   `json:"enrolled_at,omitempty"`
-	LastAccess *int64   `json:"last_access,omitempty"`
-	Progress   *float64 `json:"progress,omitempty"`
-	Completed  bool     `json:"completed"`
+	ID               int      `json:"id"`
+	ShortName        string   `json:"short_name"`
+	FullName         string   `json:"full_name"`
+	EnrolledAt       *int64   `json:"enrolled_at,omitempty"`
+	LastAccess       *int64   `json:"last_access,omitempty"`
+	Progress         *float64 `json:"progress,omitempty"`
+	Completed        bool     `json:"completed"`
+	CompletionStatus string   `json:"completion_status,omitempty"`
+	CompletedAt      *int64   `json:"completed_at,omitempty"`
+	GradesVisible    bool     `json:"grades_visible"`
 }
 
 // CourseCompletion represents completion status
@@ -70,6 +73,7 @@ type CourseCompletion struct {
 type GradeItem struct {
 	ID             int      `json:"id"`
 	ItemName       string   `json:"item_name"`
+	ItemType       string   `json:"item_type"`
 	Grade          *float64 `json:"grade,omitempty"`
 	GradeMin       float64  `json:"grade_min"`
 	GradeMax       float64  `json:"grade_max"`
@@ -80,16 +84,17 @@ type GradeItem struct {
 
 // UserCertificate represents an issued certificate from mod_customcert
 type UserCertificate struct {
-	ID              int64  `json:"id"`
-	CustomCertID    int64  `json:"customcert_id"`
-	CourseID        int    `json:"course_id"`
-	CourseName      string `json:"course_name"`
-	CourseShortName string `json:"course_shortname"`
-	CertificateName string `json:"certificate_name"`
-	Code            string `json:"code"`
-	TimeCreated     int64  `json:"timecreated"`
-	DownloadURL     string `json:"download_url"`
-	VerifyURL       string `json:"verify_url"`
+	ID                 int64  `json:"id"`
+	CustomCertID       int64  `json:"customcert_id"`
+	CourseID           int    `json:"course_id"`
+	CourseName         string `json:"course_name"`
+	CourseShortName    string `json:"course_shortname"`
+	CertificateName    string `json:"certificate_name"`
+	Code               string `json:"code"`
+	TimeCreated        int64  `json:"timecreated"`
+	DownloadURL        string `json:"download_url"`
+	VerifyURL          string `json:"verify_url"`
+	PublicVerification bool   `json:"public_verification"`
 }
 
 // VerifiedCertificate represents verified public certificate details
@@ -112,26 +117,33 @@ type CertificateVerificationResult struct {
 
 // TranscriptSummary represents cumulative metrics for a learner's transcript
 type TranscriptSummary struct {
-	TotalCourses       int     `json:"total_courses"`
-	CompletedCourses   int     `json:"completed_courses"`
-	InProgressCourses  int     `json:"in_progress_courses"`
-	TotalLearningHours float64 `json:"total_learning_hours"`
-	AverageScore       float64 `json:"average_score"`
-	TotalCertificates  int     `json:"total_certificates"`
+	TotalCourses           int     `json:"total_courses"`
+	CompletedCourses       int     `json:"completed_courses"`
+	InProgressCourses      int     `json:"in_progress_courses"`
+	TotalLearningHours     float64 `json:"total_learning_hours"`
+	AverageScore           float64 `json:"average_score"`
+	TotalCertificates      int     `json:"total_certificates"`
+	LearningHoursAvailable bool    `json:"learning_hours_available"`
+	AverageScoreAvailable  bool    `json:"average_score_available"`
+	CertificatesAvailable  bool    `json:"certificates_available"`
 }
 
 // TranscriptCourseItem represents an evaluated course record in a learner's transcript
 type TranscriptCourseItem struct {
-	CourseID        int     `json:"course_id"`
-	CourseName      string  `json:"course_name"`
-	ShortName       string  `json:"short_name"`
-	Category        string  `json:"category"`
-	Completed       bool    `json:"completed"`
-	Progress        float64 `json:"progress"`
-	FinalGrade      string  `json:"final_grade"`
-	CertificateCode string  `json:"certificate_code,omitempty"`
-	VerificationURL string  `json:"verification_url,omitempty"`
-	CompletedAt     *int64  `json:"completed_at,omitempty"`
+	CourseID            int     `json:"course_id"`
+	CourseName          string  `json:"course_name"`
+	ShortName           string  `json:"short_name"`
+	Category            string  `json:"category"`
+	Completed           bool    `json:"completed"`
+	Progress            float64 `json:"progress"`
+	FinalGrade          string  `json:"final_grade"`
+	CertificateCode     string  `json:"certificate_code,omitempty"`
+	VerificationURL     string  `json:"verification_url,omitempty"`
+	CompletedAt         *int64  `json:"completed_at,omitempty"`
+	CertificateIssuedAt *int64  `json:"certificate_issued_at,omitempty"`
+	ProgressAvailable   bool    `json:"progress_available"`
+	GradeState          string  `json:"grade_state"`
+	CompletionStatus    string  `json:"completion_status"`
 }
 
 // TranscriptLearnerInfo represents user identity on the official transcript
@@ -149,6 +161,7 @@ type LearnerTranscript struct {
 	Learner        TranscriptLearnerInfo  `json:"learner"`
 	Summary        TranscriptSummary      `json:"summary"`
 	Courses        []TranscriptCourseItem `json:"courses"`
+	Warnings       []string               `json:"warnings"`
 }
 
 // LearningProvider defines the port for communicating with the LMS
@@ -161,5 +174,3 @@ type LearningProvider interface {
 	GetUserCertificates(ctx context.Context, user *LearningUser) ([]UserCertificate, error)
 	VerifyCertificate(ctx context.Context, code string) (*CertificateVerificationResult, error)
 }
-
-

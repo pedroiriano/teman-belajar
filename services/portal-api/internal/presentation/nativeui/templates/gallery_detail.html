@@ -1,0 +1,94 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/media-gallery">Galeri media</a><span aria-current="page">{{.Title}}</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-8 8"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">{{.GalleryDetail.KindLabel}}{{if .GalleryDetail.PublishedAt}} · {{dateLabel .GalleryDetail.PublishedAt}}{{end}}</p>
+      <h1>{{.GalleryDetail.Title}}</h1>
+      {{if .GalleryDetail.Summary}}<p>{{.GalleryDetail.Summary}}</p>{{end}}
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/media-gallery">← Semua koleksi media</a>
+    <a class="filter" href="/knowledge">Pusat Pengetahuan</a>
+    <a class="filter" href="/catalog">Katalog Pembelajaran</a>
+  </div>
+</header>
+
+{{if .GalleryDetail.Items}}
+<section class="media-grid" data-gallery="cards" data-lightbox-gallery aria-label="Butir media dalam koleksi">
+  {{range $index, $asset := .GalleryDetail.Items}}
+  {{$title := $asset.Caption}}{{if not $title}}{{$title = $asset.DisplayFilename}}{{end}}{{if not $title}}{{$title = $.GalleryDetail.Title}}{{end}}
+  {{$poster := printf "/assets/visuals/%s-1536.webp" $.GalleryDetail.Artwork}}
+  {{$src := $asset.ImageURL}}{{if not $src}}{{$src = $poster}}{{end}}
+  <article class="card visual-card media-card"
+    data-lb-item="{{$index}}"
+    data-lb-src="{{$src}}"
+    data-lb-fallback="{{$poster}}"
+    data-lb-video="{{if and $asset.IsVideo $asset.ImageURL}}true{{else}}false{{end}}"
+    data-lb-mime="{{$asset.MimeType}}"
+    data-lb-title="{{$title}}"
+    data-lb-kind="{{if $asset.IsVideo}}Video{{else}}Gambar{{end}}"
+    data-lb-alt="{{$asset.AltText}}"
+    data-lb-transcript="{{$asset.Transcript}}">
+    <div class="media-cover" data-antiskip-host>
+      {{if and $asset.ImageURL $asset.IsVideo}}
+      <video class="media-video-thumb" controls preload="metadata" data-antiskip-video data-target-type="gallery_video" data-target-id="{{$asset.ID}}" poster="/assets/visuals/{{$.GalleryDetail.Artwork}}-800.webp"><source src="{{$asset.ImageURL}}" type="{{$asset.MimeType}}"></video>
+      <p class="subtle antiskip-bar" data-antiskip-status>Anti-Skip Video Aktif · Maks. 1,5x</p>
+      {{else if $asset.ImageURL}}
+      <img src="{{$asset.ImageURL}}" data-image-fallback="/assets/visuals/{{$.GalleryDetail.Artwork}}-800.webp" alt="{{$asset.AltText}}" width="800" height="450" loading="lazy" decoding="async">
+      {{else}}
+      {{template "card-artwork" $.GalleryDetail.Artwork}}
+      {{end}}
+      <button type="button" class="media-zoom-badge" data-lightbox-open="{{$index}}" aria-label="Buka lightbox {{$title}}">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3 14 10"/><path d="M3 21 10 14"/></svg>
+      </button>
+    </div>
+    <div class="media-meta">
+      <span class="status-pill">{{if $asset.IsVideo}}Video{{else}}Gambar{{end}}</span>
+      <h2><button type="button" class="link-button" data-lightbox-open="{{$index}}">{{if $asset.Caption}}{{$asset.Caption}}{{else if $asset.DisplayFilename}}{{$asset.DisplayFilename}}{{else}}Media {{slideNum $index}}{{end}}</button></h2>
+      {{if $asset.Transcript}}<p class="media-desc">{{$asset.Transcript}}</p>{{end}}
+    </div>
+  </article>
+  {{end}}
+</section>
+
+<dialog id="gallery-lightbox" class="tb-modal media-lightbox" aria-labelledby="lb-title">
+  <div class="tb-modal-head">
+    <div class="lb-head-copy">
+      <span class="status-pill accent-pill" data-lb-kind-pill>{{.GalleryDetail.KindLabel}}</span>
+      <span class="lb-counter" data-lb-counter>1 / {{len .GalleryDetail.Items}}</span>
+      <h2 id="lb-title" data-lb-title-el>{{.GalleryDetail.Title}}</h2>
+    </div>
+    <div class="tb-modal-actions">
+      <button type="button" class="button button-quiet" data-expand aria-pressed="false">Layar penuh</button>
+      <button type="button" class="button button-quiet" data-close aria-label="Tutup lightbox">Tutup (Esc)</button>
+    </div>
+  </div>
+  <div class="tb-modal-body lb-body">
+    <div class="lb-stage">
+      <button type="button" class="button lb-nav-btn lb-prev" data-lb-prev aria-label="Media sebelumnya">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <figure class="lb-figure">
+        <img data-lb-img src="/assets/visuals/{{.GalleryDetail.Artwork}}-1536.webp" alt="">
+        <video data-lb-video class="lb-video" controls preload="metadata" hidden></video>
+      </figure>
+      <button type="button" class="button lb-nav-btn lb-next" data-lb-next aria-label="Media berikutnya">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+    <div class="lb-meta">
+      <p class="lb-transcript" data-lb-transcript-el hidden></p>
+      <small class="subtle">Gunakan tombol panah ← / → untuk berpindah media, atau Esc untuk menutup.</small>
+    </div>
+  </div>
+</dialog>
+{{else}}
+<p class="empty">Koleksi ini belum memuat butir media aktif.</p>
+{{end}}
+{{end}}

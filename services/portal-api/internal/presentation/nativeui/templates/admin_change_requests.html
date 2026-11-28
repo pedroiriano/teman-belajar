@@ -1,0 +1,135 @@
+{{define "content"}}
+{{with .AdminChangeRequests}}
+<header class="admin-page-head">
+  <div>
+    <p class="eyebrow">Tata Kelola Revisi Konten Terbit</p>
+    <h1>{{$.Title}}</h1>
+    <p class="subtle">{{$.Description}}</p>
+  </div>
+  {{if $.User}}
+  <div class="row-actions">
+    <button type="button" class="button button-primary" data-open-modal="modal-cr-create">+ Ajukan Permintaan Perubahan</button>
+  </div>
+  {{end}}
+</header>
+
+{{if .Error}}<section class="panel" role="alert"><p>{{.Error}}</p></section>{{end}}
+
+<section class="panel" aria-labelledby="cr-list-t" data-table data-export-name="admin-permintaan-perubahan">
+  <div class="section-head">
+    <div>
+      <h2 id="cr-list-t">Daftar Permintaan Perubahan ({{len .Rows}})</h2>
+      <p class="subtle">Setiap usulan revisi dicatat lengkap dengan alasan, usulan teks, dan keputusan persetujuan Portal Administrator.</p>
+    </div>
+  </div>
+  {{if .Rows}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Permintaan<input class="table-search-input" type="search" data-table-search placeholder="Judul, tipe, pengusul…"></label>
+    <label>Status<select data-table-status data-select2><option value="">Semua status</option><option value="open">Terbuka</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option></select></label>
+    <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel permintaan perubahan konten">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Konten &amp; Bagian <button type="button" data-sort="0" hidden>↕</button></th>
+          <th scope="col">Usulan Perubahan &amp; Alasan</th>
+          <th scope="col">Pengusul</th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden>↕</button></th>
+          {{if and $.User .CanDecide}}<th scope="col" data-no-export>Keputusan</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Rows}}
+        <tr data-status="{{.Status}}">
+          <th scope="row" data-sort-value="{{.ContentTitle}}">
+            {{.ContentTitle}}
+            <div class="subtle"><span class="type-tag">{{.EntityType}}</span> · Bagian: {{.RequestedFields}}</div>
+          </th>
+          <td>
+            <div>{{.ProposedChange}}</div>
+            <div class="subtle">Alasan: {{.Reason}}</div>
+          </td>
+          <td>{{.RequesterName}}<div class="subtle"><time datetime="{{.UpdatedAt}}">{{dateLabel .UpdatedAt}}</time></div></td>
+          <td><span class="status-pill">{{.StatusText}}</span></td>
+          {{if and $.User $.AdminChangeRequests.CanDecide}}
+          <td>
+            {{if or (eq .Status "open") (eq .Status "pending")}}
+            <button type="button" class="button button-primary" data-open-modal="modal-cr-decide" data-form-action="/admin/change-requests/{{.ID}}/decision" data-prefill="{{toJSON (dict "expected_version" .Version)}}">Putuskan</button>
+            {{else}}
+            <span class="subtle">Tercatat</span>
+            {{end}}
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Permintaan perubahan tidak ditemukan untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="subtle">Belum ada permintaan perubahan konten. Klik <strong>+ Ajukan Permintaan Perubahan</strong> untuk membuat usulan revisi terstruktur.</p>
+  {{end}}
+</section>
+{{template "pager" $}}
+
+{{if $.User}}
+<dialog id="modal-cr-create" class="tb-modal" aria-labelledby="cr-c-t">
+  <div class="tb-modal-head"><h2 id="cr-c-t">Ajukan Permintaan Perubahan Konten</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/change-requests" class="admin-form-grid" data-autosave="cr-create" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-two-col">
+        <label>Jenis Konten *
+          <select name="entity_type" required data-cr-entity-type>
+            <option value="knowledge">Artikel Pengetahuan</option>
+            <option value="news">Berita</option>
+            <option value="announcement">Pengumuman</option>
+            <option value="faq_item">Item FAQ</option>
+            <option value="training_program">Pelatihan Penuh</option>
+            <option value="microlearning">Pembelajaran Singkat</option>
+            <option value="learning_path">Jalur Belajar</option>
+            <option value="webinar">Webinar</option>
+            <option value="media_collection">Galeri Media</option>
+            <option value="banner">Banner Beranda</option>
+          </select>
+        </label>
+        <label>Target Konten *
+          <select name="entity_id" required data-cr-target-select>
+            <option value="">Memuat daftar target…</option>
+          </select>
+        </label>
+      </div>
+      <label>Bagian / Field yang Diminta Diubah *<input type="text" name="requested_fields" required minlength="2" placeholder="Contoh: Judul, Ringkasan, atau Jadwal Gelombang"></label>
+      <label>Usulan Perubahan *<textarea name="proposed_change" rows="3" required minlength="5" placeholder="Tuliskan detail perubahan yang diusulkan…"></textarea></label>
+      <label>Alasan / Dasar Perubahan *<textarea name="reason" rows="2" required minlength="5" placeholder="Jelaskan alasan kebijakan atau koreksi fakta…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Kirim Permintaan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-cr-decide" class="tb-modal" aria-labelledby="cr-d-t">
+  <div class="tb-modal-head"><h2 id="cr-d-t">Keputusan Permintaan Perubahan</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="expected_version" value="1">
+      <label>Keputusan *
+        <select name="action" required>
+          <option value="approve">Setujui Permintaan Perubahan</option>
+          <option value="reject">Tolak Permintaan Perubahan</option>
+        </select>
+      </label>
+      <label>Catatan Keputusan *<textarea name="note" rows="3" required minlength="4" placeholder="Tuliskan arahan tindak lanjut bagi editor atau alasan penolakan…"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Keputusan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

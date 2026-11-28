@@ -1,0 +1,139 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Integrasi Moodle LMS · Kotak Masuk Peristiwa &amp; Dead-Letter Recovery</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <a class="button" href="/admin/integration-health">Kesehatan Integrasi</a>
+    <a class="button button-quiet" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{with .AdminMoodleEvents}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan Antrean Peristiwa Moodle">
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Total Peristiwa</span></div>
+    <strong>{{.Summary.Total}}</strong>
+    <small>Seluruh rekaman inbox Moodle</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Menunggu / Diproses</span></div>
+    <strong>{{.Summary.Pending}} / {{.Summary.Processing}}</strong>
+    <small>Pending / Sedang berjalan</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Berhasil Diproses</span></div>
+    <strong>{{.Summary.Processed}}</strong>
+    <small>Tersinkronisasi ke Portal</small>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span>Dead-Letter (Gagal)</span></div>
+    <strong>{{.Summary.DeadLetter}}</strong>
+    <small>Butuh inspeksi &amp; antrekan ulang</small>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="mev-filter-t">
+  <h2 id="mev-filter-t">Filter Antrean Peristiwa Moodle</h2>
+  <form method="get" action="/admin/moodle-events" class="admin-filter-form">
+    <label>Status Antrean
+      <select name="status" data-select2 data-placeholder="Semua status">
+        <option value="">Semua status</option>
+        <option value="pending" {{if eq .FilterStatus "pending"}}selected{{end}}>Menunggu (Pending)</option>
+        <option value="processing" {{if eq .FilterStatus "processing"}}selected{{end}}>Sedang Diproses</option>
+        <option value="processed" {{if eq .FilterStatus "processed"}}selected{{end}}>Selesai (Processed)</option>
+        <option value="dead_letter" {{if eq .FilterStatus "dead_letter"}}selected{{end}}>Dead-Letter (Gagal)</option>
+      </select>
+    </label>
+    <label>Tipe Peristiwa
+      <input type="text" name="event_type" value="{{.FilterEventType}}" placeholder="course_completed, user_enrolled…">
+    </label>
+    <label>Jumlah Baris
+      <select name="limit">
+        <option value="25" {{if eq .Limit 25}}selected{{end}}>25 baris</option>
+        <option value="50" {{if eq .Limit 50}}selected{{end}}>50 baris</option>
+        <option value="100" {{if eq .Limit 100}}selected{{end}}>100 baris</option>
+      </select>
+    </label>
+    <button type="submit" class="button button-primary">Terapkan Filter</button>
+    <a class="button button-quiet" href="/admin/moodle-events">Reset</a>
+  </form>
+</section>
+
+<section class="panel" aria-labelledby="mev-table-t" data-table data-export-name="antrean-peristiwa-moodle">
+  <div class="section-head">
+    <div>
+      <h2 id="mev-table-t">Daftar Peristiwa Sinkronisasi ({{len .Summary.Events}} dari {{.Total}})</h2>
+      <p class="subtle">Klik <strong>Inspeksi</strong> untuk melihat detail lengkap payload JSON tersanitasi, riwayat percobaan, dan tombol pemulihan.</p>
+    </div>
+  </div>
+  {{if .Summary.Events}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari di Halaman<input class="table-search-input" type="search" data-table-search placeholder="Event ID, tipe, subjek, error…"></label>
+    <label>Baris<select data-table-size><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option><option value="100">100</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel antrean peristiwa Moodle">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">ID &amp; Tipe Peristiwa</th>
+          <th scope="col">Subjek</th>
+          <th scope="col">Status &amp; Percobaan</th>
+          <th scope="col">Waktu Terjadi (WIB)</th>
+          <th scope="col" data-no-export>Tindakan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Summary.Events}}
+        <tr data-item="{{.ID}}" data-status="{{.Status}}">
+          <th scope="row">
+            <code>{{.EventType}}</code>
+            <div class="subtle">#{{.ID}} · <code>{{.EventID}}</code></div>
+          </th>
+          <td><code>{{if .SubjectID}}{{.SubjectID}}{{else}}—{{end}}</code></td>
+          <td>
+            <span class="sla-badge sla-{{if eq .Status "dead_letter"}}breached{{else if eq .Status "processed"}}ok{{else}}warning{{end}}">{{.StatusText}}</span>
+            <span class="subtle">({{.Attempts}}x)</span>
+            {{if .LastError}}<div class="subtle">Galat: <code>{{.LastError}}</code></div>{{end}}
+          </td>
+          <td><time datetime="{{.OccurredAt}}">{{timeLabel .OccurredAt}}</time></td>
+          <td>
+            <div class="row-actions">
+              <button type="button" class="button button-quiet" data-open-moodle-event="{{.ID}}">Inspeksi</button>
+              {{if and $.User (eq .Status "dead_letter")}}
+              <form method="post" action="/admin/moodle/events/{{.ID}}/requeue" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="/admin/moodle-events">
+                <button type="submit" class="button button-primary">Antrekan Ulang</button>
+              </form>
+              {{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Peristiwa tidak ditemukan untuk pencarian ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{if or .PrevURL .NextURL}}
+  <nav class="audit-cursor-bar" aria-label="Paginasi peristiwa Moodle">
+    {{if .PrevURL}}<a class="button button-quiet" href="{{.PrevURL}}">← Halaman Sebelumnya</a>{{else}}<span class="subtle">Halaman pertama</span>{{end}}
+    {{if .NextURL}}<a class="button button-primary" href="{{.NextURL}}">Halaman Berikutnya →</a>{{else}}<span class="subtle">Akhir daftar peristiwa</span>{{end}}
+  </nav>
+  {{end}}
+  {{else}}
+  <p class="empty">Belum ada peristiwa sinkronisasi Moodle yang cocok dengan filter saat ini.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

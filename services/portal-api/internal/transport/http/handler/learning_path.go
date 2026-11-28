@@ -104,7 +104,7 @@ func (h *LearningPathHandler) Progress(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out, e := h.service.Progress(r.Context(), r.PathValue("slug"), claims.Subject)
+	out, e := h.service.Progress(r.Context(), r.PathValue("slug"), claims.Subject, learningpath.LearnerIdentity{Subject: claims.Subject, Username: claims.PreferredUsername, Email: claims.Email})
 	if e != nil {
 		h.problem(w, e)
 		return
@@ -147,7 +147,25 @@ func (h *LearningPathHandler) AdminOptions(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	out, e := h.service.Options(r.Context(), claims.Subject)
+	if !allowLearningPathQuery(w, r, "kind", "q", "page", "page_size") {
+		return
+	}
+	var filters []learningpath.OptionFilter
+	if len(r.URL.Query()) > 0 {
+		for _, values := range r.URL.Query() {
+			if len(values) != 1 {
+				h.problem(w, learningpath.ErrValidation)
+				return
+			}
+		}
+		f, err := learningPathFilter(r)
+		if err != nil {
+			h.problem(w, err)
+			return
+		}
+		filters = append(filters, learningpath.OptionFilter{Kind: learningpath.ItemKind(r.URL.Query().Get("kind")), Query: strings.TrimSpace(f.Query), Page: f.Page, PageSize: f.PageSize})
+	}
+	out, e := h.service.Options(r.Context(), claims.Subject, filters...)
 	if e != nil {
 		h.problem(w, e)
 		return

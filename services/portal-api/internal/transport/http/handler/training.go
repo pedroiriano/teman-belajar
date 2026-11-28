@@ -74,18 +74,37 @@ func trainingListFilter(r *http.Request) (training.ListFilter, error) {
 			return training.ListFilter{}, training.ErrValidation
 		}
 	}
+	year := 0
+	if raw := strings.TrimSpace(r.URL.Query().Get("year")); raw != "" {
+		parsedYear, yErr := strconv.Atoi(raw)
+		if yErr != nil || parsedYear < 2000 || parsedYear > 2100 {
+			return training.ListFilter{}, training.ErrValidation
+		}
+		year = parsedYear
+	}
+	sortParam := strings.TrimSpace(r.URL.Query().Get("sort"))
+	if sortParam != "" && sortParam != "latest" && sortParam != "popular" {
+		return training.ListFilter{}, training.ErrValidation
+	}
 	return training.ListFilter{
-		Query:    r.URL.Query().Get("q"),
-		Status:   r.URL.Query().Get("status"),
-		Category: r.URL.Query().Get("category"),
-		Level:    r.URL.Query().Get("level"),
-		Page:     page,
-		PageSize: pageSize,
+		Query:              r.URL.Query().Get("q"),
+		Status:             r.URL.Query().Get("status"),
+		Category:           r.URL.Query().Get("category"),
+		Level:              r.URL.Query().Get("level"),
+		Academy:            r.URL.Query().Get("academy"),
+		Organizer:          r.URL.Query().Get("organizer"),
+		Year:               year,
+		Location:           r.URL.Query().Get("location"),
+		DeliveryMode:       r.URL.Query().Get("delivery_mode"),
+		RegistrationStatus: r.URL.Query().Get("registration_status"),
+		Sort:               sortParam,
+		Page:               page,
+		PageSize:           pageSize,
 	}, nil
 }
 
 func (h *TrainingHandler) PublicList(w http.ResponseWriter, r *http.Request) {
-	if !allowTrainingQuery(w, r, "q", "page", "page_size", "category", "level") {
+	if !allowTrainingQuery(w, r, "q", "page", "page_size", "category", "level", "academy", "organizer", "year", "location", "delivery_mode", "registration_status", "sort") {
 		return
 	}
 	filter, err := trainingListFilter(r)
@@ -101,6 +120,16 @@ func (h *TrainingHandler) PublicList(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, result)
 }
 
+func (h *TrainingHandler) PublicFacets(w http.ResponseWriter, r *http.Request) {
+	facets, err := h.svc.ListPublicFacets(r.Context())
+	if err != nil {
+		h.error(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=60")
+	respondJSON(w, http.StatusOK, facets)
+}
+
 func (h *TrainingHandler) PublicDetail(w http.ResponseWriter, r *http.Request) {
 	result, err := h.svc.GetPublic(r.Context(), r.PathValue("slug"))
 	if err != nil {
@@ -112,6 +141,7 @@ func (h *TrainingHandler) PublicDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TrainingHandler) MyProgress(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	claims, ok := trainingClaims(w, r)
 	if !ok {
 		return

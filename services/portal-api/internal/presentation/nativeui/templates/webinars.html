@@ -1,0 +1,196 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/catalog">Katalog</a><span aria-current="page">Webinar &amp; Live</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3Z"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Sesi Interaktif · Narasumber &amp; Rekaman</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    {{if not .User}}<a class="button button-primary" href="{{if .AuthEnabled}}/auth/login?next=%2Fwebinars{{else}}{{.Portal}}/webinars{{end}}">Masuk &amp; buka jadwal webinar</a>{{end}}
+    <a class="filter" href="/training-programs">Pelatihan Penuh</a>
+    <a class="filter" href="/microlearning">Pembelajaran Singkat</a>
+    <a class="filter" href="/learning-paths">Jalur Belajar</a>
+  </div>
+</header>
+
+{{if or .User .Live}}
+{{with .LiveWebinar}}
+<section class="panel" aria-labelledby="webinar-detail-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Detail Sesi Webinar · ID #{{.ID}}</p>
+      <h2 id="webinar-detail-title">{{.Title}}</h2>
+    </div>
+    <a class="button button-quiet" href="/webinars">← Semua Webinar</a>
+  </div>
+  {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+  <div class="card-meta-row">
+    <span class="status-pill{{if .Registered}} accent-pill{{end}}">{{if .Registered}}Terdaftar{{else if .StatusLabel}}{{.StatusLabel}}{{else}}{{.Status}}{{end}}</span>
+    {{if gt .JPCredits 0.0}}<span class="status-pill jp-badge">{{jpFmt .JPCredits}} JP</span>{{end}}
+    {{if .AttendanceLabel}}<span class="meta-chip">Kehadiran: {{.AttendanceLabel}}</span>{{end}}
+    {{if gt .Capacity 0}}<span class="meta-chip">Kuota: {{.RegisteredCount}}/{{.Capacity}} peserta</span>{{end}}
+  </div>
+  <dl class="learning-facts">
+    {{if .ScheduleLabel}}<div><dt>Jadwal (WIB)</dt><dd>{{.ScheduleLabel}}</dd></div>{{end}}
+    {{if .SpeakersText}}<div><dt>Narasumber</dt><dd>{{.SpeakersText}}</dd></div>{{end}}
+  </dl>
+  <div class="sticky-actions">
+    {{if $.User}}
+      {{if .Registered}}
+        {{if .JoinURL}}<a class="button button-primary" href="{{.JoinURL}}" target="_blank" rel="noopener noreferrer">Masuk ruang webinar</a>{{end}}
+        {{if .CancellationAllowed}}
+        <form method="post" action="/webinars/{{.ID}}/cancel">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="next" value="/webinars/{{.ID}}">
+          <button type="submit" class="button button-quiet">Batalkan pendaftaran</button>
+        </form>
+        {{end}}
+      {{else}}
+        <form method="post" action="/webinars/{{.ID}}/register">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+          <input type="hidden" name="next" value="/webinars/{{.ID}}">
+          <button type="submit" class="button button-primary">Daftar webinar ini</button>
+        </form>
+      {{end}}
+    {{else}}
+      <a class="button button-primary" href="{{if $.AuthEnabled}}/auth/login?next=%2Fwebinars%2F{{.ID}}{{else}}{{$.Portal}}/webinars/{{.ID}}{{end}}">Masuk untuk mendaftar webinar</a>
+    {{end}}
+    {{if .RecordingURL}}<a class="button" href="{{.RecordingURL}}" target="_blank" rel="noopener noreferrer">Tonton rekaman</a>{{end}}
+  </div>
+</section>
+{{end}}
+
+<section class="section" aria-labelledby="live-webinars-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">{{if .User}}Jadwal Aktif · Akun {{.User.Name}}{{else}}Jadwal Webinar Publik · Terbuka untuk Umum{{end}}</p>
+      <h2 id="live-webinars-title">Daftar sesi webinar ({{len .LiveWebinars}})</h2>
+    </div>
+    <a class="section-link" href="{{if .User}}/my-learning{{else}}/events{{end}}"><span>{{if .User}}Koleksi Saya{{else}}Lihat di Kalender Event{{end}}</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+  </div>
+  <form method="get" action="/webinars" class="table-controls">
+    <label>Cari Webinar<input class="table-search-input" type="search" name="q" value="{{if not .LiveWebinar}}{{.Query}}{{end}}" placeholder="Judul atau narasumber…"></label>
+    <label>Status
+      <select name="status">
+        <option value="">Semua status</option>
+        <option value="upcoming" {{if eq .Category "upcoming"}}selected{{end}}>Akan Datang</option>
+        <option value="live" {{if eq .Category "live"}}selected{{end}}>Sedang Berlangsung</option>
+        <option value="completed" {{if eq .Category "completed"}}selected{{end}}>Selesai / Rekaman</option>
+      </select>
+    </label>
+    <button type="submit" class="button button-primary">Cari</button>
+  </form>
+  {{if .LiveWebinars}}
+  <div class="card-grid catalog-overview-grid">
+    {{range .LiveWebinars}}
+    <article class="card visual-card">
+      <div class="catalog-thumb">{{if .CoverImageURL}}<img class="card-artwork" src="{{.CoverImageURL}}" data-image-fallback="/assets/visuals/webinar-800.webp" width="800" height="450" loading="lazy" decoding="async" alt="">{{else}}{{template "card-artwork" "webinar"}}{{end}}</div>
+      <div class="visual-card-copy">
+        <div class="card-meta-row">
+          <span class="status-pill{{if .Registered}} accent-pill{{end}}">{{if .Registered}}Terdaftar{{else if .StatusLabel}}{{.StatusLabel}}{{else}}{{.Status}}{{end}}</span>
+          {{if gt .JPCredits 0.0}}<span class="status-pill jp-badge">{{jpFmt .JPCredits}} JP</span>{{end}}
+          {{if .AttendanceLabel}}<span class="meta-chip">{{.AttendanceLabel}}</span>{{end}}
+          {{if gt .Capacity 0}}<span class="meta-chip">{{.RegisteredCount}}/{{.Capacity}} peserta</span>{{end}}
+        </div>
+        <h3><a href="/webinars/{{.ID}}">{{.Title}}</a></h3>
+        {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+        <dl class="learning-facts">
+          {{if .ScheduleLabel}}<div><dt>Jadwal</dt><dd>{{.ScheduleLabel}}</dd></div>{{end}}
+          {{if .SpeakersText}}<div><dt>Narasumber</dt><dd>{{.SpeakersText}}</dd></div>{{end}}
+        </dl>
+        <div class="sticky-actions">
+          {{if $.User}}
+            {{if .Registered}}
+              {{if .JoinURL}}<a class="button button-primary" href="{{.JoinURL}}" target="_blank" rel="noopener noreferrer">Masuk ruang webinar</a>{{end}}
+              {{if .CancellationAllowed}}
+              <form method="post" action="/webinars/{{.ID}}/cancel">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="/webinars">
+                <button type="submit" class="button button-quiet">Batalkan pendaftaran</button>
+              </form>
+              {{end}}
+            {{else}}
+              <form method="post" action="/webinars/{{.ID}}/register">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="next" value="/webinars">
+                <button type="submit" class="button button-primary">Daftar webinar</button>
+              </form>
+            {{end}}
+          {{else}}
+            <a class="button button-primary" href="{{if $.AuthEnabled}}/auth/login?next=%2Fwebinars%2F{{.ID}}{{else}}{{$.Portal}}/webinars/{{.ID}}{{end}}">Masuk untuk Daftar</a>
+            <a class="button button-quiet" href="/webinars/{{.ID}}">Lihat Detail</a>
+          {{end}}
+          {{if .RecordingURL}}<a class="button" href="{{.RecordingURL}}" target="_blank" rel="noopener noreferrer">Tonton rekaman</a>{{end}}
+        </div>
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="panel empty-action-box">
+    <p>Belum ada jadwal webinar aktif saat ini. Anda dapat menjelajahi Pelatihan Penuh atau Galeri Video sambil menunggu jadwal berikutnya.</p>
+    <div class="sticky-actions">
+      <a class="button button-primary" href="/training-programs">Pelatihan Penuh</a>
+      <a class="button" href="/media-gallery">Galeri Media</a>
+    </div>
+  </div>
+  {{end}}
+</section>
+{{else}}
+<section class="panel learner-callout">
+  <div>
+    <p class="eyebrow">Pendaftaran Terintegrasi SSO</p>
+    <h2>Masuk untuk melihat jadwal live &amp; mendaftar sesi webinar</h2>
+    <p class="subtle">Daftar jadwal lengkap, kuota peserta, pendaftaran satu klik, serta tautan siaran langsung dilindungi oleh autentikasi akun terpusat (Keycloak SSO) agar presensi dan sertifikat tercatat akurat.</p>
+  </div>
+  <a class="button button-primary" href="{{if .AuthEnabled}}/auth/login?next=%2Fwebinars{{else}}{{.Portal}}/webinars{{end}}">
+    <span>Masuk dengan Akun Teman Belajar</span>
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+  </a>
+</section>
+
+<section class="section" aria-labelledby="webinar-preview-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Sorotan Format Sesi</p>
+      <h2 id="webinar-preview-title">Agenda &amp; contoh sesi berbagi</h2>
+    </div>
+    <a class="section-link" href="/media-gallery">
+      <span>Lihat rekaman di Galeri Media</span>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </a>
+  </div>
+  <div class="card-grid catalog-overview-grid">
+    {{range .Webinars}}
+    <article class="card visual-card">
+      <div class="catalog-thumb">{{template "card-artwork" "webinar"}}</div>
+      <div class="visual-card-copy">
+        <div class="card-meta-row">
+          <span class="status-pill">{{.Status}}</span>
+          <span class="status-pill jp-badge">2 JP</span>
+          <span class="meta-chip">{{.Format}}</span>
+        </div>
+        <h3>{{.Title}}</h3>
+        <p>{{.Summary}}</p>
+        <dl class="learning-facts">
+          <div><dt>Jadwal</dt><dd>{{.Schedule}}</dd></div>
+          <div><dt>Narasumber</dt><dd>{{.Speaker}}</dd></div>
+        </dl>
+        <a class="card-read-link" href="{{.URL}}">
+          <span>Masuk untuk mendaftar</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

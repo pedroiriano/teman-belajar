@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/google/uuid"
+
 	"teman-belajar-api/internal/domain/media"
 )
 
@@ -180,6 +182,101 @@ func (r *MediaRepository) HasActiveUsages(ctx context.Context, assetID string) (
 	var exists bool
 	err := r.db.QueryRowContext(ctx, query, assetID).Scan(&exists)
 	return exists, err
+}
+
+func (r *MediaRepository) GetActiveUsagesDetail(ctx context.Context, assetID string) ([]media.MediaUsageDetail, error) {
+	if _, err := uuid.Parse(assetID); err != nil {
+		return nil, media.ErrAssetNotFound
+	}
+
+	query := `
+		SELECT
+			mu.entity_type,
+			mu.entity_id,
+			COALESCE(
+				CASE mu.entity_type
+					WHEN 'news' THEN n.title
+					WHEN 'announcement' THEN a.title
+					WHEN 'knowledge_revision' THEN ka.title
+					WHEN 'faq_item' THEN f.question
+					WHEN 'microlearning' THEN m.title
+				END,
+				'Konten Terkait'
+			) AS entity_title,
+			mu.usage_role
+		FROM media_usages mu
+		LEFT JOIN news n ON mu.entity_type = 'news' AND n.id::text = mu.entity_id
+		LEFT JOIN announcements a ON mu.entity_type = 'announcement' AND a.id::text = mu.entity_id
+		LEFT JOIN knowledge_revisions kr ON mu.entity_type = 'knowledge_revision' AND kr.id::text = mu.entity_id
+		LEFT JOIN knowledge_articles ka ON kr.article_id = ka.id
+		LEFT JOIN faq_items f ON mu.entity_type = 'faq_item' AND f.id::text = mu.entity_id
+		LEFT JOIN microlearning_items m ON mu.entity_type = 'microlearning' AND m.id::text = mu.entity_id
+		WHERE mu.media_id = $1::uuid
+
+		UNION ALL
+
+		SELECT
+			'media_collection' AS entity_type,
+			gallery.id::text AS entity_id,
+			gallery.title AS entity_title,
+			'gallery_item' AS usage_role
+		FROM media_collection_items gallery_item
+		JOIN media_collections gallery ON gallery.id = gallery_item.collection_id
+		WHERE gallery_item.media_id = $1::uuid AND gallery.status <> 'archived'
+
+		UNION ALL
+
+		SELECT
+			'platform_config' AS entity_type,
+			configuration.id::text AS entity_id,
+			'Konfigurasi Platform v' || configuration.version::text AS entity_title,
+			CASE
+				WHEN configuration.config->'identity'->>'logo_media_id' = $1::text THEN 'logo'
+				WHEN configuration.config->'banner'->>'media_id' = $1::text THEN 'banner'
+				WHEN configuration.config->'seo'->>'social_media_id' = $1::text THEN 'seo_social'
+				ELSE 'config_asset'
+			END AS usage_role
+		FROM platform_config_versions configuration
+		WHERE configuration.status IN ('draft', 'published') AND $1::text IN (
+			configuration.config->'identity'->>'logo_media_id',
+			configuration.config->'banner'->>'media_id',
+			configuration.config->'seo'->>'social_media_id'
+		)
+
+		UNION ALL
+
+		SELECT
+			'hero_banner' AS entity_type,
+			hb.id::text AS entity_id,
+			hb.title AS entity_title,
+			'hero_image' AS usage_role
+		FROM hero_banners hb
+		WHERE hb.image_url LIKE '%' || $1::text || '%'
+
+		ORDER BY entity_type, entity_title
+	`
+
+	rows, err := r.db.QueryContext(ctx, query, assetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var results []media.MediaUsageDetail
+	for rows.Next() {
+		var detail media.MediaUsageDetail
+		if err := rows.Scan(&detail.EntityType, &detail.EntityID, &detail.EntityTitle, &detail.UsageRole); err != nil {
+			return nil, err
+		}
+		results = append(results, detail)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if results == nil {
+		results = []media.MediaUsageDetail{}
+	}
+	return results, nil
 }
 
 func (r *MediaRepository) UsageEntityExists(ctx context.Context, entityType, entityID string) (bool, error) {

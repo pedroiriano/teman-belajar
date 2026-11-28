@@ -52,8 +52,12 @@ func (r *WebinarRepository) List(ctx context.Context, filter webinar.Filter, sub
 	argIdx := 1
 
 	if filter.Status != "" && filter.Status != "all" {
-		conditions = append(conditions, fmt.Sprintf("w.status = $%d", argIdx))
-		args = append(args, filter.Status)
+		conditions = append(conditions, fmt.Sprintf("(CASE WHEN w.status='cancelled' THEN 'cancelled' WHEN w.status='completed' OR w.ends_at<=NOW() THEN 'completed' WHEN w.starts_at<=NOW() THEN 'live' ELSE 'upcoming' END) = $%d", argIdx))
+		status := filter.Status
+		if status == "in_progress" {
+			status = "live"
+		}
+		args = append(args, status)
 		argIdx++
 	}
 
@@ -84,13 +88,13 @@ func (r *WebinarRepository) List(ctx context.Context, filter webinar.Filter, sub
 	var regJoin string
 	var regSelect string
 	if subject != "" {
-		regSelect = ", (CASE WHEN reg.status = 'registered' THEN true ELSE false END) as is_registered"
+		regSelect = ", (reg.status IN ('registered','attended','absent')) IS TRUE as is_registered, COALESCE(reg.status,'not_registered') as attendance_state"
 		// #nosec G201 -- argIdx parameter placeholder is numeric and query values are bound via args
 		regJoin = fmt.Sprintf("LEFT JOIN webinar_registrations reg ON reg.webinar_id = w.id AND reg.user_id = $%d", argIdx)
 		args = append(args, subject)
 		argIdx++
 	} else {
-		regSelect = ", false as is_registered"
+		regSelect = ", false as is_registered, 'not_registered' as attendance_state"
 	}
 
 	// #nosec G201 -- query clauses and parameter placeholders are strictly controlled
@@ -99,6 +103,7 @@ func (r *WebinarRepository) List(ctx context.Context, filter webinar.Filter, sub
 			w.id, w.title, w.summary, w.description, w.speaker,
 			w.starts_at, w.ends_at, w.timezone, w.capacity, w.registered_count,
 			w.status, w.join_url, w.recording_url, w.provider, w.cover_image_url,
+			COALESCE(w.jp_credits, 2.00),
 			w.created_at, w.updated_at %s
 		FROM webinars w
 		%s
@@ -119,32 +124,23 @@ func (r *WebinarRepository) List(ctx context.Context, filter webinar.Filter, sub
 	for rows.Next() {
 		var s webinar.Session
 		var isRegistered bool
-		var desc, cover string
+		var speakerStr, desc, cover string
 		var startsAt, endsAt, createdAt, updatedAt time.Time
 
 		err := rows.Scan(
-			&s.ID, &s.Title, &s.Summary, &desc, &s.Speakers, // will map speaker below
+			&s.ID, &s.Title, &s.Summary, &desc, &speakerStr,
 			&startsAt, &endsAt, &s.Timezone, &s.Capacity, &s.RegisteredCount,
 			&s.Status, &s.JoinURL, &s.RecordingURL, &s.Source, &cover,
-			&createdAt, &updatedAt, &isRegistered,
+			&s.JPCredits,
+			&createdAt, &updatedAt, &isRegistered, &s.AttendanceState,
 		)
 		if err != nil {
-			// Speaker might be string or slice, let's scan as string
-			var speakerStr string
-			err = rows.Scan(
-				&s.ID, &s.Title, &s.Summary, &desc, &speakerStr,
-				&startsAt, &endsAt, &s.Timezone, &s.Capacity, &s.RegisteredCount,
-				&s.Status, &s.JoinURL, &s.RecordingURL, &s.Source, &cover,
-				&createdAt, &updatedAt, &isRegistered,
-			)
-			if err != nil {
-				return webinar.Page{}, err
-			}
-			if speakerStr != "" {
-				s.Speakers = []string{speakerStr}
-			} else {
-				s.Speakers = []string{}
-			}
+			return webinar.Page{}, err
+		}
+		if speakerStr != "" {
+			s.Speakers = []string{speakerStr}
+		} else {
+			s.Speakers = []string{}
 		}
 
 		s.StartsAt = startsAt
@@ -192,8 +188,9 @@ func (r *WebinarRepository) GetByID(ctx context.Context, id int, subject string)
 				w.id, w.title, w.summary, w.description, w.speaker,
 				w.starts_at, w.ends_at, w.timezone, w.capacity, w.registered_count,
 				w.status, w.join_url, w.recording_url, w.provider, w.cover_image_url,
+				COALESCE(w.jp_credits, 2.00),
 				w.created_at, w.updated_at,
-				(CASE WHEN reg.status = 'registered' THEN true ELSE false END) as is_registered
+				(reg.status IN ('registered','attended','absent')) IS TRUE as is_registered, COALESCE(reg.status,'not_registered') as attendance_state
 			FROM webinars w
 			LEFT JOIN webinar_registrations reg ON reg.webinar_id = w.id AND reg.user_id = $2
 			WHERE w.id = $1
@@ -205,8 +202,9 @@ func (r *WebinarRepository) GetByID(ctx context.Context, id int, subject string)
 				w.id, w.title, w.summary, w.description, w.speaker,
 				w.starts_at, w.ends_at, w.timezone, w.capacity, w.registered_count,
 				w.status, w.join_url, w.recording_url, w.provider, w.cover_image_url,
+				COALESCE(w.jp_credits, 2.00),
 				w.created_at, w.updated_at,
-				false as is_registered
+				false as is_registered, 'not_registered' as attendance_state
 			FROM webinars w
 			WHERE w.id = $1
 		`
@@ -217,7 +215,8 @@ func (r *WebinarRepository) GetByID(ctx context.Context, id int, subject string)
 		&s.ID, &s.Title, &s.Summary, &desc, &speakerStr,
 		&startsAt, &endsAt, &s.Timezone, &s.Capacity, &s.RegisteredCount,
 		&s.Status, &s.JoinURL, &s.RecordingURL, &s.Source, &cover,
-		&createdAt, &updatedAt, &isRegistered,
+		&s.JPCredits,
+		&createdAt, &updatedAt, &isRegistered, &s.AttendanceState,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return webinar.Session{}, webinar.ErrNotFound
@@ -261,18 +260,22 @@ func (r *WebinarRepository) Create(ctx context.Context, input webinar.CreateWebi
 	if provider == "" {
 		provider = "zoom"
 	}
+	jpCredits := 2.0
+	if input.JPCredits != nil {
+		jpCredits = *input.JPCredits
+	}
 
 	query := `
 		INSERT INTO webinars (
 			title, slug, summary, description, speaker,
 			starts_at, ends_at, timezone, capacity,
-			join_url, recording_url, provider, cover_image_url,
+			join_url, recording_url, provider, cover_image_url, jp_credits,
 			created_by, updated_by, created_at, updated_at
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9,
-			$10, $11, $12, $13,
-			$14, $14, NOW(), NOW()
+			$10, $11, $12, $13, $14,
+			$15, $15, NOW(), NOW()
 		)
 		RETURNING id, created_at, updated_at
 	`
@@ -283,7 +286,7 @@ func (r *WebinarRepository) Create(ctx context.Context, input webinar.CreateWebi
 		ctx, query,
 		input.Title, slug, input.Summary, input.Description, input.Speaker,
 		input.StartsAt, input.EndsAt, tz, input.Capacity,
-		input.JoinURL, input.RecordingURL, provider, input.CoverImageURL,
+		input.JoinURL, input.RecordingURL, provider, input.CoverImageURL, jpCredits,
 		actor,
 	).Scan(&id, &createdAt, &updatedAt)
 
@@ -296,7 +299,7 @@ func (r *WebinarRepository) Create(ctx context.Context, input webinar.CreateWebi
 				ctx, query,
 				input.Title, slug, input.Summary, input.Description, input.Speaker,
 				input.StartsAt, input.EndsAt, tz, input.Capacity,
-				input.JoinURL, input.RecordingURL, provider, input.CoverImageURL,
+				input.JoinURL, input.RecordingURL, provider, input.CoverImageURL, jpCredits,
 				actor,
 			).Scan(&id, &createdAt, &updatedAt)
 		}
@@ -326,6 +329,7 @@ func (r *WebinarRepository) Create(ctx context.Context, input webinar.CreateWebi
 		CancellationAllowed: true,
 		JoinURL:             input.JoinURL,
 		RecordingURL:        input.RecordingURL,
+		JPCredits:           jpCredits,
 		Source:              provider,
 		SyncedAt:            updatedAt,
 	}, nil
@@ -399,6 +403,11 @@ func (r *WebinarRepository) Update(ctx context.Context, id int, input webinar.Up
 	if input.CoverImageURL != nil {
 		sets = append(sets, fmt.Sprintf("cover_image_url = $%d", argIdx))
 		args = append(args, *input.CoverImageURL)
+		argIdx++
+	}
+	if input.JPCredits != nil {
+		sets = append(sets, fmt.Sprintf("jp_credits = $%d", argIdx))
+		args = append(args, *input.JPCredits)
 		argIdx++
 	}
 
@@ -481,7 +490,7 @@ func (r *WebinarRepository) Register(ctx context.Context, id int, identity webin
 		return webinar.Session{}, err
 	}
 
-	if regStatus == "registered" {
+	if regStatus == "registered" || regStatus == "attended" || regStatus == "absent" {
 		// Already registered
 		_ = tx.Commit()
 		return r.GetByID(ctx, id, identity.Subject)
@@ -508,7 +517,7 @@ func (r *WebinarRepository) Register(ctx context.Context, id int, identity webin
 		UPDATE webinars
 		SET registered_count = (
 			SELECT COUNT(*) FROM webinar_registrations
-			WHERE webinar_id = $1 AND status = 'registered'
+			WHERE webinar_id = $1 AND status IN ('registered','attended','absent')
 		),
 		updated_at = NOW()
 		WHERE id = $1
@@ -560,7 +569,7 @@ func (r *WebinarRepository) Cancel(ctx context.Context, id int, identity webinar
 		UPDATE webinars
 		SET registered_count = (
 			SELECT COUNT(*) FROM webinar_registrations
-			WHERE webinar_id = $1 AND status = 'registered'
+			WHERE webinar_id = $1 AND status IN ('registered','attended','absent')
 		),
 		updated_at = NOW()
 		WHERE id = $1
@@ -605,17 +614,50 @@ func (r *WebinarRepository) ListAttendees(ctx context.Context, id int) ([]webina
 }
 
 func (r *WebinarRepository) UpdateAttendance(ctx context.Context, id int, attendeeID string, status string) error {
-	res, err := r.db.ExecContext(ctx, `
-		UPDATE webinar_registrations
-		SET status = $1, updated_at = NOW()
-		WHERE webinar_id = $2 AND (id::text = $3 OR user_id = $3)
-	`, status, id, attendeeID)
+	switch status {
+	case "registered", "attended", "absent", "cancelled":
+	default:
+		return webinar.ErrInvalidInput
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
+	defer tx.Rollback()
+	var sessionStatus string
+	var starts time.Time
+	if err = tx.QueryRowContext(ctx, `SELECT status,starts_at FROM webinars WHERE id=$1 FOR UPDATE`, id).Scan(&sessionStatus, &starts); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return webinar.ErrNotFound
+		}
+		return err
+	}
+	var current, registrationID string
+	err = tx.QueryRowContext(ctx, `SELECT id::text,status FROM webinar_registrations WHERE webinar_id=$1 AND (id::text=$2 OR user_id=$2) FOR UPDATE`, id, attendeeID).Scan(&registrationID, &current)
+	if errors.Is(err, sql.ErrNoRows) {
 		return webinar.ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if sessionStatus == "cancelled" || current == "cancelled" {
+		if current == status && status == "cancelled" {
+			return tx.Commit()
+		}
+		return webinar.ErrInvalidInput
+	}
+	if (status == "attended" || status == "absent") && starts.After(time.Now()) {
+		return webinar.ErrInvalidInput
+	}
+	if current == status {
+		return tx.Commit()
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE webinar_registrations SET status=$1,updated_at=NOW() WHERE id=$2`, status, registrationID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE webinars SET registered_count=(SELECT count(*) FROM webinar_registrations WHERE webinar_id=$1 AND status IN ('registered','attended','absent')),updated_at=NOW() WHERE id=$1`, id)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
 }

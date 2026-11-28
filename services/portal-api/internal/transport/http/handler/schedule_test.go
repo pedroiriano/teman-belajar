@@ -115,7 +115,7 @@ func TestScheduleHandler_Create(t *testing.T) {
 	}
 }
 
-func TestScheduleHandler_PublishNow(t *testing.T) {
+func TestScheduleHandler_PublishNowRejectsUnavailablePublisher(t *testing.T) {
 	repo := &mockScheduleRepo{
 		events: []schedule.ScheduleEvent{
 			{
@@ -137,16 +137,8 @@ func TestScheduleHandler_PublishNow(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.PublishNow(w, req)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	var ev schedule.ScheduleEvent
-	if err := json.Unmarshal(w.Body.Bytes(), &ev); err != nil {
-		t.Fatalf("unmarshal error: %v", err)
-	}
-	if ev.Status != "published" {
-		t.Fatalf("expected status published, got %s", ev.Status)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected unavailable publisher to fail, got %d", w.Code)
 	}
 }
 

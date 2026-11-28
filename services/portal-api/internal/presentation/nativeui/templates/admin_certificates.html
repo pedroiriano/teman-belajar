@@ -1,0 +1,272 @@
+{{define "content"}}
+{{with .AdminCertificates}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Kredensial Kompetensi &amp; Moodle mod_customcert · Native Admin Studio</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{if .MoodleTemplateURL}}<a class="button button-primary" href="{{.MoodleTemplateURL}}" target="_blank" rel="noopener noreferrer">Kelola Templat Moodle</a>{{end}}
+    <a class="button" href="{{.PublicVerifyURL}}" target="_blank" rel="noopener noreferrer">Halaman Verifikasi Publik</a>
+    <button type="button" class="button button-quiet" data-print-page>Cetak / PDF</button>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan pengelolaan sertifikat">
+  <article class="kpi-card">
+    <div class="kpi-top"><span>Kursus Moodle Aktif</span></div>
+    <strong>{{len .Courses}}</strong>
+    <small>Sumber penerbitan mod_customcert</small>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top"><span>Verifikasi Sah</span></div>
+    <strong>{{.ValidCount}}</strong>
+    <small>Terekam valid di jejak audit</small>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top"><span>Gagal / Tidak Ditemukan</span></div>
+    <strong>{{.FailedCount}}</strong>
+    <small>Kode invalid atau belum publik</small>
+  </article>
+  <article class="kpi-card">
+    <div class="kpi-top"><span>Akses Transkrip</span></div>
+    <strong>{{.TranscriptCount}}</strong>
+    <small>Tercatat pada modul verifikasi</small>
+  </article>
+</section>
+
+<section class="panel" aria-labelledby="cert-verify-admin-t">
+  <div class="section-head">
+    <div>
+      <h2 id="cert-verify-admin-t">Validasi &amp; Cetak Bukti Keaslian Sertifikat</h2>
+      <p class="subtle">Periksa keabsahan kode unik sertifikat langsung terhadap catatan penerbitan Moodle <code>mod_customcert</code>. Setiap pengecekan tercatat otomatis di Jejak Audit.</p>
+    </div>
+  </div>
+  <form method="get" action="/admin/certificates" class="cert-verify-bar" role="search">
+    <label class="cert-verify-field">
+      <span>Kode Verifikasi Sertifikat</span>
+      <input type="text" name="code" maxlength="64" required value="{{if .Verify}}{{.Verify.Code}}{{end}}" placeholder="Masukkan kode sertifikat (mis. TB-2026-XXXXXX)…" autocomplete="off">
+    </label>
+    <div class="row-actions">
+      <button type="submit" class="button button-primary">Validasi Sekarang</button>
+      {{if and .Verify .Verify.Code}}<a class="button button-quiet" href="/admin/certificates">Reset</a>{{end}}
+    </div>
+  </form>
+
+  {{if and .Verify .Verify.Queried}}
+    {{if .Verify.Valid}}
+    <article class="cert-official-card is-valid" aria-live="polite">
+      <div class="cert-official-head">
+        <div class="cert-seal-badge" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <span class="status-pill accent-pill">TERVERIFIKASI SAH · OTORITATIF MOODLE LMS</span>
+          <h3>{{.Verify.CertificateName}}</h3>
+          <p class="subtle">Keabsahan sertifikat ini telah dikonfirmasi oleh sistem penerbit resmi Teman Belajar.</p>
+        </div>
+      </div>
+      <dl class="passport-facts">
+        <div><dt>Kode Verifikasi</dt><dd><code>{{.Verify.Code}}</code></dd></div>
+        <div><dt>Nama Pemegang</dt><dd><strong>{{.Verify.RecipientName}}</strong></dd></div>
+        <div><dt>Kursus / Pelatihan</dt><dd>{{.Verify.CourseName}}</dd></div>
+        <div><dt>Penerbit Resmi</dt><dd>{{if .Verify.Issuer}}{{.Verify.Issuer}}{{else}}Teman Belajar{{end}}</dd></div>
+        {{if .Verify.IssuedAt}}<div><dt>Tanggal Terbit (WIB)</dt><dd>{{.Verify.IssuedAt}}</dd></div>{{end}}
+      </dl>
+      <div class="row-actions">
+        <button type="button" class="button button-primary" data-print-page>Cetak / Simpan PDF Bukti Verifikasi</button>
+        {{if .Verify.PublicVerifyURL}}<button type="button" class="button" data-copy="{{.Verify.PublicVerifyURL}}">Salin Tautan Verifikasi Publik</button>{{end}}
+        {{if .Verify.VerificationURL}}<a class="button button-quiet" href="{{.Verify.VerificationURL}}" target="_blank" rel="noopener noreferrer">Buka Verifikasi Moodle</a>{{end}}
+      </div>
+    </article>
+    {{else}}
+    <div class="cert-official-card is-invalid" role="alert" aria-live="polite">
+      <div class="cert-official-head">
+        <div>
+          <span class="sla-badge sla-warning">{{if .Verify.Unavailable}}Layanan Sedang Sibuk{{else}}Sertifikat Tidak Ditemukan{{end}}</span>
+          <h3>Kode <code>{{.Verify.Code}}</code> belum tervalidasi</h3>
+          <p>{{.Verify.Message}}</p>
+        </div>
+      </div>
+      <ul class="cert-check-list">
+        <li>Pastikan penulisan kode verifikasi persis sama (huruf besar, angka, dan tanda hubung).</li>
+        <li>Pastikan pada pengaturan aktivitas <strong>Custom Certificate</strong> di Moodle, opsi <em>Allow anyone to verify a certificate</em> (<code>verifyany</code>) telah diaktifkan.</li>
+        <li>Pastikan peserta telah memenuhi seluruh kriteria <strong>Course Completion</strong> sehingga sertifikat benar-benar diterbitkan di Moodle.</li>
+      </ul>
+    </div>
+    {{end}}
+  {{end}}
+</section>
+
+<section class="panel" aria-labelledby="cert-workflow-t">
+  <div class="section-head">
+    <div>
+      <h2 id="cert-workflow-t">Alur Pembuatan, Penerbitan &amp; Cetak Sertifikat (Moodle mod_customcert)</h2>
+      <p class="subtle">Sesuai arsitektur kanonis Teman Belajar, desain templat, syarat kelulusan, dan penerbitan PDF sertifikat dikelola secara otoritatif di Moodle LMS, lalu disinkronkan otomatis ke Transkrip &amp; Verifikasi Publik Portal.</p>
+    </div>
+  </div>
+  <div class="cert-steps-grid">
+    <article class="cert-step-card">
+      <span class="cert-step-num">01</span>
+      <h3>Desain Templat Sertifikat</h3>
+      <p class="subtle">Susun tata letak latar belakang, logo instansi, tanda tangan elektronik, nama peserta, nama pelatihan, tanggal terbit, dan elemen <strong>Code / QR Code</strong> pada menu <em>Manage Templates</em> di Moodle.</p>
+    </article>
+    <article class="cert-step-card">
+      <span class="cert-step-num">02</span>
+      <h3>Pasang di Kursus &amp; Kunci Akses</h3>
+      <p class="subtle">Tambahkan aktivitas <strong>Custom Certificate</strong> pada kursus Moodle lalu pasang <em>Restrict Access</em> agar peserta hanya dapat membuka &amp; mencetak sertifikat setelah lulus Post-Test &amp; menyelesaikan modul wajib.</p>
+    </article>
+    <article class="cert-step-card">
+      <span class="cert-step-num">03</span>
+      <h3>Aktifkan Verifikasi Publik</h3>
+      <p class="subtle">Aktifkan opsi <strong>Allow anyone to verify a certificate</strong> pada pengaturan aktivitas sertifikat agar kode unik sertifikat dapat divalidasi secara terbuka di halaman <code>/certificates/verify</code>.</p>
+    </article>
+    <article class="cert-step-card">
+      <span class="cert-step-num">04</span>
+      <h3>Unduh PDF &amp; Cek Keaslian</h3>
+      <p class="subtle">Peserta mengunduh PDF langsung dari <strong>Koleksi Saya</strong> atau <strong>Transkrip &amp; Sertifikat</strong>, sementara instansi &amp; publik memvalidasi keasliannya secara instan di Portal.</p>
+    </article>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="cert-courses-t" data-table data-export-name="kursus-sertifikat-moodle">
+  <div class="section-head">
+    <div>
+      <h2 id="cert-courses-t">Daftar Kursus Moodle &amp; Akses Pengelolaan Sertifikat ({{len .Courses}})</h2>
+      <p class="subtle">Buka kursus di Moodle LMS untuk menambah aktivitas <code>mod_customcert</code>, mengatur desain sertifikat, atau meninjau daftar penerima sertifikat per kelas.</p>
+    </div>
+    {{if .MoodleTemplateURL}}<a class="button" href="{{.MoodleTemplateURL}}" target="_blank" rel="noopener noreferrer">Buka Pustaka Templat Moodle →</a>{{end}}
+  </div>
+  {{if .MoodleWarning}}<p class="empty" role="alert">{{.MoodleWarning}}</p>{{end}}
+  {{if .Courses}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Kursus<input class="table-search-input" type="search" data-table-search placeholder="Nama kursus, kode, kategori…"></label>
+    <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel kursus Moodle penerbit sertifikat">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Kursus Moodle <button type="button" data-sort="0" hidden>↕</button></th>
+          <th scope="col">Kode <button type="button" data-sort="1" hidden>↕</button></th>
+          <th scope="col">Kategori <button type="button" data-sort="2" hidden>↕</button></th>
+          <th scope="col">Status</th>
+          <th scope="col" data-no-export>Kelola Sertifikat</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Courses}}
+        <tr data-item="{{.ID}}" data-status="{{if .Visible}}aktif{{else}}tersembunyi{{end}}">
+          <th scope="row" data-sort-value="{{.FullName}}">{{.FullName}}</th>
+          <td><code>{{.ShortName}}</code></td>
+          <td>{{if .Category}}{{.Category}}{{else}}Umum{{end}}</td>
+          <td><span class="status-pill{{if .Visible}} accent-pill{{end}}">{{if .Visible}}Aktif{{else}}Tersembunyi{{end}}</span></td>
+          <td>
+            <div class="row-actions">
+              {{if .MoodleURL}}<a class="button button-quiet" href="{{.MoodleURL}}" target="_blank" rel="noopener noreferrer">Kelola di Moodle</a>{{else}}<span class="subtle">ID Kursus #{{.ID}}</span>{{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Kursus tidak ditemukan.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada kursus Moodle aktif yang terdeteksi. Pastikan layanan Moodle LMS terhubung pada halaman <a href="/admin/integration-health">Kesehatan Integrasi</a>.</p>
+  {{end}}
+</section>
+
+<section class="panel" aria-labelledby="cert-audit-t" data-table data-export-name="riwayat-verifikasi-sertifikat">
+  <div class="section-head">
+    <div>
+      <h2 id="cert-audit-t">Riwayat Log Verifikasi Sertifikat &amp; Akses Transkrip ({{len .AuditRows}})</h2>
+      <p class="subtle">Data langsung dari Audit Center untuk memantau setiap upaya pengecekan keaslian sertifikat dan pencetakan transkrip.</p>
+    </div>
+    <a class="button button-quiet" href="/admin/audit?module=verification">Buka Filter Penuh di Jejak Audit →</a>
+  </div>
+  {{if .AuditRows}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Kode / Aksi<input class="table-search-input" type="search" data-table-search placeholder="Kode sertifikat, aksi, IP…"></label>
+    <label>Hasil<select data-table-status data-select2 data-placeholder="Semua hasil"><option value="">Semua hasil</option><option value="SUCCESS">SUCCESS (Sah)</option><option value="NOT_FOUND">NOT_FOUND (Tidak Ditemukan)</option><option value="INVALID_INPUT">INVALID_INPUT</option><option value="ERROR">ERROR</option></select></label>
+    <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel riwayat verifikasi sertifikat">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Waktu (WIB) <button type="button" data-sort="0" hidden>↕</button></th>
+          <th scope="col">Aktivitas <button type="button" data-sort="1" hidden>↕</button></th>
+          <th scope="col">Kode / Target <button type="button" data-sort="2" hidden>↕</button></th>
+          <th scope="col">IP Tersamarkan</th>
+          <th scope="col">Hasil <button type="button" data-sort="4" hidden>↕</button></th>
+          <th scope="col" data-no-export>Tindakan</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .AuditRows}}
+        <tr data-item="{{.ID}}" data-status="{{.Result}}">
+          <td data-sort-value="{{.OccurredAt}}"><time datetime="{{.OccurredAt}}">{{timeLabel .OccurredAt}}</time></td>
+          <th scope="row">{{.ActionLabel}}<div class="subtle"><code>{{.Action}}</code></div></th>
+          <td>{{if .TargetID}}<code>{{.TargetID}}</code>{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td>{{if .IPMasked}}<code>{{.IPMasked}}</code>{{else}}<span class="subtle">—</span>{{end}}</td>
+          <td><span class="sla-badge sla-{{.ResultTone}}">{{.Result}}</span></td>
+          <td>
+            <div class="row-actions">
+              {{if .VerifyHref}}<a class="button button-quiet" href="{{.VerifyHref}}">Cek Ulang</a>{{else}}<span class="subtle">—</span>{{end}}
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Log tidak ditemukan untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada riwayat verifikasi sertifikat yang tercatat. Gunakan formulir <strong>Validasi &amp; Cetak Bukti Keaslian Sertifikat</strong> di atas untuk menguji pengecekan kode.</p>
+  {{end}}
+</section>
+
+{{if .MyCertificates}}
+<section class="panel" aria-labelledby="admin-my-certs-t">
+  <div class="section-head">
+    <div>
+      <h2 id="admin-my-certs-t">Sertifikat Resmi Akun Anda ({{len .MyCertificates}})</h2>
+      <p class="subtle">Sertifikat kelulusan yang tercatat pada akun Moodle Anda.</p>
+    </div>
+  </div>
+  <div class="card-grid quick-service-grid">
+    {{range .MyCertificates}}
+    <article class="card">
+      <div class="card-meta-row">
+        <span class="status-pill accent-pill">Sertifikat Sah</span>
+        {{if .PublicVerification}}<span class="meta-chip">Verifikasi Publik</span>{{else}}<span class="meta-chip">Privat</span>{{end}}
+      </div>
+      <h3>{{.CertificateName}}</h3>
+      <p>{{.CourseName}}</p>
+      <p class="subtle">Kode: <code>{{.Code}}</code>{{if .IssuedLabel}} · {{.IssuedLabel}}{{end}}</p>
+      <div class="row-actions">
+        {{if .DownloadURL}}<a class="button button-primary" href="{{.DownloadURL}}" target="_blank" rel="noopener noreferrer">Unduh PDF Resmi</a>{{end}}
+        <a class="button button-quiet" href="/admin/certificates?code={{urlquery .Code}}">Validasi</a>
+      </div>
+    </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}
+{{end}}

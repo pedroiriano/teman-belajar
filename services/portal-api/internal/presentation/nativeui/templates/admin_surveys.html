@@ -1,0 +1,62 @@
+{{define "content"}}
+{{with .AdminSurveys}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Evaluasi Pascapelatihan · Kirkpatrick Level 1</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <a class="button button-primary" href="/admin/mentors">Mentor &amp; Feedback Mentor</a>
+    <a class="button" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan Skor Survei">
+  <div class="kpi-card"><div class="kpi-top"><span>Total Responden</span></div><strong>{{.Summary.TotalResponses}}</strong><small>Survei masuk</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Kualitas Materi</span></div><strong>{{jpFmt .Summary.AvgMaterial}} / 5</strong><small>Skala Likert 1–5</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Penyelenggaraan</span></div><strong>{{jpFmt .Summary.AvgDelivery}} / 5</strong><small>Fasilitasi &amp; alur</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Dampak Kerja &amp; NPS</span></div><strong>{{jpFmt .Summary.AvgImpact}} / 5</strong><small>NPS rata-rata: {{jpFmt .Summary.AvgNPS}}/10</small></div>
+</section>
+
+<section class="panel section" aria-labelledby="surveys-table-title">
+  <h2 id="surveys-table-title">Respon Survei Digital Pascapelatihan ({{len .Surveys}})</h2>
+  {{if .Surveys}}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel survei pascapelatihan">
+    <table>
+      <thead><tr>
+        <th scope="col">Tanggal</th>
+        <th scope="col">Program Pelatihan</th>
+        <th scope="col">Peserta</th>
+        <th scope="col">Materi</th>
+        <th scope="col">Penyelenggaraan</th>
+        <th scope="col">Fasilitas</th>
+        <th scope="col">Dampak</th>
+        <th scope="col">NPS</th>
+        <th scope="col">Komentar &amp; Saran</th>
+      </tr></thead>
+      <tbody>
+        {{range .Surveys}}
+        <tr>
+          <td>{{dateLabel .UpdatedAt}}</td>
+          <th scope="row">{{if .ProgramTitle}}{{.ProgramTitle}}{{else}}<code>{{.ProgramSlug}}</code>{{end}}</th>
+          <td>{{.UserName}}</td>
+          <td>{{.MaterialScore}}/5</td>
+          <td>{{.DeliveryScore}}/5</td>
+          <td>{{.FacilityScore}}/5</td>
+          <td>{{.ImpactScore}}/5</td>
+          <td><span class="status-pill accent-pill">{{.NPSScore}}/10</span></td>
+          <td>{{if .Comments}}<p>{{.Comments}}</p>{{end}}{{if .Suggestions}}<p class="subtle">Saran: {{.Suggestions}}</p>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada responden survei digital pascapelatihan. Peserta dapat mengisi survei langsung pada halaman detail Pelatihan Penuh.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

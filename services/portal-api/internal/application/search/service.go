@@ -101,7 +101,17 @@ func invalid(field, message string) error {
 
 func knownContentType(value domainsearch.ContentType) bool {
 	switch value {
-	case domainsearch.ContentTypeCourse, domainsearch.ContentTypeKnowledge, domainsearch.ContentTypeNews, domainsearch.ContentTypeAnnouncement, domainsearch.ContentTypeFAQ, domainsearch.ContentTypeMicrolearning:
+	case domainsearch.ContentTypeCourse,
+		domainsearch.ContentTypeKnowledge,
+		domainsearch.ContentTypeNews,
+		domainsearch.ContentTypeAnnouncement,
+		domainsearch.ContentTypeFAQ,
+		domainsearch.ContentTypeMicrolearning,
+		domainsearch.ContentTypeTrainingProgram,
+		domainsearch.ContentTypeLearningPath,
+		domainsearch.ContentTypeLearningJourney,
+		domainsearch.ContentTypeWebinar,
+		domainsearch.ContentTypeMediaCollection:
 		return true
 	default:
 		return false

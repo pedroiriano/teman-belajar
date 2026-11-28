@@ -1,4 +1,4 @@
-﻿package webinar
+package webinar
 
 import (
 	"context"
@@ -10,9 +10,10 @@ import (
 )
 
 type repoStub struct {
-	session Session
-	err     error
-	calls   int
+	session   Session
+	err       error
+	calls     int
+	attendees []Attendee
 }
 
 func (r *repoStub) List(context.Context, Filter, string) (Page, error) { return Page{}, r.err }
@@ -20,7 +21,10 @@ func (r *repoStub) GetByID(context.Context, int, string) (Session, error) { retu
 func (r *repoStub) Create(context.Context, CreateWebinarInput, string) (Session, error) {
 	return r.session, r.err
 }
-func (r *repoStub) Update(context.Context, int, UpdateWebinarInput, string) (Session, error) {
+func (r *repoStub) Update(_ context.Context, _ int, input UpdateWebinarInput, _ string) (Session, error) {
+	if input.RecordingURL != nil {
+		r.session.RecordingURL = *input.RecordingURL
+	}
 	return r.session, r.err
 }
 func (r *repoStub) Delete(context.Context, int, string) error { return r.err }
@@ -32,8 +36,14 @@ func (r *repoStub) Cancel(context.Context, int, Identity, string) (Session, erro
 	r.calls++
 	return r.session, r.err
 }
-func (r *repoStub) ListAttendees(context.Context, int) ([]Attendee, error) { return nil, r.err }
+func (r *repoStub) ListAttendees(context.Context, int) ([]Attendee, error) {
+	if r.attendees != nil {
+		return r.attendees, r.err
+	}
+	return nil, r.err
+}
 func (r *repoStub) UpdateAttendance(context.Context, int, string, string) error { return r.err }
+
 
 type reminderStub struct {
 	deliveries []notification.Delivery
@@ -112,3 +122,50 @@ func TestCancelRemovesBothFutureReminders(t *testing.T) {
 		t.Fatalf("unexpected event ids: %#v", reminders.cancelled)
 	}
 }
+
+func TestUpdateWebinarRecordingBroadcastsNotification(t *testing.T) {
+	now := time.Date(2026, 8, 27, 7, 0, 0, 0, time.UTC)
+	repo := &repoStub{
+		session: Session{
+			ID:           41,
+			Title:        "Advanced Architecture Live",
+			RecordingURL: "",
+		},
+		attendees: []Attendee{
+			{UserID: "user-1", UserName: "Budi", UserEmail: "budi@example.com"},
+			{UserID: "user-2", UserName: "Siti", UserEmail: "siti@example.com"},
+		},
+	}
+	reminders := &reminderStub{}
+	service := NewService(repo, reminders)
+	service.now = func() time.Time { return now }
+
+	newURL := "https://stream.temanbelajar.id/recordings/rec-41.mp4"
+	updated, err := service.Update(context.Background(), 41, UpdateWebinarInput{
+		RecordingURL: &newURL,
+	}, "admin-actor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.RecordingURL != newURL {
+		t.Fatalf("recording url not updated: %s", updated.RecordingURL)
+	}
+
+	// Must have delivered 2 notifications (one for each attendee)
+	if len(reminders.deliveries) != 2 {
+		t.Fatalf("expected 2 notification deliveries, got %d", len(reminders.deliveries))
+	}
+	for i, d := range reminders.deliveries {
+		expectedUser := repo.attendees[i].UserID
+		if d.UserSubject != expectedUser {
+			t.Fatalf("expected user %s, got %s", expectedUser, d.UserSubject)
+		}
+		if d.Title != "Rekaman Webinar Tersedia" {
+			t.Fatalf("unexpected title: %s", d.Title)
+		}
+		if d.DeepLink != "/webinars/41" {
+			t.Fatalf("unexpected deeplink: %s", d.DeepLink)
+		}
+	}
+}
+

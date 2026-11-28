@@ -35,6 +35,7 @@ type Session struct {
 	RecordingURL        string    `json:"recording_url,omitempty"`
 	AttendanceSeconds   int       `json:"attendance_seconds"`
 	AttendanceState     string    `json:"attendance_state"`
+	JPCredits           float64   `json:"jp_credits"`
 	Source              string    `json:"source"`
 	SyncedAt            time.Time `json:"synced_at"`
 }
@@ -71,6 +72,7 @@ type CreateWebinarInput struct {
 	RecordingURL  string    `json:"recording_url,omitempty"`
 	Provider      string    `json:"provider"`
 	CoverImageURL string    `json:"cover_image_url,omitempty"`
+	JPCredits     *float64  `json:"jp_credits,omitempty"`
 }
 
 type UpdateWebinarInput struct {
@@ -87,6 +89,7 @@ type UpdateWebinarInput struct {
 	RecordingURL  *string    `json:"recording_url,omitempty"`
 	Provider      *string    `json:"provider,omitempty"`
 	CoverImageURL *string    `json:"cover_image_url,omitempty"`
+	JPCredits     *float64   `json:"jp_credits,omitempty"`
 }
 
 type Attendee struct {

@@ -1,0 +1,655 @@
+{{define "content"}}
+{{with .AdminLearning}}
+{{$kind := .Kind}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Operasional Pembelajaran · LMS &amp; LXP Studio</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{if $.User}}
+      {{if eq $kind "training_programs"}}<button type="button" class="button button-primary" data-open-modal="modal-tp-create">+ Buat Pelatihan</button>
+      {{else if eq $kind "enrollments"}}<button type="button" class="button button-primary" data-open-modal="modal-enr-manual">+ Daftarkan Peserta Manual</button>
+      {{else if eq $kind "microlearning"}}<button type="button" class="button button-primary" data-open-modal="modal-micro-create">+ Buat Microlearning</button>
+      {{else if eq $kind "learning_paths"}}<button type="button" class="button button-primary" data-open-modal="modal-lp-create">+ Buat Jalur Belajar</button>
+      {{else if eq $kind "learning_journeys"}}<button type="button" class="button button-primary" data-open-modal="modal-lj-create">+ Buat Learning Journey</button>
+      {{else if eq $kind "webinars"}}<button type="button" class="button button-primary" data-open-modal="modal-web-create">+ Jadwalkan Webinar</button>
+      {{end}}
+    {{end}}
+    <a class="button" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="panel" aria-labelledby="learn-table-title" data-table data-module="{{.ModuleKey}}" data-export-name="admin-{{$kind}}">
+  <div class="section-head">
+    <div>
+      <h2 id="learn-table-title">Data Table {{$.Title}} ({{len .Rows}})</h2>
+      <p class="subtle">Pencarian, pengurutan, penyaringan status, aksi massal, dan ekspor CSV/JSON aktif.</p>
+    </div>
+  </div>
+  {{if .Rows}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Data<input class="table-search-input" type="search" data-table-search placeholder="Judul, peserta, surel…"></label>
+    <label>Status<select data-table-status data-select2 data-placeholder="Semua status"><option value="">Semua status</option><option value="draft">Draf</option><option value="in_review">Perlu ditinjau</option><option value="approved">Siap terbit</option><option value="published">Terbit</option><option value="pending">Menunggu</option><option value="document_review">Verifikasi Berkas</option><option value="substance_test">Tes Substansi</option><option value="waitlisted">Waiting List</option><option value="confirmed">Terkonfirmasi</option><option value="rejected">Ditolak</option><option value="scheduled">Terjadwal</option></select></label>
+    <label>Baris<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="selection-bar" data-selection hidden>
+    <span data-selected-count></span>
+    {{if and $.User (or (eq $kind "training_programs") (eq $kind "microlearning") (eq $kind "learning_paths"))}}
+    <form method="post" action="/admin/bulk-transition" class="bulk-action-bar" data-bulk-form>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="next" value="/admin/{{if eq $kind "training_programs"}}training-programs{{else if eq $kind "learning_paths"}}learning-paths{{else}}microlearning{{end}}">
+      <input type="hidden" name="items" data-bulk-items>
+      <select name="action" aria-label="Aksi massal"><option value="in_review">Ajukan Tinjau</option><option value="approve">Setujui</option><option value="publish">Terbitkan</option><option value="archive">Arsipkan</option></select>
+      <button type="submit" class="button button-primary">Eksekusi Massal</button>
+    </form>
+    {{end}}
+    <button type="button" class="button button-quiet" data-table-clear>Batal Pilih</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel data pembelajaran {{$kind}}">
+    <table>
+      <thead>
+        <tr>
+          <th class="check-cell" scope="col"><input type="checkbox" data-table-all aria-label="Pilih semua" hidden></th>
+          <th scope="col">Judul / Peserta <button type="button" data-sort="1" hidden>↕</button></th>
+          <th scope="col">Keterangan <button type="button" data-sort="2" hidden>↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden>↕</button></th>
+          <th scope="col">Tanggal <button type="button" data-sort="4" hidden>↕</button></th>
+          {{if $.User}}<th scope="col" data-no-export>Pengelolaan</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Rows}}
+        <tr data-item="{{.ID}}" data-module="{{$.AdminLearning.ModuleKey}}" data-status="{{.Status}}">
+          <td><input type="checkbox" data-row-check aria-label="Pilih {{.Title}}" hidden></td>
+          <th scope="row" data-sort-value="{{.Title}}">
+            {{.Title}}
+            {{if and (eq $kind "course_reviews") (gt .Rating 0)}} <span class="status-pill">★ {{.Rating}}/5</span>{{end}}
+            {{if eq $kind "training_programs"}}
+              <span class="status-pill jp-badge">{{jpFmt .JPCredits}} JP</span>
+              <span class="type-tag">{{if eq .JPChannel "nonklasikal"}}Nonklasikal{{else}}Klasikal{{end}}</span>
+            {{else if or (eq $kind "webinars") (eq $kind "learning_paths")}}
+              <span class="status-pill jp-badge">{{jpFmt .JPCredits}} JP</span>
+            {{else if eq $kind "microlearning"}}
+              {{if .HasJPCredits}}<span class="status-pill jp-badge">{{jpFmt .JPCredits}} JP</span>{{else}}<span class="type-tag">JP Otomatis ({{.Duration}} mnt)</span>{{end}}
+            {{end}}
+            {{if .Meta}}<div class="subtle">{{.Meta}}{{if and (eq $kind "course_reviews") .ProgramSlug}} · Program: <code>{{.ProgramSlug}}</code>{{end}}</div>{{end}}
+          </th>
+          <td>
+            {{.Subtitle}}
+            {{if and (eq $kind "webinars") (gt .Capacity 0)}}<div class="subtle">{{.RegisteredCount}}/{{.Capacity}} terdaftar</div>{{end}}
+            {{if eq $kind "enrollments"}}
+              <div class="subtle">
+                {{if gt .WaitlistPosition 0}}<span class="prereq-warn-pill">Waiting List #{{.WaitlistPosition}}</span> {{end}}
+                {{if .DocumentStatus}}Berkas: <strong>{{.DocumentStatus}}</strong>{{if .DocumentURL}} (<a href="{{.DocumentURL}}" target="_blank" rel="noopener noreferrer">{{if .DocumentFilename}}{{.DocumentFilename}}{{else}}Lihat{{end}}</a>){{end}}{{end}}
+                {{if .SubstanceScore}} · Tes Substansi: <strong>{{.SubstanceScore}}</strong>{{if .SubstancePassed}} ({{.SubstancePassed}}){{end}}{{end}}
+              </div>
+            {{end}}
+          </td>
+          <td><span class="status-pill">{{.StatusText}}</span></td>
+          <td data-sort-value="{{.UpdatedAt}}"><time datetime="{{.UpdatedAt}}">{{dateLabel .UpdatedAt}}</time></td>
+          {{if $.User}}
+          <td>
+            <div class="row-actions">
+            {{if eq $kind "training_programs"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-tp-edit" data-form-action="/admin/training-programs/{{.ID}}/update" data-fetch-detail="/admin/api/training-programs/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "summary" .Subtitle "description" .Body "audience" .Audience "eligibility_text" .EligibilityText "category" .Category "level" .Level "academy_name" .AcademyName "organizer_name" .OrganizerName "program_year" .ProgramYear "location_name" .LocationName "delivery_mode" .DeliveryMode "prerequisite_program_slugs" .PrerequisiteSlugs "tags" .Tags "jp_credits" .JPCreditsInput "jp_channel" .JPChannel "expected_version" .Version)}}">Ubah</button>
+              <form method="post" action="/admin/training-programs/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status pelatihan"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "enrollments"}}
+              <button type="button" class="button button-quiet" data-open-enr-progress="{{.ID}}" data-enr-title="{{.Title}}">Progres Moodle</button>
+              {{if eq .Status "waitlisted"}}
+              <form method="post" action="/admin/enrollments/{{.ID}}/promote-waitlist" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="button button-primary">Promosikan WL</button>
+              </form>
+              {{end}}
+              {{if or (eq .Status "pending") (eq .Status "document_review") (eq .Status "substance_test") (eq .Status "applied") (eq .Status "waitlisted") (eq .Status "")}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-enr-doc" data-form-action="/admin/enrollments/{{.ID}}/verify-document" data-modal-title="Verifikasi Berkas: {{.Title}}">Berkas</button>
+              <button type="button" class="button button-quiet" data-open-modal="modal-enr-substance" data-form-action="/admin/enrollments/{{.ID}}/substance-test" data-modal-title="Tes Substansi: {{.Title}}">Tes Substansi</button>
+              {{end}}
+              {{if or (eq .Status "pending") (eq .Status "document_review") (eq .Status "substance_test") (eq .Status "applied") (eq .Status "")}}
+              <form method="post" action="/admin/enrollments/{{.ID}}/confirm" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="button button-primary">Konfirmasi</button>
+              </form>
+              <button type="button" class="button button-quiet" data-open-modal="modal-enr-reject" data-form-action="/admin/enrollments/{{.ID}}/reject" data-modal-title="Tolak Pendaftaran {{.Title}}?">Tolak</button>
+              {{end}}
+            {{else if eq $kind "course_reviews"}}
+              <form method="post" action="/admin/course-reviews/{{.ID}}/status" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status moderasi ulasan"><option value="published" {{if eq .Status "published"}}selected{{end}}>Tayangkan</option><option value="hidden" {{if eq .Status "hidden"}}selected{{end}}>Sembunyikan</option><option value="flagged" {{if eq .Status "flagged"}}selected{{end}}>Tandai</option></select>
+                <button type="submit" class="button button-quiet">Simpan</button>
+              </form>
+            {{else if eq $kind "microlearning"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-micro-edit" data-form-action="/admin/microlearning/{{.ID}}/update" data-fetch-detail="/admin/api/microlearning/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "summary" .Subtitle "body" .Body "format" .Format "duration_minutes" .Duration "jp_credits" .JPCreditsInput "video_url" .VideoURL "featured_media_id" .FeaturedMediaID "expected_version" .Version)}}">Ubah</button>
+              <form method="post" action="/admin/microlearning/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status microlearning"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "learning_paths"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-lp-edit" data-form-action="/admin/learning-paths/{{.ID}}/update" data-fetch-detail="/admin/api/learning-paths/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "summary" .Subtitle "description" .Body "jp_credits" .JPCreditsInput "jp_mode" .JPMode "expected_version" .Version)}}">Ubah</button>
+              {{if eq .Status "published"}}
+              <form method="post" action="/admin/learning-paths/{{.ID}}/revisions" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <input type="hidden" name="expected_version" value="{{.Version}}">
+                <button type="submit" class="button button-quiet">Revisi Draf</button>
+              </form>
+              {{end}}
+              <form method="post" action="/admin/learning-paths/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status jalur belajar"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "learning_journeys"}}
+              <button type="button" class="button button-quiet" data-open-modal="modal-lj-edit" data-form-action="/admin/learning-journeys/{{.ID}}/update" data-prefill="{{toJSON (dict "title" .Title "slug" .Slug "summary" .Subtitle "description" .Body "academy_name" .AcademyName "expected_version" .Version)}}">Ubah</button>
+              <form method="post" action="/admin/learning-journeys/{{.ID}}/transition" class="inline-action-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <select name="status" aria-label="Status learning journey"><option value="draft" {{if eq .Status "draft"}}selected{{end}}>Draf</option><option value="in_review" {{if eq .Status "in_review"}}selected{{end}}>Tinjau</option><option value="approved" {{if eq .Status "approved"}}selected{{end}}>Setujui</option><option value="published" {{if eq .Status "published"}}selected{{end}}>Terbitkan</option><option value="archived" {{if eq .Status "archived"}}selected{{end}}>Arsipkan</option></select>
+                <button type="submit" class="button button-quiet">Status</button>
+              </form>
+            {{else if eq $kind "webinars"}}
+              <button type="button" class="button button-quiet" data-open-attendance="{{.ID}}" data-webinar-title="{{.Title}}">Peserta &amp; Absensi</button>
+              <button type="button" class="button button-quiet" data-open-modal="modal-web-edit" data-form-action="/admin/webinars/{{.ID}}/update" data-fetch-detail="/admin/api/webinars/{{.ID}}" data-prefill="{{toJSON (dict "title" .Title "summary" .Subtitle "description" .Body "speaker" .Speaker "capacity" .Capacity "jp_credits" .JPCreditsInput "join_url" .JoinURL "recording_url" .RecordingURL "provider" .Provider "cover_image_url" .CoverImageURL "status" .Status)}}">Ubah</button>
+              <button type="button" class="button button-quiet" data-open-modal="admin-confirm-modal" data-form-action="/admin/webinars/{{.ID}}/delete" data-modal-title="Hapus Jadwal Webinar?" data-modal-message="Webinar '{{.Title}}' akan dihapus dari kalender sesi live.">Hapus</button>
+            {{end}}
+            </div>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Data tidak ditemukan untuk filter ini.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada data pada modul ini. Gunakan tombol tambah di kanan atas untuk membuat item baru.</p>
+  {{end}}
+</section>
+{{template "pager" $}}
+
+{{/* === MODALS FOR ALL LEARNING MODULES === */}}
+{{if $.User}}
+  {{if eq $kind "training_programs"}}
+  <dialog id="modal-tp-create" class="tb-modal" aria-labelledby="tp-c-t">
+    <div class="tb-modal-head"><h2 id="tp-c-t">Buat Program Pelatihan Penuh (Kurikulum Moodle &amp; Gelombang)</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/training-programs" class="admin-form-grid" data-autosave="tp-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf tersimpan otomatis.</span></div>
+        <div class="form-two-col">
+          <label>Judul Program *<input type="text" name="title" required minlength="5" placeholder="Contoh: Pelatihan Arsitektur SPBE Terpadu"></label>
+          <label>Slug (opsional)<input type="text" name="slug"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="form-three-col">
+          <label>Sasaran Peserta<input type="text" name="audience" value="ASN &amp; Pegawai Instansi"></label>
+          <label>Kategori<input type="text" name="category" placeholder="Tata Kelola SPBE"></label>
+          <label>Tingkat<select name="level" data-select2><option value="Pemula">Pemula / Dasar</option><option value="Menengah" selected>Menengah</option><option value="Mahir">Mahir / Lanjutan</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (0–200)<input type="number" name="jp_credits" min="0" max="200" step="0.25" value="8"></label>
+          <label>Jalur Pengembangan JP<select name="jp_channel"><option value="klasikal" selected>Klasikal (Pelatihan Formal)</option><option value="nonklasikal">Nonklasikal</option></select></label>
+        </div>
+        <div class="form-three-col">
+          <label>Akademi<input type="text" name="academy_name" placeholder="Contoh: Akademi Pemerintahan Digital (SPBE)"></label>
+          <label>Penyelenggara<input type="text" name="organizer_name" placeholder="Contoh: Diskominfo Kota Depok"></label>
+          <label>Tahun Pelatihan<input type="number" name="program_year" min="2000" max="2100" value="2026"></label>
+        </div>
+        <div class="form-three-col">
+          <label>Lokasi Pelatihan<input type="text" name="location_name" value="Daring / Nasional" placeholder="Daring / Balai Kota Depok"></label>
+          <label>Metode Pelatihan<select name="delivery_mode"><option value="online" selected>Online</option><option value="offline">Offline</option><option value="hybrid">Online &amp; Offline</option></select></label>
+          <label>Slug Pelatihan Prasyarat (koma)<input type="text" name="prerequisite_program_slugs" placeholder="slug-pelatihan-dasar"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Persyaratan / Eligibilitas Peserta<input type="text" name="eligibility_text" placeholder="Contoh: Terbuka bagi ASN aktif &amp; pengelola layanan"></label>
+          <label>Tag Topik (pisahkan koma)<input type="text" name="tags" placeholder="spbe, audit, tata-kelola"></label>
+        </div>
+        <fieldset class="wizard-step builder-section" data-tp-builder>
+          <legend>Kurikulum Kursus Moodle &amp; Gelombang Jadwal</legend>
+          <input type="hidden" name="courses_json" value="[]">
+          <input type="hidden" name="cohorts_json" value="[]">
+          <div class="section-head">
+            <span class="subtle">Pilih kursus formal dari Moodle LMS lalu tambahkan jadwal gelombang (WIB).</span>
+            <span class="status-pill" data-tp-summary>0 Kursus Moodle · 0 Gelombang</span>
+          </div>
+          <label>Cari &amp; Pilih Kursus Moodle
+            <input type="search" data-tp-course-search placeholder="Cari nama atau kode kursus Moodle…">
+          </label>
+          <div class="picker-list" data-tp-course-options></div>
+          <p class="builder-subhead">Kurikulum Kursus Terpilih</p>
+          <div class="builder-list" data-tp-selected-courses></div>
+          <div class="section-head">
+            <p class="builder-subhead">Gelombang Jadwal &amp; Kuota (WIB)</p>
+            <button type="button" class="button button-quiet" data-tp-add-cohort>+ Tambah Gelombang</button>
+          </div>
+          <div class="builder-list" data-tp-cohorts></div>
+        </fieldset>
+        <div class="editor-field" role="group" aria-labelledby="tp-c-desc-lbl"><span class="field-label" id="tp-c-desc-lbl">Deskripsi &amp; Silabus (Masterpiece Editor) *</span><div data-masterpiece-editor><textarea name="description" rows="6" required minlength="20" aria-labelledby="tp-c-desc-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Program Pelatihan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-tp-edit" class="tb-modal" aria-labelledby="tp-e-t">
+    <div class="tb-modal-head"><h2 id="tp-e-t">Ubah Program Pelatihan (Kurikulum &amp; Gelombang)</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-two-col">
+          <label>Judul Program *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug<input type="text" name="slug"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="form-three-col">
+          <label>Sasaran<input type="text" name="audience"></label>
+          <label>Kategori<input type="text" name="category"></label>
+          <label>Tingkat<select name="level"><option value="Pemula">Pemula / Dasar</option><option value="Menengah">Menengah</option><option value="Mahir">Mahir / Lanjutan</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (0–200)<input type="number" name="jp_credits" min="0" max="200" step="0.25" value="8"></label>
+          <label>Jalur Pengembangan JP<select name="jp_channel"><option value="klasikal">Klasikal (Pelatihan Formal)</option><option value="nonklasikal">Nonklasikal</option></select></label>
+        </div>
+        <div class="form-three-col">
+          <label>Akademi<input type="text" name="academy_name"></label>
+          <label>Penyelenggara<input type="text" name="organizer_name"></label>
+          <label>Tahun Pelatihan<input type="number" name="program_year" min="2000" max="2100" value="2026"></label>
+        </div>
+        <div class="form-three-col">
+          <label>Lokasi Pelatihan<input type="text" name="location_name"></label>
+          <label>Metode Pelatihan<select name="delivery_mode"><option value="online">Online</option><option value="offline">Offline</option><option value="hybrid">Online &amp; Offline</option></select></label>
+          <label>Slug Pelatihan Prasyarat (koma)<input type="text" name="prerequisite_program_slugs" placeholder="slug-pelatihan-dasar"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Persyaratan / Eligibilitas Peserta<input type="text" name="eligibility_text"></label>
+          <label>Tag Topik (pisahkan koma)<input type="text" name="tags"></label>
+        </div>
+        <fieldset class="wizard-step builder-section" data-tp-builder>
+          <legend>Kurikulum Kursus Moodle &amp; Gelombang Jadwal</legend>
+          <input type="hidden" name="courses_json" value="[]">
+          <input type="hidden" name="cohorts_json" value="[]">
+          <div class="section-head">
+            <span class="subtle">Kelola daftar kursus formal Moodle &amp; gelombang jadwal program ini.</span>
+            <span class="status-pill" data-tp-summary>0 Kursus Moodle · 0 Gelombang</span>
+          </div>
+          <label>Cari &amp; Tambah Kursus Moodle
+            <input type="search" data-tp-course-search placeholder="Cari nama atau kode kursus Moodle…">
+          </label>
+          <div class="picker-list" data-tp-course-options></div>
+          <p class="builder-subhead">Kurikulum Kursus Terpilih</p>
+          <div class="builder-list" data-tp-selected-courses></div>
+          <div class="section-head">
+            <p class="builder-subhead">Gelombang Jadwal &amp; Kuota (WIB)</p>
+            <button type="button" class="button button-quiet" data-tp-add-cohort>+ Tambah Gelombang</button>
+          </div>
+          <div class="builder-list" data-tp-cohorts></div>
+        </fieldset>
+        <div class="editor-field" role="group" aria-labelledby="tp-e-desc-lbl"><span class="field-label" id="tp-e-desc-lbl">Deskripsi *</span><div data-masterpiece-editor><textarea name="description" rows="6" required minlength="20" aria-labelledby="tp-e-desc-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "enrollments"}}
+  <dialog id="modal-enr-manual" class="tb-modal" aria-labelledby="enr-m-t">
+    <div class="tb-modal-head"><h2 id="enr-m-t">Daftarkan Peserta Secara Manual</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/enrollments/manual" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="form-three-col">
+          <label>Nama Peserta *<input type="text" name="user_name" required></label>
+          <label>Surel Peserta *<input type="email" name="user_email" required></label>
+          <label>ID Akun / Subject (opsional)<input type="text" name="user_subject" placeholder="UUID Keycloak (default: surel)"></label>
+        </div>
+        {{if .ProgramOptions}}
+        <div class="form-two-col">
+          <label>Program Pelatihan *
+            <select name="program_slug" required data-enr-program-select>
+              <option value="">— Pilih Program Pelatihan —</option>
+              {{range .ProgramOptions}}<option value="{{.Slug}}" data-cohorts="{{toJSON .Cohorts}}">{{.Title}} ({{.Slug}})</option>{{end}}
+            </select>
+          </label>
+          <label>Gelombang (Cohort) *
+            <select name="cohort_id" required data-enr-cohort-select>
+              <option value="">— Pilih program terlebih dahulu —</option>
+            </select>
+          </label>
+        </div>
+        {{else}}
+        <div class="form-two-col">
+          <label>Slug Program Pelatihan *<input type="text" name="program_slug" required placeholder="contoh: tata-kelola-spbe"></label>
+          <label>ID Gelombang (Cohort ID) *<input type="text" name="cohort_id" required></label>
+        </div>
+        {{end}}
+        <div class="form-two-col">
+          <label>Alasan Penugasan Manual *<input type="text" name="override_reason" required minlength="10" value="Penugasan resmi unit kerja"></label>
+          <label>Catatan Tambahan (opsional)<input type="text" name="notes" placeholder="Nomor surat tugas / unit kerja"></label>
+        </div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Daftarkan Peserta</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-enr-reject" class="tb-modal" aria-labelledby="enr-r-t">
+    <div class="tb-modal-head"><h2 id="enr-r-t" data-modal-title-text>Tolak Pendaftaran Peserta</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <label>Alasan Penolakan *<textarea name="reason" rows="3" required minlength="5" placeholder="Jelaskan alasan penolakan agar peserta dapat mendaftar ulang pada gelombang berikutnya."></textarea></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Konfirmasi Tolak</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-enr-doc" class="tb-modal" aria-labelledby="enr-d-t">
+    <div class="tb-modal-head"><h2 id="enr-d-t" data-modal-title-text>Verifikasi Berkas Persyaratan</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <label>Keputusan Verifikasi Berkas *
+          <select name="decision" required>
+            <option value="verified">Berkas Lengkap &amp; Terverifikasi</option>
+            <option value="rejected">Berkas Ditolak / Perlu Perbaikan</option>
+          </select>
+        </label>
+        <label>Catatan Verifikator<textarea name="notes" rows="3" maxlength="500" placeholder="Catatan hasil pemeriksaan dokumen persyaratan…"></textarea></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Verifikasi</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-enr-substance" class="tb-modal" aria-labelledby="enr-s-t">
+    <div class="tb-modal-head"><h2 id="enr-s-t" data-modal-title-text>Input Hasil Tes Substansi</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="form-two-col">
+          <label>Nilai Tes Substansi (0–100) *<input type="number" name="score" min="0" max="100" step="0.5" value="80" required></label>
+          <label>Status Kelulusan *
+            <select name="passed" required>
+              <option value="true" selected>Lulus Tes Substansi</option>
+              <option value="false">Belum Lulus</option>
+            </select>
+          </label>
+        </div>
+        <label>Catatan Penguji<textarea name="notes" rows="2" maxlength="500" placeholder="Keterangan hasil seleksi substansi…"></textarea></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Nilai Tes</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "microlearning"}}
+  <dialog id="modal-micro-create" class="tb-modal" aria-labelledby="mic-c-t">
+    <div class="tb-modal-head"><h2 id="mic-c-t">Buat Modul Pembelajaran Singkat</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/microlearning" class="admin-form-grid" data-autosave="micro-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf tersimpan otomatis.</span></div>
+        <div class="form-two-col">
+          <label>Judul Modul *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug (opsional)<input type="text" name="slug"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Format<select name="format" data-select2><option value="article" selected>Artikel Praktis</option><option value="video">Video Singkat</option><option value="quick">Panduan Cepat (Quick)</option></select></label>
+          <label>Durasi (Menit) *<input type="number" name="duration_minutes" min="3" max="15" value="10" required></label>
+        </div>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (opsional, 0–40)<input type="number" name="jp_credits" min="0" max="40" step="0.25" placeholder="Kosong = otomatis dari durasi"></label>
+          <label>URL Video (opsional)<input type="url" name="video_url" placeholder="https://…"></label>
+        </div>
+        <div class="media-field-box" data-media-field="id" data-media-filter="image">
+          <label>Gambar Sampul (Pilih dari Pustaka Media atau Unggah Langsung)<input type="text" name="featured_media_id" placeholder="Opsional — pilih gambar dari Pustaka Media atau unggah langsung"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Judul SEO (opsional)<input type="text" name="seo_title"></label>
+          <label>Deskripsi SEO (opsional)<input type="text" name="seo_description"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="editor-field" role="group" aria-labelledby="micro-c-body-lbl"><span class="field-label" id="micro-c-body-lbl">Isi Materi (Masterpiece Editor) *</span><div data-masterpiece-editor><textarea name="body" rows="8" required minlength="20" aria-labelledby="micro-c-body-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Modul</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-micro-edit" class="tb-modal" aria-labelledby="mic-e-t">
+    <div class="tb-modal-head"><h2 id="mic-e-t">Ubah Modul Pembelajaran Singkat</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-two-col">
+          <label>Judul Modul *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug<input type="text" name="slug"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Format<select name="format"><option value="article">Artikel Praktis</option><option value="video">Video Singkat</option><option value="quick">Panduan Cepat (Quick)</option></select></label>
+          <label>Durasi (Menit) *<input type="number" name="duration_minutes" min="3" max="15" value="10" required></label>
+        </div>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (opsional, 0–40)<input type="number" name="jp_credits" min="0" max="40" step="0.25" placeholder="Kosong = otomatis dari durasi"></label>
+          <label>URL Video<input type="url" name="video_url" placeholder="https://…"></label>
+        </div>
+        <div class="media-field-box" data-media-field="id" data-media-filter="image">
+          <label>Gambar Sampul (Pilih dari Pustaka Media atau Unggah Langsung)<input type="text" name="featured_media_id" placeholder="Opsional — pilih gambar dari Pustaka Media atau unggah langsung"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Judul SEO<input type="text" name="seo_title"></label>
+          <label>Deskripsi SEO<input type="text" name="seo_description"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="editor-field" role="group" aria-labelledby="micro-e-body-lbl"><span class="field-label" id="micro-e-body-lbl">Isi Materi *</span><div data-masterpiece-editor><textarea name="body" rows="8" required minlength="20" aria-labelledby="micro-e-body-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "learning_paths"}}
+  <dialog id="modal-lp-create" class="tb-modal" aria-labelledby="lp-c-t">
+    <div class="tb-modal-head"><h2 id="lp-c-t">Buat Jalur Belajar (Penyusun Tahapan Kompetensi Bertingkat)</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/learning-paths" class="admin-form-grid" data-autosave="lp-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf tersimpan otomatis.</span></div>
+        <div class="form-two-col">
+          <label>Judul Jalur Belajar *<input type="text" name="title" required minlength="5" placeholder="Contoh: Jalur Kompetensi Pemimpin Transformasi Digital"></label>
+          <label>Slug (opsional)<input type="text" name="slug"></label>
+        </div>
+        <label>Ringkasan Tujuan Kompetensi *<input type="text" name="summary" required minlength="10"></label>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (0–200)<input type="number" name="jp_credits" min="0" max="200" step="0.25" value="4"></label>
+          <label>Mode Perhitungan JP<select name="jp_mode"><option value="additive_non_moodle" selected>Tambahan Non-Moodle (Anti Hitung Ganda)</option><option value="fixed_path_jp">JP Tetap Jalur Belajar</option><option value="sum_children">Akumulasi Tahapan</option></select></label>
+        </div>
+        <fieldset class="wizard-step builder-section" data-lp-builder>
+          <legend>Penyusun Tahapan Bertingkat (Kursus Moodle · Pengetahuan · Microlearning · Webinar)</legend>
+          <input type="hidden" name="items_json" value="[]">
+          <div class="section-head">
+            <span class="subtle">Pilih materi terbit, atur urutan tingkat, tentukan prasyarat, wajib, &amp; tonggak (milestone).</span>
+            <span class="status-pill" data-lp-summary>0 Tahap · 0 Wajib · 0 Milestone</span>
+          </div>
+          <div class="gsearch-tabs" role="tablist" aria-label="Filter sumber tahapan">
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="" aria-selected="true">Semua Sumber</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="course" aria-selected="false">Kursus Moodle</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="knowledge" aria-selected="false">Pengetahuan</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="microlearning" aria-selected="false">Microlearning</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="webinar" aria-selected="false">Webinar</button>
+          </div>
+          <input type="search" data-lp-search placeholder="Cari kursus Moodle, artikel pengetahuan, microlearning, atau webinar…">
+          <div class="picker-list" data-lp-options></div>
+          <p class="builder-subhead">Urutan Tahapan Jalur Belajar</p>
+          <div class="builder-list" data-lp-steps></div>
+        </fieldset>
+        <div class="editor-field" role="group" aria-labelledby="lp-c-desc-lbl"><span class="field-label" id="lp-c-desc-lbl">Deskripsi Jalur (Masterpiece Editor) *</span><div data-masterpiece-editor><textarea name="description" rows="5" required minlength="20" aria-labelledby="lp-c-desc-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Jalur Belajar</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-lp-edit" class="tb-modal" aria-labelledby="lp-e-t">
+    <div class="tb-modal-head"><h2 id="lp-e-t">Ubah Jalur Belajar &amp; Rangkaian Tahapan</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-two-col">
+          <label>Judul Jalur *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug<input type="text" name="slug"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (0–200)<input type="number" name="jp_credits" min="0" max="200" step="0.25" value="4"></label>
+          <label>Mode Perhitungan JP<select name="jp_mode"><option value="additive_non_moodle">Tambahan Non-Moodle (Anti Hitung Ganda)</option><option value="fixed_path_jp">JP Tetap Jalur Belajar</option><option value="sum_children">Akumulasi Tahapan</option></select></label>
+        </div>
+        <fieldset class="wizard-step builder-section" data-lp-builder>
+          <legend>Penyusun Tahapan Bertingkat (Kursus Moodle · Pengetahuan · Microlearning · Webinar)</legend>
+          <input type="hidden" name="items_json" value="[]">
+          <div class="section-head">
+            <span class="subtle">Tambah, urutkan ulang, atau atur prasyarat antar-tahap jalur belajar ini.</span>
+            <span class="status-pill" data-lp-summary>0 Tahap · 0 Wajib · 0 Milestone</span>
+          </div>
+          <div class="gsearch-tabs" role="tablist" aria-label="Filter sumber tahapan">
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="" aria-selected="true">Semua Sumber</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="course" aria-selected="false">Kursus Moodle</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="knowledge" aria-selected="false">Pengetahuan</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="microlearning" aria-selected="false">Microlearning</button>
+            <button type="button" class="gsearch-tab" role="tab" data-lp-kind="webinar" aria-selected="false">Webinar</button>
+          </div>
+          <input type="search" data-lp-search placeholder="Cari sumber materi untuk ditambahkan…">
+          <div class="picker-list" data-lp-options></div>
+          <p class="builder-subhead">Urutan Tahapan Jalur Belajar</p>
+          <div class="builder-list" data-lp-steps></div>
+        </fieldset>
+        <div class="editor-field" role="group" aria-labelledby="lp-e-desc-lbl"><span class="field-label" id="lp-e-desc-lbl">Deskripsi *</span><div data-masterpiece-editor><textarea name="description" rows="5" required minlength="20" aria-labelledby="lp-e-desc-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "webinars"}}
+  <dialog id="modal-web-create" class="tb-modal" aria-labelledby="web-c-t">
+    <div class="tb-modal-head"><h2 id="web-c-t">Jadwalkan Webinar &amp; Sesi Live</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/webinars" class="admin-form-grid" data-autosave="webinar-create" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="autosave-bar"><span data-autosave-status>Draf tersimpan otomatis.</span></div>
+        <div class="form-three-col">
+          <label>Judul Webinar *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug (opsional)<input type="text" name="slug"></label>
+          <label>Narasumber *<input type="text" name="speaker" required placeholder="Nama Narasumber"></label>
+        </div>
+        <div class="form-three-col">
+          <label>Mulai (WIB) *<input type="datetime-local" name="starts_at" required></label>
+          <label>Selesai (WIB) *<input type="datetime-local" name="ends_at" required></label>
+          <label>Kapasitas Peserta<input type="number" name="capacity" min="1" value="100"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Bobot JP ASN (0–200)<input type="number" name="jp_credits" min="0" max="200" step="0.25" value="2"></label>
+          <label>Platform / Provider<select name="provider" data-select2><option value="zoom" selected>Zoom</option><option value="google_meet">Google Meet</option><option value="teams">Microsoft Teams</option><option value="youtube">YouTube Live</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Tautan Gabung (Join URL) *<input type="url" name="join_url" required placeholder="https://meet.teman-belajar.local/sesi"></label>
+          <label>URL Rekaman (opsional)<input type="url" name="recording_url" placeholder="https://…"></label>
+        </div>
+        <div class="media-field-box" data-media-field="url" data-media-filter="image">
+          <label>Gambar Sampul Webinar (Pilih dari Pustaka Media atau Unggah Langsung)<input type="text" name="cover_image_url" placeholder="/api/v1/media/{id}/content"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="editor-field" role="group" aria-labelledby="web-c-desc-lbl"><span class="field-label" id="web-c-desc-lbl">Deskripsi Lengkap</span><div data-masterpiece-editor><textarea name="description" rows="6" aria-labelledby="web-c-desc-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Jadwal Webinar</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-web-edit" class="tb-modal" aria-labelledby="web-e-t">
+    <div class="tb-modal-head"><h2 id="web-e-t">Ubah Jadwal Webinar</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="form-two-col">
+          <label>Judul Webinar *<input type="text" name="title" required minlength="5"></label>
+          <label>Narasumber *<input type="text" name="speaker" required></label>
+        </div>
+        <div class="form-three-col">
+          <label>Mulai (WIB)<input type="datetime-local" name="starts_at"></label>
+          <label>Selesai (WIB)<input type="datetime-local" name="ends_at"></label>
+          <label>Platform / Provider<select name="provider"><option value="zoom">Zoom</option><option value="google_meet">Google Meet</option><option value="teams">Microsoft Teams</option><option value="youtube">YouTube Live</option></select></label>
+        </div>
+        <div class="form-three-col">
+          <label>Kapasitas<input type="number" name="capacity" min="1" value="100"></label>
+          <label>Bobot JP ASN (0–200)<input type="number" name="jp_credits" min="0" max="200" step="0.25" value="2"></label>
+          <label>Status<select name="status"><option value="scheduled">Terjadwal</option><option value="live">Berlangsung</option><option value="completed">Selesai</option><option value="cancelled">Dibatalkan</option></select></label>
+        </div>
+        <div class="form-two-col">
+          <label>Tautan Gabung (Join URL) *<input type="url" name="join_url" required></label>
+          <label>URL Rekaman<input type="url" name="recording_url" placeholder="https://…"></label>
+        </div>
+        <div class="media-field-box" data-media-field="url" data-media-filter="image">
+          <label>Gambar Sampul Webinar (Pilih dari Pustaka Media atau Unggah Langsung)<input type="text" name="cover_image_url" placeholder="/api/v1/media/{id}/content"></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <div class="editor-field" role="group" aria-labelledby="web-e-desc-lbl"><span class="field-label" id="web-e-desc-lbl">Deskripsi</span><div data-masterpiece-editor><textarea name="description" rows="6" aria-labelledby="web-e-desc-lbl"></textarea></div></div>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{else if eq $kind "learning_journeys"}}
+  <dialog id="modal-lj-create" class="tb-modal" aria-labelledby="lj-c-t">
+    <div class="tb-modal-head"><h2 id="lj-c-t">Buat Learning Journey (Gabungan Learning Path Berjenjang)</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="/admin/learning-journeys" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <div class="form-two-col">
+          <label>Judul Learning Journey *<input type="text" name="title" required minlength="5" placeholder="Contoh: Perjalanan Kompetensi ASN Pemerintah Digital"></label>
+          <label>Slug (opsional)<input type="text" name="slug"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Akademi<input type="text" name="academy_name" placeholder="Akademi Pemerintahan Digital (SPBE)"></label>
+          <label>Prasyarat Berjenjang<select name="sequential_prerequisites"><option value="true" selected>Wajib berurutan (Tahap N mensyaratkan Tahap N-1)</option><option value="false">Terbuka paralel (tanpa kunci prasyarat)</option></select></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <fieldset class="wizard-step">
+          <legend>Pilih Learning Path yang Digabungkan *</legend>
+          {{if .PathOptions}}
+          <div class="journey-path-checks">
+            {{range .PathOptions}}<label class="inline-choice"><input type="checkbox" name="path_ids" value="{{.ID}}"> <span><strong>{{.Title}}</strong> (<code>{{.Slug}}</code>)</span></label>{{end}}
+          </div>
+          {{else}}<p class="subtle">Belum ada Learning Path tersedia. Buat Learning Path terlebih dahulu.</p>{{end}}
+        </fieldset>
+        <label>Deskripsi *<textarea name="description" rows="4" required minlength="10"></textarea></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Learning Journey</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="modal-lj-edit" class="tb-modal" aria-labelledby="lj-e-t">
+    <div class="tb-modal-head"><h2 id="lj-e-t">Ubah Learning Journey</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+    <div class="tb-modal-body">
+      <form method="post" action="#" class="admin-form-grid" data-validate>
+        <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+        <input type="hidden" name="expected_version" value="0">
+        <div class="form-two-col">
+          <label>Judul Learning Journey *<input type="text" name="title" required minlength="5"></label>
+          <label>Slug<input type="text" name="slug"></label>
+        </div>
+        <div class="form-two-col">
+          <label>Akademi<input type="text" name="academy_name"></label>
+          <label>Prasyarat Berjenjang<select name="sequential_prerequisites"><option value="true" selected>Wajib berurutan</option><option value="false">Terbuka paralel</option></select></label>
+        </div>
+        <label>Ringkasan *<input type="text" name="summary" required minlength="10"></label>
+        <fieldset class="wizard-step">
+          <legend>Pilih Ulang Learning Path yang Digabungkan *</legend>
+          {{if .PathOptions}}
+          <div class="journey-path-checks">
+            {{range .PathOptions}}<label class="inline-choice"><input type="checkbox" name="path_ids" value="{{.ID}}"> <span><strong>{{.Title}}</strong> (<code>{{.Slug}}</code>)</span></label>{{end}}
+          </div>
+          {{end}}
+        </fieldset>
+        <label>Deskripsi *<textarea name="description" rows="4" required minlength="10"></textarea></label>
+        <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+      </form>
+    </div>
+  </dialog>
+  {{end}}
+{{end}}
+{{end}}
+{{end}}

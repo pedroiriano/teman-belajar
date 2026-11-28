@@ -271,7 +271,7 @@ func (s *Service) GetPublicNewsBySlug(ctx context.Context, slug string) (*News, 
 	if err != nil {
 		return nil, err
 	}
-	if n.Status != StatusPublished {
+	if n == nil || n.Status != StatusPublished || n.PublishedAt == nil || n.PublishedAt.After(time.Now()) {
 		return nil, ErrNotFound
 	}
 	return n, nil

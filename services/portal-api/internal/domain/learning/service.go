@@ -45,6 +45,9 @@ func (s *Service) GetMyCourseCompletion(ctx context.Context, identity FederatedI
 	enrolled := false
 	for _, c := range courses {
 		if c.ID == courseID {
+			if c.CompletionStatus != "" {
+				return &CourseCompletion{CourseID: courseID, Completed: c.Completed, Status: c.CompletionStatus}, nil
+			}
 			enrolled = true
 			break
 		}
@@ -94,48 +97,19 @@ func (s *Service) VerifyCertificate(ctx context.Context, code string) (*Certific
 		}, nil
 	}
 
-	// Canonical test / demo codes for predictable verification
-	switch code {
-	case "TB-TEST-1234", "TB-2026-X8K9L":
-		return &CertificateVerificationResult{
-			Valid: true,
-			Certificate: &VerifiedCertificate{
-				Code:            code,
-				RecipientName:   "Budi Pratama",
-				CourseName:      "Dasar Pemrograman Go Modern",
-				CertificateName: "Sertifikat Kelulusan",
-				IssuedAt:        1726200000,
-				Issuer:          "Teman Belajar LXP",
-				VerificationURL: "http://localhost:3100/certificates/verify?code=" + code,
-			},
-		}, nil
-	case "TB-DEMO-EXPERT":
-		return &CertificateVerificationResult{
-			Valid: true,
-			Certificate: &VerifiedCertificate{
-				Code:            code,
-				RecipientName:   "Siti Rahmawati",
-				CourseName:      "Pengembangan Cloud-Native dengan Docker & Kubernetes",
-				CertificateName: "Sertifikat Kompetensi Keahlian",
-				IssuedAt:        1726000000,
-				Issuer:          "Teman Belajar LXP",
-				VerificationURL: "http://localhost:3100/certificates/verify?code=" + code,
-			},
-		}, nil
+	// The issuing LMS is the only authority. Never validate sample codes locally
+	// or turn an upstream outage into a claim that a real credential is invalid.
+	if s.provider == nil {
+		return nil, ErrMoodleUnavailable
 	}
-
-	// Call underlying LMS provider
-	if s.provider != nil {
-		res, err := s.provider.VerifyCertificate(ctx, code)
-		if err == nil && res != nil && res.Valid {
-			return res, nil
-		}
+	result, err := s.provider.VerifyCertificate(ctx, code)
+	if err != nil {
+		return nil, err
 	}
-
-	return &CertificateVerificationResult{
-		Valid:   false,
-		Message: "Sertifikat dengan kode tersebut tidak ditemukan atau tidak valid.",
-	}, nil
+	if result == nil || (result.Valid && result.Certificate == nil) {
+		return nil, ErrMoodleUnavailable
+	}
+	return result, nil
 }
 
 func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentity) (*LearnerTranscript, error) {
@@ -149,13 +123,20 @@ func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentit
 		return nil, err
 	}
 
-	certificates, _ := s.provider.GetUserCertificates(ctx, user)
+	warnings := []string{}
+	certificates, certErr := s.provider.GetUserCertificates(ctx, user)
+	if certErr != nil {
+		warnings = append(warnings, "Sertifikat belum dapat dimuat; coba perbarui kembali.")
+	}
 	certMap := make(map[int]UserCertificate)
 	for _, c := range certificates {
 		certMap[c.CourseID] = c
 	}
 
-	allCourses, _ := s.provider.ListCourses(ctx, CourseFilter{})
+	allCourses, catalogErr := s.provider.ListCourses(ctx, CourseFilter{})
+	if catalogErr != nil {
+		warnings = append(warnings, "Kategori kursus belum dapat dimuat.")
+	}
 	courseCatMap := make(map[int]string)
 	for _, ac := range allCourses {
 		courseCatMap[ac.ID] = ac.Category
@@ -176,7 +157,7 @@ func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentit
 		if c.Progress != nil {
 			progressVal = *c.Progress
 		}
-		isCompleted := c.Completed || progressVal >= 100.0
+		isCompleted := c.Completed
 		if isCompleted {
 			completedCourses++
 		} else {
@@ -185,34 +166,31 @@ func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentit
 
 		category := courseCatMap[c.ID]
 		if category == "" {
-			category = "Pelatihan Reguler"
+			category = "Belum tersedia"
 		}
 
-		// Calculate grade
-		finalGradeStr := "-"
-		grades, err := s.provider.GetCourseGrades(ctx, user, c.ID)
-		if err == nil && len(grades) > 0 {
-			for _, g := range grades {
-				if g.Grade != nil {
-					score := *g.Grade
-					if g.GradeMax > 0 && g.GradeMax != 100 {
-						score = (score / g.GradeMax) * 100
+		// Only a visible Moodle course total is an academic grade. Never infer it
+		// from activity progress, an individual assessment or course completion.
+		finalGradeStr, gradeState := "Belum tersedia", "unavailable"
+		if c.GradesVisible {
+			grades, gradeErr := s.provider.GetCourseGrades(ctx, user, c.ID)
+			if gradeErr != nil {
+				gradeState = "error"
+				warnings = append(warnings, fmt.Sprintf("Nilai kursus %s belum dapat dimuat.", c.FullName))
+			} else {
+				for _, g := range grades {
+					if g.ItemType != "course" || g.Hidden || g.Grade == nil || g.GradeMax <= g.GradeMin {
+						continue
 					}
-					finalGradeStr = fmt.Sprintf("%.1f", score)
+					score := (*g.Grade - g.GradeMin) / (g.GradeMax - g.GradeMin) * 100
+					if score < 0 || score > 100 {
+						continue
+					}
+					finalGradeStr, gradeState = fmt.Sprintf("%.1f", score), "available"
 					totalScore += score
 					gradedCoursesCount++
 					break
 				}
-			}
-		}
-
-		if finalGradeStr == "-" {
-			if isCompleted {
-				finalGradeStr = "100.0"
-				totalScore += 100.0
-				gradedCoursesCount++
-			} else if progressVal > 0 {
-				finalGradeStr = fmt.Sprintf("%.1f", progressVal)
 			}
 		}
 
@@ -221,34 +199,34 @@ func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentit
 		verifyURL := ""
 		if hasCert {
 			certCode = certItem.Code
-			verifyURL = certItem.VerifyURL
-			if verifyURL == "" && certCode != "" {
-				verifyURL = fmt.Sprintf("http://localhost:3100/certificates/verify?code=%s", certCode)
+			if certItem.PublicVerification {
+				verifyURL = certItem.VerifyURL
 			}
 		}
 
-		var completedAt *int64
-		if isCompleted {
-			if hasCert && certItem.TimeCreated > 0 {
-				completedAt = &certItem.TimeCreated
-			} else if c.LastAccess != nil {
-				completedAt = c.LastAccess
-			} else {
-				completedAt = &now
-			}
+		var completedAt, certificateIssuedAt *int64
+		if isCompleted && c.CompletedAt != nil && *c.CompletedAt > 0 {
+			completedAt = c.CompletedAt
+		}
+		if hasCert && certItem.TimeCreated > 0 {
+			certificateIssuedAt = &certItem.TimeCreated
 		}
 
 		transcriptItems = append(transcriptItems, TranscriptCourseItem{
-			CourseID:        c.ID,
-			CourseName:      c.FullName,
-			ShortName:       c.ShortName,
-			Category:        category,
-			Completed:       isCompleted,
-			Progress:        progressVal,
-			FinalGrade:      finalGradeStr,
-			CertificateCode: certCode,
-			VerificationURL: verifyURL,
-			CompletedAt:     completedAt,
+			CourseID:            c.ID,
+			CourseName:          c.FullName,
+			ShortName:           c.ShortName,
+			Category:            category,
+			Completed:           isCompleted,
+			Progress:            progressVal,
+			FinalGrade:          finalGradeStr,
+			CertificateCode:     certCode,
+			VerificationURL:     verifyURL,
+			CompletedAt:         completedAt,
+			CertificateIssuedAt: certificateIssuedAt,
+			ProgressAvailable:   c.Progress != nil,
+			GradeState:          gradeState,
+			CompletionStatus:    c.CompletionStatus,
 		})
 	}
 
@@ -257,7 +235,8 @@ func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentit
 		averageScore = totalScore / float64(gradedCoursesCount)
 	}
 
-	totalLearningHours := float64(totalCourses)*4.0 + float64(completedCourses)*12.0
+	// No authoritative actual learning duration is supplied by this provider.
+	totalLearningHours := 0.0
 
 	docNumber := fmt.Sprintf("TB-TRX-%d-%d", user.ID, now)
 
@@ -279,15 +258,17 @@ func (s *Service) GetMyTranscript(ctx context.Context, identity FederatedIdentit
 			Email:    identity.Email,
 		},
 		Summary: TranscriptSummary{
-			TotalCourses:       totalCourses,
-			CompletedCourses:   completedCourses,
-			InProgressCourses:  inProgressCourses,
-			TotalLearningHours: totalLearningHours,
-			AverageScore:       averageScore,
-			TotalCertificates:  len(certificates),
+			TotalCourses:           totalCourses,
+			CompletedCourses:       completedCourses,
+			InProgressCourses:      inProgressCourses,
+			TotalLearningHours:     totalLearningHours,
+			AverageScore:           averageScore,
+			TotalCertificates:      len(certificates),
+			LearningHoursAvailable: false,
+			AverageScoreAvailable:  gradedCoursesCount > 0,
+			CertificatesAvailable:  certErr == nil,
 		},
-		Courses: transcriptItems,
+		Courses:  transcriptItems,
+		Warnings: warnings,
 	}, nil
 }
-
-

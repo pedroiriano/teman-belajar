@@ -17,6 +17,36 @@ const (
 	notificationSubjectB = "22222222-2222-4222-8222-222222222222"
 )
 
+type activityProjectorStub struct {
+	subject  string
+	reviewer bool
+	calls    int
+}
+
+func (s *activityProjectorStub) Sync(_ context.Context, subject string, _ domain.Audience, reviewer bool) error {
+	s.subject = subject
+	s.reviewer = reviewer
+	s.calls++
+	return nil
+}
+func TestNotificationActivityUsesVerifiedReviewAuthority(t *testing.T) {
+	projector := &activityProjectorStub{}
+	h := NewNotificationHandler(&notificationServiceStub{})
+	h.SetActivityProjector(projector)
+	for _, role := range []string{"Content Editor", "Reviewer", "Portal Administrator"} {
+		w := httptest.NewRecorder()
+		h.Summary(w, notificationRequest(http.MethodGet, "/api/v1/me/notifications/summary?audience=admin", role))
+		if w.Code != 200 || projector.subject != notificationSubjectA || projector.reviewer != (role == "Portal Administrator") {
+			t.Fatalf("invalid activity scope for %s", role)
+		}
+	}
+	w := httptest.NewRecorder()
+	h.Summary(w, notificationRequest(http.MethodGet, "/api/v1/me/notifications/summary?audience=admin", "Learner"))
+	if w.Code != 403 || projector.calls != 3 {
+		t.Fatal("unauthorized projection")
+	}
+}
+
 type notificationServiceStub struct {
 	subject  string
 	audience domain.Audience

@@ -50,7 +50,7 @@ func (m *MeilisearchClient) Search(ctx context.Context, query domainsearch.Query
 		request.Sort = []string{"published_at:asc"}
 	}
 
-	response, err := m.client.Index(m.index).SearchWithContext(ctx, query.Text, request)
+	response, err := m.client.Index(m.index).Search(ctx, query.Text, request)
 	if err != nil {
 		return domainsearch.Result{}, fmt.Errorf("search dependency unavailable: %w", err)
 	}
@@ -84,7 +84,7 @@ func (m *MeilisearchClient) Discover(ctx context.Context, query engagement.Candi
 	if query.Newest {
 		request.Sort = []string{"published_at:desc"}
 	}
-	response, err := m.client.Index(m.index).SearchWithContext(ctx, query.Text, request)
+	response, err := m.client.Index(m.index).Search(ctx, query.Text, request)
 	if err != nil {
 		return nil, fmt.Errorf("search dependency unavailable: %w", err)
 	}

@@ -353,6 +353,13 @@ paths:
         - { name: q, in: query, schema: { type: string, maxLength: 100 } }
         - { name: category, in: query, schema: { type: string, maxLength: 100 } }
         - { name: level, in: query, schema: { type: string, enum: [Pemula, Menengah, Mahir] } }
+        - { name: academy, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: organizer, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: year, in: query, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+        - { name: location, in: query, schema: { type: string, maxLength: 160 } }
+        - { name: delivery_mode, in: query, schema: { type: string, enum: [online, offline, hybrid] } }
+        - { name: registration_status, in: query, schema: { type: string, enum: [open, closed] } }
+        - { name: sort, in: query, schema: { type: string, enum: [latest, popular] } }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -362,6 +369,54 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TrainingProgramList' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /training-programs/facets:
+    get:
+      tags: [Training Programs]
+      operationId: listTrainingProgramFacets
+      summary: Distinct published academy, organizer, year, and location filter options
+      security: []
+      responses:
+        '200':
+          description: Distinct training catalog facets
+  /learning-journeys:
+    get:
+      tags: [Learning Paths]
+      operationId: listLearningJourneys
+      summary: List published learning journeys combining sequential learning paths
+      security: []
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: academy, in: query, schema: { type: string, maxLength: 160 } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Paginated published learning journeys
+  /learning-journeys/{slug}:
+    get:
+      tags: [Learning Paths]
+      operationId: getLearningJourney
+      summary: Get published learning journey with sequential prerequisite paths
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Learning journey detail
+        '404': { $ref: '#/components/responses/NotFound' }
+  /learning/me/learning-journeys/{slug}:
+    get:
+      tags: [Learning Paths]
+      operationId: getMyLearningJourneyProgress
+      summary: Get learner progress and Belum Memenuhi Syarat prerequisite lock states across a learning journey
+      security: [{ oidc: [profile] }]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Learner journey progress with locked prerequisite stages
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /training-programs/{slug}:
     get:
       tags: [Training Programs]
@@ -418,6 +473,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CourseReview' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /training-programs/{slug}/reviews/my:
@@ -551,7 +607,7 @@ paths:
       tags: [Certificates]
       operationId: verifyCertificate
       summary: Verify authenticity of an issued certificate by its unique code
-      description: Public unauthenticated endpoint to verify learner certificate authenticity.
+      description: Public unauthenticated verification backed by the issuing Moodle activity. Only certificates permitting public verification can disclose recipient details. Sample codes are never valid without an actual issue record. Upstream outages return 503.
       security: []
       parameters:
         - name: code
@@ -572,11 +628,12 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '404':
-          description: Certificate not found or invalid
+          description: Certificate not found, invalid, or private under Moodle verification policy
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CertificateVerificationFailure'
+        '503': { $ref: '#/components/responses/ServiceUnavailableError' }
   /admin/training-programs:
     get:
       tags: [Admin, Training Programs]
@@ -646,6 +703,8 @@ paths:
         - { name: q, in: query, schema: { type: string } }
         - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: sort, in: query, schema: { type: string, enum: [author_name, program_slug, rating, created_at, status], default: created_at } }
+        - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
       responses:
         '200':
           description: Admin review list
@@ -767,11 +826,33 @@ paths:
           description: List of enrollments and metrics
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/enrollments/{id}/progress:
+    get:
+      tags: [Admin, Training Programs]
+      operationId: getAdminEnrollmentProgress
+      summary: Read live Moodle progress for the stored enrollment participant
+      description: Administrative read using participant identity from the enrollment record. Unknown activity progress is omitted with degraded provenance. Activity progress 100 does not imply formal completion.
+      security:
+        - oidc: [content:read]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Live participant progress with Moodle provenance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrainingProgramProgress' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
   /admin/enrollments/{id}/confirm:
     post:
       tags: [Admin, Training Programs]
       operationId: confirmEnrollment
       summary: Confirm a pending enrollment application and enrol into Moodle
+      description: Confirmation is saved only after all composed courses are enrolled successfully. Moodle failure returns 503 and keeps the application pending. Partial upstream enrolments may remain; retry is idempotent through Moodle manual enrolment.
       security:
         - oidc: [content:write]
       parameters:
@@ -783,6 +864,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
   /admin/enrollments/{id}/reject:
     post:
       tags: [Admin, Training Programs]
@@ -812,7 +894,8 @@ paths:
     post:
       tags: [Admin, Training Programs]
       operationId: manualEnrollment
-      summary: Manually enroll a learner and enrol into Moodle
+      summary: Manually apply and synchronize Moodle with a reserved seat
+      description: Existing authorized administrators may supply override_reason for a registration-window exception. Cancelled/completed cohorts and capacity cannot be bypassed. A 503 retains a pending application and reserved seat; retry the same application confirmation.
       security:
         - oidc: [content:write]
       requestBody:
@@ -821,21 +904,27 @@ paths:
           application/json:
             schema:
               type: object
-              required: [user_subject, user_name, user_email, program_slug]
+              required: [user_subject, user_name, user_email, program_slug, cohort_id]
               properties:
-                user_subject: { type: string }
+                user_subject: { type: string, description: Canonical existing account subject; do not substitute the email address. Admin UI resolves this through its existing directory reader. }
                 user_name: { type: string }
                 user_email: { type: string, format: email }
                 program_slug: { type: string }
                 cohort_id: { type: string, format: uuid }
                 cohort_label: { type: string }
-                notes: { type: string }
+                notes: { type: string, maxLength: 2000 }
+                override_reason: { type: string, minLength: 10, maxLength: 1000, description: Explicit reason for an existing-authority period exception; stored for audit }
       responses:
         '201':
-          description: Enrollment created and confirmed
+          description: Enrollment created and Moodle confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnrollmentRecord' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
   /learning-paths:
     get:
       tags: [Learning Paths]
@@ -905,9 +994,16 @@ paths:
       tags: [Admin, Learning Paths]
       operationId: listLearningPathOptions
       summary: List allowlisted published sources and bounded provenance
+      description: Without parameters retains the legacy bounded response. With parameters, kind is required and pagination/search run on the server. Editorial sources must be published and accessible. Webinar options remain inactive.
       security: [{ oidc: [content:read] }]
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [course, knowledge, microlearning] } }
+        - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
       responses:
         '200': { description: Composition options, content: { application/json: { schema: { $ref: '#/components/schemas/LearningPathOptions' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /admin/learning-paths/{id}:
@@ -1433,7 +1529,7 @@ paths:
       summary: idempotently delete a bookmark
   /me/ratings/{targetType}/{targetId}:
     parameters:
-      - $ref: '#/components/parameters/EngagementTargetType'
+      - $ref: '#/components/parameters/RatingTargetType'
       - $ref: '#/components/parameters/EngagementTargetId'
     get:
       tags:
@@ -1498,7 +1594,7 @@ paths:
       summary: idempotently delete my rating
   /ratings/{targetType}/{targetId}:
     parameters:
-      - $ref: '#/components/parameters/EngagementTargetType'
+      - $ref: '#/components/parameters/RatingTargetType'
       - $ref: '#/components/parameters/EngagementTargetId'
     get:
       tags:
@@ -2074,6 +2170,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/ConflictError' }
         '422': { $ref: '#/components/responses/ValidationError' }
+  /admin/knowledge/compliance-scan:
+    post:
+      tags: [Admin, Knowledge]
+      operationId: scanKnowledgeCompliance
+      summary: run server-side KIP and UU PDP pre-publish compliance scan on draft content
+      security:
+        - oidc: [content:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepublishScanRequest'
+      responses:
+        '200':
+          description: Pre-publish compliance scan result (raw PII is masked and never persisted)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepublishScanResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /admin/knowledge/{id}:
     get:
       tags:
@@ -2104,6 +2223,63 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
       summary: get Admin Knowledge Article
+  /admin/knowledge/{id}/passport:
+    put:
+      tags: [Admin, Knowledge]
+      operationId: upsertKnowledgePassport
+      summary: upsert PerBRIN 2/2024 and UU KIP Knowledge Passport metadata for an article
+      security:
+        - oidc: [content:write]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgePassportUpsert'
+      responses:
+        '200':
+          description: Knowledge Passport saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgePassport'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /admin/knowledge/{id}/compliance-logs:
+    get:
+      tags: [Admin, Knowledge]
+      operationId: listKnowledgeComplianceLogs
+      summary: list sanitized KIP and PDP pre-publish compliance check logs for an article
+      security:
+        - oidc: [content:read]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Sanitized compliance check history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeComplianceLog'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/knowledge/{id}/primary-node:
     put:
       tags: [Admin, Knowledge]
@@ -3749,7 +3925,8 @@ paths:
     get:
       tags: [Admin, Schedule]
       operationId: listAdminSchedules
-      summary: List scheduled publication events with conflict detection
+      summary: List publication schedules and activity agendas
+      description: Fields use snake_case. Native webinar/cohort entries are activity dates, not proof of public visibility or learner completion. Native activity status_label reflects starts/ends_at (WIB); publication status is unchanged. Conflict flags only include pending entries.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: month
@@ -3773,12 +3950,14 @@ paths:
                     items: { type: object }
                   conflict_count:
                     type: integer
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Admin, Schedule]
       operationId: createAdminSchedule
       summary: Create a publication schedule
+      description: Real content must be approved and have no pending schedule. Omitting entity_id retains legacy internal agenda semantics and does not publish public content. Times use Asia/Jakarta.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3831,7 +4010,8 @@ paths:
     get:
       tags: [Admin, Schedule]
       operationId: listAdminScheduleCandidates
-      summary: List draft and in-review content candidates available for scheduling
+      summary: List approved unscheduled content candidates
+      description: At most 20 recent items per supported editorial module. Webinar activities are managed through the Webinar module.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: module
@@ -3868,6 +4048,8 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '409':
+          description: Schedule is cancelled, already processed or an internal agenda
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3876,6 +4058,7 @@ paths:
       tags: [Admin, RBAC]
       operationId: listAdminRolePolicies
       summary: List application-level role policies
+      description: Administrator only (Portal Administrator or Super Administrator). Persistent policy restrictions supplement existing domain authorization; custom entries are templates and do not create SSO roles.
       security: [{ bearerAuth: [] }]
       responses:
         '200':
@@ -3890,7 +4073,8 @@ paths:
     post:
       tags: [Admin, RBAC]
       operationId: createAdminRolePolicy
-      summary: Create a custom role policy
+      summary: Create a custom role policy template
+      description: Administrator only. Stores a template without creating or assigning a Keycloak realm role. JSON payload is limited to 32768 bytes and rejects unknown fields.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -3900,10 +4084,16 @@ paths:
               type: object
               required: [name, description]
               properties:
-                name: { type: string }
-                description: { type: string }
+                name: { type: string, minLength: 3, maxLength: 120 }
+                description: { type: string, maxLength: 2000 }
                 template_id: { type: string }
-                permissions: { type: object }
+                permissions:
+                  type: object
+                  additionalProperties:
+                    type: array
+                    maxItems: 6
+                    uniqueItems: true
+                    items: { type: string, enum: [read, create, edit, review, publish, delete] }
       responses:
         '201':
           description: Created custom role policy
@@ -3918,6 +4108,7 @@ paths:
       tags: [Admin, RBAC]
       operationId: getAdminRolePolicy
       summary: Get role policy by ID
+      description: Administrator only (Portal Administrator or Super Administrator).
       security: [{ bearerAuth: [] }]
       parameters:
         - name: id
@@ -3937,6 +4128,7 @@ paths:
       tags: [Admin, RBAC]
       operationId: updateAdminRolePolicy
       summary: Update role policy permissions
+      description: Administrator only. Unknown modules/actions and duplicates are rejected. Super Administrator permissions are immutable; Portal Administrator users/roles read and edit recovery access cannot be removed. Changes require an audit record.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: id
@@ -3950,14 +4142,22 @@ paths:
             schema:
               type: object
               properties:
-                permissions: { type: object }
-                description: { type: string }
+                permissions:
+                  type: object
+                  additionalProperties:
+                    type: array
+                    maxItems: 6
+                    uniqueItems: true
+                    items: { type: string, enum: [read, create, edit, review, publish, delete] }
+                description: { type: string, maxLength: 2000 }
       responses:
         '200':
           description: Updated role policy
           content:
             application/json:
               schema: { type: object }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3965,6 +4165,7 @@ paths:
       tags: [Admin, RBAC]
       operationId: deleteAdminRolePolicy
       summary: Delete a custom role policy
+      description: Administrator only. System policies cannot be deleted; this does not delete any SSO account or realm role.
       security: [{ bearerAuth: [] }]
       parameters:
         - name: id
@@ -4730,6 +4931,713 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /admin/content-change-requests:
+    get:
+      summary: Paginated content change queue; non-Administrators see their own requests only
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: entity_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - training_program
+              - learning_path
+              - microlearning
+              - webinar
+              - knowledge
+              - news
+              - announcement
+              - faq
+              - media_collection
+              - banner
+              - taxonomy_category
+              - taxonomy_tag
+              - knowledge_node
+              - media_asset
+              - platform_config
+        - name: entity_id
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 36
+            description: UUID konten sesuai domain. Webinar memakai ID SERIAL existing (1..2147483647).
+            pattern: >-
+              ^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,9})$
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - approved
+              - rejected
+              - completed
+              - cancelled
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Request queue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentChangePage'
+        '401':
+          description: Missing authenticated identity
+        '403':
+          description: Access denied; Portal Administrator authority required for decisions
+        '422':
+          description: Invalid input
+    post:
+      summary: >-
+        Submit content data change for Portal Administrator review; does not mutate content or grant
+        permission
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContentChangeInput'
+      responses:
+        '201':
+          description: Request recorded with trusted actor and audit event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentChangeRequest'
+        '401':
+          description: Missing authenticated identity
+        '403':
+          description: Access denied; Portal Administrator authority required for decisions
+        '404':
+          description: Content not found
+        '409':
+          description: Pending or approved request already exists for this requester and content
+        '422':
+          description: Invalid input
+  /admin/content-change-requests/targets:
+    get:
+      summary: Search existing Portal-owned content targets; bounded page of 20
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: entity_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - training_program
+              - learning_path
+              - microlearning
+              - webinar
+              - knowledge
+              - news
+              - announcement
+              - faq
+              - media_collection
+              - banner
+              - taxonomy_category
+              - taxonomy_tag
+              - knowledge_node
+              - media_asset
+              - platform_config
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+      responses:
+        '200':
+          description: Content targets
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - title
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        title:
+                          type: string
+        '401':
+          description: Missing authenticated identity
+        '403':
+          description: Access denied; Portal Administrator authority required for decisions
+        '422':
+          description: Invalid input
+  /admin/content-change-requests/{id}:
+    get:
+      summary: Request and ordered audit history; owner or Portal Administrator only
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Request details
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - request
+                  - events
+                properties:
+                  request:
+                    $ref: '#/components/schemas/ContentChangeRequest'
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContentChangeEvent'
+        '401':
+          description: Missing authenticated identity
+        '403':
+          description: Access denied; Portal Administrator authority required for decisions
+        '404':
+          description: Request not found
+        '422':
+          description: Invalid input
+  /admin/content-change-requests/{id}/decision:
+    post:
+      summary: >-
+        Administrator approves/rejects another requester, records completion; requester may cancel
+        pending request
+      description: >-
+        Optimistic version control; request state and audit event commit atomically. Approval never
+        automatically modifies source content, immutable IDs, Moodle, or identity permissions.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContentChangeDecision'
+      responses:
+        '200':
+          description: Recorded decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentChangeRequest'
+        '401':
+          description: Missing authenticated identity
+        '403':
+          description: Access denied; Portal Administrator authority required for decisions
+        '404':
+          description: Request not found
+        '409':
+          description: Stale version or invalid state transition
+        '422':
+          description: Invalid input
+
+  /admin/dashboard/summary:
+    get:
+      summary: Current editorial inventory and Moodle course visibility
+      description: Reads Portal counts, audit activity, daily learning snapshots, and the existing read-only Moodle adapter. Moodle failure preserves Portal counts with nullable Moodle inventory.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Authoritative current summary; no-store
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDashboardSummary' }
+        '401': { description: Authentication required }
+        '403': { description: Editorial role required }
+        '500': { description: Portal summary unavailable; clients must not substitute zero }
+  /admin/workflow:
+    get:
+      summary: Current editorial workflow across seven content modules
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: module, in: query, schema: { type: string } }
+        - { name: status, in: query, description: Use review_queue for draft/in_review/approved only, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 150 } }
+      responses:
+        '200':
+          description: Bounded workflow records; learning path IDs refer to paths, not versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminWorkflowItem' }
+        '401': { description: Authentication required }
+        '403': { description: Editorial role required }
+        '500': { description: Workflow unavailable }
+
+  /api/v1/public/webinars:
+    get:
+      summary: List public webinar schedules (sanitized metadata without join_url or personal state)
+      tags: [Webinars]
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
+        - { name: status, in: query, schema: { type: string, enum: [upcoming, live, completed] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Sanitized public webinar sessions page }
+
+  /api/v1/public/webinars/{id}:
+    get:
+      summary: Get single public webinar metadata (no join_url or attendee PII)
+      tags: [Webinars]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Public webinar session detail }
+        '404': { description: Webinar not found }
+
+  /api/v1/me/jp/summary:
+    get:
+      summary: Get authenticated learner annual ASN JP summary, caps, breakdown, and deficit recommendations
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: year, in: query, schema: { type: integer, minimum: 2020, maximum: 2100 } }
+      responses:
+        '200': { description: Annual JP summary }
+        '401': { description: Authentication required }
+
+  /api/v1/me/jp/sync:
+    post:
+      summary: Reconcile and sync learner JP from Moodle completions, attended webinars, microlearning, and published KMS articles
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Updated annual JP summary }
+
+  /api/v1/me/jp/ledger:
+    get:
+      summary: List authenticated learner verified and revoked JP ledger entries for a year
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: source, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Chronological JP ledger entries }
+
+  /api/v1/me/jp/profile:
+    put:
+      summary: Update learner ASN competency profile (category, OPD, job title)
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Updated profile }
+
+  /api/v1/me/jp/claims:
+    get:
+      summary: List learner external JP certificate claims
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Learner external JP claims }
+    post:
+      summary: Submit an external training certificate claim for JP verification
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '201': { description: Claim submitted }
+
+  /api/v1/me/jp/export:
+    get:
+      summary: Export learner annual JP ledger as CSV
+      tags: [ASN JP Tracking]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: CSV file }
+
+  /api/v1/admin/jp/overview:
+    get:
+      summary: Admin executive overview of ASN JP compliance and OPD breakdown
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Agency & OPD JP compliance summary }
+
+  /api/v1/admin/jp/learners:
+    get:
+      summary: List learner JP compliance rows with OPD/category/status filters
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Filtered learner compliance list and overview }
+
+  /api/v1/admin/jp/profiles/{userSubject}:
+    put:
+      summary: Admin update/verify learner ASN profile, OPD, and prorated/exempt status
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: userSubject, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Updated profile }
+
+  /api/v1/admin/jp/claims:
+    get:
+      summary: List external JP certificate claims for BKPSDM/Admin review
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: External JP claims queue }
+
+  /api/v1/admin/jp/claims/{id}/review:
+    post:
+      summary: Approve (atomically credits JP ledger) or reject external JP claim with audit trail
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Reviewed claim }
+
+  /api/v1/admin/jp/ledger/{id}/revoke:
+    post:
+      summary: Revoke a JP ledger entry with mandatory audit reason
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Revoked ledger entry }
+
+  /api/v1/admin/jp/policies/{year}:
+    get:
+      summary: Get annual ASN JP policy targets and caps
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: year, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Annual policy }
+    put:
+      summary: Update annual ASN JP policy targets and caps
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: year, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Updated annual policy }
+
+  /api/v1/admin/jp/export:
+    get:
+      summary: Export OPD or learner ASN JP compliance report (CSV)
+      tags: [Admin ASN JP]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: CSV report }
+
+  /api/v1/training-programs/{slug}/mentors:
+    get:
+      summary: List active mentors assigned to a training program with feedback rating summary
+      tags: [Training Programs, Mentors]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Program mentor list }
+
+  /api/v1/learning/me/training-programs/{slug}/document:
+    post:
+      summary: Submit selection document metadata/URL for an active enrollment
+      tags: [Enrollments]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Updated enrollment with submitted document }
+
+  /api/v1/learning/me/training-programs/{slug}/survey:
+    get:
+      summary: Get current learner's submitted post-training digital survey
+      tags: [Surveys]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Learner survey state }
+    post:
+      summary: Submit or update post-training digital survey (scores 1-5 + NPS 0-10)
+      tags: [Surveys]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '201': { description: Saved post-training survey }
+
+  /api/v1/learning/me/mentors/{mentorId}/feedback:
+    post:
+      summary: Submit or update structured learner feedback for a mentor on a training program
+      tags: [Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: mentorId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Saved mentor feedback }
+
+  /api/v1/learning/me/mentor-feedbacks:
+    get:
+      summary: List authenticated learner's mentor feedback history
+      tags: [Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: program_slug, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Learner mentor feedback list }
+
+  /api/v1/me/media-progress/{targetType}/{targetId}:
+    get:
+      summary: Get server-verified anti-skip media watch progress state
+      tags: [Anti-Skip]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: targetType, in: path, required: true, schema: { type: string, enum: [microlearning, gallery_video] } }
+        - { name: targetId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Verified watch state }
+
+  /api/v1/me/media-progress/heartbeat:
+    post:
+      summary: Record monotonic anti-skip video heartbeat (clamps >1.5x speed and forward jumps)
+      tags: [Anti-Skip]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Updated watch progress state }
+
+  /api/v1/admin/enrollments/{id}/verify-document:
+    post:
+      summary: Admin verifies or rejects learner selection document
+      tags: [Admin, Enrollments]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Updated enrollment }
+
+  /api/v1/admin/enrollments/{id}/substance-test:
+    post:
+      summary: Admin records substance test score and pass/fail status
+      tags: [Admin, Enrollments]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Updated enrollment }
+
+  /api/v1/admin/enrollments/{id}/promote-waitlist:
+    post:
+      summary: Admin promotes a waitlisted learner into active cohort capacity and reindexes FIFO queue
+      tags: [Admin, Enrollments]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Promoted enrollment }
+
+  /api/v1/admin/mentors:
+    get:
+      summary: List master mentors with feedback count and average ratings
+      tags: [Admin, Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Mentor list }
+    post:
+      summary: Create a master mentor record
+      tags: [Admin, Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '201': { description: Created mentor }
+
+  /api/v1/admin/mentors/{id}:
+    patch:
+      summary: Update a master mentor record
+      tags: [Admin, Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Updated mentor }
+
+  /api/v1/admin/mentors/{id}/assign:
+    post:
+      summary: Assign a mentor to a training program
+      tags: [Admin, Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Mentor assigned }
+
+  /api/v1/admin/mentors/feedbacks:
+    get:
+      summary: List complete history of all learner feedbacks to mentors (filterable by mentor, program, query)
+      tags: [Admin, Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Mentor feedback history }
+
+  /api/v1/admin/mentors/feedbacks/export:
+    get:
+      summary: Export complete mentor feedback history as CSV
+      tags: [Admin, Mentors]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: CSV report }
+
+  /api/v1/admin/surveys:
+    get:
+      summary: List post-training digital surveys and aggregate KPI averages
+      tags: [Admin, Surveys]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Survey responses and summary }
+
+  /api/v1/assistant/status:
+    get:
+      summary: Get public AI Learning Assistant readiness, active mode (llm_rag vs structured_fallback), and indexed chunk metrics
+      tags: [AI Assistant]
+      responses:
+        '200': { description: Assistant status and model readiness }
+
+  /api/v1/assistant/chat:
+    post:
+      summary: Ask the Native RAG AI Learning Assistant (supports JSON or text/event-stream SSE with PII scrubbing and official citations)
+      tags: [AI Assistant]
+      responses:
+        '200': { description: Grounded answer with official citations or SSE stream }
+        '422': { description: Invalid question length or format }
+        '429': { description: Rate limit exceeded }
+
+  /api/v1/admin/assistant/status:
+    get:
+      summary: Admin diagnostic status of Ollama models and ai-db pgvector index
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Detailed AI assistant runtime status }
+
+  /api/v1/admin/assistant/overview:
+    get:
+      summary: Full Admin AI Studio overview (status, live settings, pgvector source breakdown, custom knowledge, pull job state)
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Admin AI Studio overview }
+
+  /api/v1/admin/assistant/settings:
+    put:
+      summary: Update dynamic AI Assistant behavior, model overrides, system instructions, temperature, max tokens, and rate limits
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Updated settings }
+
+  /api/v1/admin/assistant/knowledge:
+    post:
+      summary: Add a priority custom AI knowledge/Q&A rule and immediately sync it to ai-db pgvector
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '201': { description: Created custom AI knowledge entry }
+
+  /api/v1/admin/assistant/knowledge/{id}:
+    patch:
+      summary: Update a custom AI knowledge entry and sync to ai-db pgvector
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Updated custom AI knowledge entry }
+    delete:
+      summary: Delete a custom AI knowledge entry and remove its chunks from ai-db pgvector
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Deleted }
+
+  /api/v1/admin/assistant/pull-model:
+    post:
+      summary: Start an asynchronous Ollama model pull inside the internal ollama container
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '202': { description: Model pull started }
+
+  /api/v1/admin/assistant/clear-cache:
+    post:
+      summary: Invalidate cached AI Assistant responses immediately
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Cache invalidated }
+
+  /api/v1/admin/assistant/playground:
+    post:
+      summary: Test a prompt in Admin Playground and inspect retrieved grounded context and citations
+      tags: [Admin, AI Assistant]
+      security: [{ oidc: [] }, { bearerAuth: [] }]
+      responses:
+        '200': { description: Playground test result with context preview }
+
 components:
   securitySchemes:
     oidc:
@@ -4784,13 +5692,20 @@ components:
       schema:
         type: string
         enum: [knowledge]
-    BookmarkTargetType:
+    RatingTargetType:
       name: targetType
       in: path
       required: true
       schema:
         type: string
         enum: [knowledge, microlearning]
+    BookmarkTargetType:
+      name: targetType
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [knowledge, microlearning, training_program]
     EngagementTargetId:
       name: targetId
       in: path
@@ -4868,6 +5783,208 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
   schemas:
+    ContentChangeInput:
+      type: object
+      additionalProperties: false
+      required:
+        - entity_type
+        - entity_id
+        - requested_fields
+        - proposed_change
+        - reason
+      properties:
+        entity_type:
+          type: string
+          enum:
+            - training_program
+            - learning_path
+            - microlearning
+            - webinar
+            - knowledge
+            - news
+            - announcement
+            - faq
+            - media_collection
+            - banner
+            - taxonomy_category
+            - taxonomy_tag
+            - knowledge_node
+            - media_asset
+            - platform_config
+        entity_id:
+          type: string
+          maxLength: 36
+          description: UUID konten sesuai domain. Webinar memakai ID SERIAL existing (1..2147483647).
+          pattern: >-
+            ^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,9})$
+        requested_fields:
+          type: string
+          minLength: 1
+          maxLength: 500
+        proposed_change:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    ContentChangeDecision:
+      type: object
+      additionalProperties: false
+      required:
+        - action
+        - note
+        - expected_version
+      properties:
+        action:
+          type: string
+          enum:
+            - approved
+            - rejected
+            - completed
+            - cancelled
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        expected_version:
+          type: integer
+          minimum: 1
+    ContentChangeRequest:
+      type: object
+      required:
+        - id
+        - entity_type
+        - entity_id
+        - requested_fields
+        - proposed_change
+        - reason
+        - content_title
+        - requester_subject
+        - requester_name
+        - status
+        - version
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        entity_type:
+          type: string
+          enum:
+            - training_program
+            - learning_path
+            - microlearning
+            - webinar
+            - knowledge
+            - news
+            - announcement
+            - faq
+            - media_collection
+            - banner
+            - taxonomy_category
+            - taxonomy_tag
+            - knowledge_node
+            - media_asset
+            - platform_config
+        entity_id:
+          type: string
+          maxLength: 36
+          description: UUID konten sesuai domain. Webinar memakai ID SERIAL existing (1..2147483647).
+          pattern: >-
+            ^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[1-9][0-9]{0,9})$
+        requested_fields:
+          type: string
+          minLength: 1
+          maxLength: 500
+        proposed_change:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        content_title:
+          type: string
+        requester_subject:
+          type: string
+        requester_name:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+            - completed
+            - cancelled
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ContentChangeEvent:
+      type: object
+      required:
+        - action
+        - actor_name
+        - note
+        - created_at
+      properties:
+        action:
+          type: string
+          enum:
+            - pending
+            - approved
+            - rejected
+            - completed
+            - cancelled
+        actor_name:
+          type: string
+        note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ContentChangePage:
+      type: object
+      required:
+        - data
+        - page
+        - page_size
+        - total
+        - total_pages
+        - can_decide
+        - viewer_subject
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentChangeRequest'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 0
+        can_decide:
+          type: boolean
+        viewer_subject:
+          type: string
     UserCertificate:
       type: object
       additionalProperties: false
@@ -4913,6 +6030,10 @@ components:
         verify_url:
           type: string
           description: URL to verify the certificate authenticity
+        public_verification:
+          type: boolean
+          readOnly: true
+          description: Issuing Moodle activity permits public verification; private certificates remain downloadable by the owner.
     VerifiedCertificate:
       type: object
       additionalProperties: false
@@ -4988,7 +6109,11 @@ components:
         - total_learning_hours
         - average_score
         - total_certificates
+      description: Legacy numeric fields remain numeric; use availability flags. A zero with availability false is unknown, never an academic fact.
       properties:
+        learning_hours_available: { type: boolean, description: False until an authoritative actual duration source exists }
+        average_score_available: { type: boolean, description: True even for a valid zero course-total grade }
+        certificates_available: { type: boolean, description: False on a certificate source failure }
         total_courses:
           type: integer
           example: 5
@@ -5021,6 +6146,10 @@ components:
         - progress
         - final_grade
       properties:
+        progress_available: { type: boolean }
+        completion_status: { type: string, description: Formal Moodle completion status }
+        grade_state: { type: string, enum: [available, unavailable, error] }
+        certificate_issued_at: { type: integer, description: Certificate issuance timestamp independent of formal completion }
         course_id:
           type: integer
           example: 101
@@ -5041,6 +6170,7 @@ components:
           format: float
           example: 100.0
         final_grade:
+          description: Visible course total normalized to 0-100, or Belum tersedia; never activity progress or an individual assessment.
           type: string
           example: "92.00"
         certificate_code:
@@ -5050,6 +6180,7 @@ components:
           type: string
           example: http://localhost:3100/certificates/verify?code=TB-TEST-1234
         completed_at:
+          description: Formal Moodle completion timestamp only; omitted when unknown.
           type: integer
           example: 1726200000
     LearnerTranscript:
@@ -5063,6 +6194,10 @@ components:
         - summary
         - courses
       properties:
+        warnings:
+          type: array
+          items: { type: string }
+          description: Partial dependency failures; preserve successful data and show warnings on screen and print.
         document_number:
           type: string
           example: TB-TRX-2026-88192
@@ -5197,6 +6332,8 @@ components:
       additionalProperties: false
       required: [id, course_id, title, summary, starts_at, ends_at, timezone, speakers, capacity, registered_count, registration_state, status, registered, cancellation_allowed, attendance_seconds, attendance_state, source, synced_at]
       properties:
+        activity_state: { type: string, readOnly: true, enum: [upcoming, live, ended, cancelled, started, unknown], description: Read-only period projection; never learner completion or a stored status mutation }
+        activity_label: { type: string, readOnly: true, description: Indonesian period label shared by Admin and Public }
         id: { type: integer, minimum: 1, description: Moodle course module identifier }
         course_id: { type: integer, minimum: 1 }
         title: { type: string, minLength: 1 }
@@ -5214,7 +6351,8 @@ components:
         join_url: { type: string, format: uri, description: Sanitized Moodle mod_zoom activity URL; raw Zoom URLs and passcodes are never returned }
         recording_url: { type: string, format: uri, description: 'Sanitized Moodle recording page URL, present only for opted-in published recordings' }
         attendance_seconds: { type: integer, minimum: 0 }
-        attendance_state: { type: string, enum: [pending, synced] }
+        attendance_state: { type: string, enum: [not_registered, registered, attended, absent, cancelled, pending, synced], description: Native registration and attendance read state; only attended is evidence of presence }
+        jp_credits: { type: number, minimum: 0, maximum: 200, description: Bobot Jam Pelajaran (JP) ASN untuk sesi webinar }
         source: { type: string, const: moodle_mod_zoom }
         synced_at: { type: string, format: date-time }
     WebinarPage:
@@ -5394,6 +6532,33 @@ components:
         correlation_path:
           type: string
           enum: [/dashboard/statistics#api]
+        sla_target_label:
+          type: string
+          maxLength: 100
+        sla_budget_seconds:
+          type: integer
+          format: int64
+          minimum: 1
+        sla_status:
+          type: string
+          enum: [met, warning, breached, unknown]
+    IntegrationSLASummary:
+      type: object
+      additionalProperties: false
+      required: [target_count, met_count, warning_count, breached_count, compliance_percent, status, critical_services, critical_met]
+      properties:
+        target_count: { type: integer, minimum: 0 }
+        met_count: { type: integer, minimum: 0 }
+        warning_count: { type: integer, minimum: 0 }
+        breached_count: { type: integer, minimum: 0 }
+        compliance_percent: { type: number, minimum: 0, maximum: 100 }
+        status:
+          type: string
+          enum: [met, warning, breached, unknown]
+        critical_services:
+          type: array
+          items: { type: string }
+        critical_met: { type: boolean }
     IntegrationHealthSnapshot:
       type: object
       additionalProperties: false
@@ -5406,6 +6571,8 @@ components:
           type: array
           minItems: 1
           items: { $ref: '#/components/schemas/IntegrationHealthDependency' }
+        sla_summary:
+          $ref: '#/components/schemas/IntegrationSLASummary'
     AuditMetadata:
       type: object
       additionalProperties: false
@@ -6261,6 +7428,175 @@ components:
           $ref: '#/components/schemas/KnowledgeArticleHierarchy'
         seo:
           $ref: '#/components/schemas/PublicSEO'
+        passport:
+          $ref: '#/components/schemas/KnowledgePassport'
+    KnowledgePassport:
+      type: object
+      required:
+        - knowledge_kind
+        - spbe_domain
+        - owner_opd_name
+        - kip_classification
+        - validity_status
+        - review_cycle_months
+      properties:
+        article_id:
+          type: string
+          format: uuid
+        knowledge_kind:
+          type: string
+          enum: [explicit, tacit]
+        spbe_domain:
+          type: string
+        owner_opd_code:
+          type: string
+        owner_opd_name:
+          type: string
+        kip_classification:
+          type: string
+          enum: [public, internal, restricted]
+        validity_status:
+          type: string
+          enum: [active, review_due, superseded]
+        review_cycle_months:
+          type: integer
+          enum: [6, 12, 24]
+        review_due_at:
+          type: [string, 'null']
+          format: date-time
+        tldr_summary:
+          type: string
+        tldr_points:
+          type: array
+          items:
+            type: string
+        last_verified_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    KnowledgePassportUpsert:
+      type: object
+      properties:
+        knowledge_kind:
+          type: string
+          enum: [explicit, tacit]
+        spbe_domain:
+          type: string
+          maxLength: 120
+        owner_opd_code:
+          type: string
+          maxLength: 64
+        owner_opd_name:
+          type: string
+          maxLength: 180
+        kip_classification:
+          type: string
+          enum: [public, internal, restricted]
+        validity_status:
+          type: string
+          enum: [active, review_due, superseded]
+        review_cycle_months:
+          type: integer
+          enum: [6, 12, 24]
+        tldr_summary:
+          type: string
+          maxLength: 600
+        tldr_points:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 220
+    PrepublishScanRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        summary:
+          type: string
+        tldr_summary:
+          type: string
+        body:
+          type: string
+        kip_classification:
+          type: string
+          enum: [public, internal, restricted]
+    PrepublishScanFinding:
+      type: object
+      required: [code, category, severity, field, masked_sample, message, recommendation]
+      properties:
+        code:
+          type: string
+        category:
+          type: string
+        severity:
+          type: string
+          enum: [block, warn]
+        field:
+          type: string
+        masked_sample:
+          type: string
+        message:
+          type: string
+        recommendation:
+          type: string
+    PrepublishScanResult:
+      type: object
+      required: [passed, blocked, decision, kip_classification, findings_count, blocking_count, findings]
+      properties:
+        passed:
+          type: boolean
+        blocked:
+          type: boolean
+        decision:
+          type: string
+          enum: [passed, warned, blocked, non_public_exempt]
+        kip_classification:
+          type: string
+          enum: [public, internal, restricted]
+        findings_count:
+          type: integer
+        blocking_count:
+          type: integer
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrepublishScanFinding'
+    KnowledgeComplianceLog:
+      type: object
+      required: [id, entity_type, entity_id, revision_no, kip_classification, findings_count, blocking_count, decision, checked_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        entity_type:
+          type: string
+        entity_id:
+          type: string
+          format: uuid
+        revision_no:
+          type: integer
+        kip_classification:
+          type: string
+          enum: [public, internal, restricted]
+        findings_count:
+          type: integer
+        blocking_count:
+          type: integer
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrepublishScanFinding'
+        decision:
+          type: string
+          enum: [passed, warned, blocked, non_public_exempt]
+        actor_user_id:
+          type: [string, 'null']
+        checked_at:
+          type: string
+          format: date-time
     KnowledgeList:
       type: object
       required:
@@ -6629,6 +7965,8 @@ components:
       additionalProperties: false
       required: [label, status]
       properties:
+        activity_state: { type: string, readOnly: true, enum: [upcoming, live, ended, cancelled, started, unknown], description: Read-only period projection; never learner completion or a stored status mutation }
+        activity_label: { type: string, readOnly: true, description: Indonesian period label shared by Admin and Public }
         id: { type: string, format: uuid }
         label: { type: string, minLength: 2, maxLength: 160 }
         starts_at: { type: [string, 'null'], format: date-time }
@@ -6637,6 +7975,8 @@ components:
         enrollment_closes_at: { type: [string, 'null'], format: date-time }
         status: { type: string, enum: [scheduled, cancelled, completed] }
         sort_order: { type: integer, minimum: 0, maximum: 10000 }
+        capacity: { type: integer, minimum: 1, default: 50 }
+        confirmed_count: { type: integer, minimum: 0 }
     TrainingProgram:
       type: object
       required: [id, slug, title, summary, description, status, version, courses, cohorts]
@@ -6651,6 +7991,8 @@ components:
         category: { type: string, maxLength: 100 }
         level: { type: string, enum: [Pemula, Menengah, Mahir] }
         tags: { type: array, items: { type: string, maxLength: 50 }, maxItems: 30 }
+        jp_credits: { type: number, minimum: 0, maximum: 200, default: 8 }
+        jp_channel: { type: string, enum: [klasikal, nonklasikal], default: klasikal }
         status: { $ref: '#/components/schemas/TrainingProgramStatus' }
         version: { type: integer, minimum: 1 }
         published_at: { type: [string, 'null'], format: date-time }
@@ -6673,6 +8015,8 @@ components:
         category: { type: string, maxLength: 100 }
         level: { type: string, enum: [Pemula, Menengah, Mahir] }
         tags: { type: array, items: { type: string, maxLength: 50 }, maxItems: 30 }
+        jp_credits: { type: number, minimum: 0, maximum: 200 }
+        jp_channel: { type: string, enum: [klasikal, nonklasikal] }
         courses: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/TrainingCourseRef' } }
         cohorts: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/TrainingCohort' } }
         expected_version: { type: integer, minimum: 1 }
@@ -6818,6 +8162,8 @@ components:
         title: { type: string, minLength: 3, maxLength: 200 }
         summary: { type: string, minLength: 10, maxLength: 1000 }
         description: { type: string, minLength: 20, maxLength: 20000 }
+        jp_credits: { type: number, minimum: 0, maximum: 200 }
+        jp_mode: { type: string, enum: [additive_non_moodle, fixed_path_jp, sum_children] }
         items: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/LearningPathItemWrite' } }
         expected_row_version: { type: integer, format: int64, minimum: 1 }
     LearningPathItem:
@@ -6852,6 +8198,8 @@ components:
         id: { type: string, format: uuid }
         slug: { type: string }
         row_version: { type: integer, format: int64, minimum: 1 }
+        jp_credits: { type: number, minimum: 0, maximum: 200, default: 4 }
+        jp_mode: { type: string, enum: [additive_non_moodle, fixed_path_jp, sum_children], default: additive_non_moodle }
         published_version_number: { type: integer, minimum: 1 }
         archived_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
@@ -6877,6 +8225,7 @@ components:
       required: [data, provenance]
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/LearningPathOption' } }
+        pagination: { $ref: '#/components/schemas/Pagination' }
         provenance: { type: object, additionalProperties: { type: string, enum: [fresh, degraded, blocked_task015] } }
     LearningPathItemProgress:
       type: object
@@ -6887,8 +8236,9 @@ components:
         state: { type: string, enum: [not_started, available, in_progress, completed, locked, unavailable] }
         progress: { type: number, minimum: 0, maximum: 100 }
         locked: { type: boolean }
-        detail: { type: string, enum: [moodle_progress_unavailable, knowledge_activity_unavailable, microlearning_progress_unavailable, webinar_unavailable, source_unavailable] }
+        detail: { type: string, enum: [moodle_progress_unavailable, knowledge_activity_unavailable, microlearning_progress_unavailable, microlearning_content_unavailable, knowledge_content_unavailable, webinar_unavailable, source_unavailable] }
     LearningPathProgress:
+      description: Required steps only determine aggregate completion; Moodle steps require formal completed state. Display order does not change prerequisite evaluation.
       type: object
       required: [path, bound_version, items, progress_percent, completed_items, total_items, provenance]
       properties:
@@ -6927,6 +8277,7 @@ components:
         body: { type: string, minLength: 20, maxLength: 20000 }
         format: { $ref: '#/components/schemas/MicrolearningFormat' }
         duration_minutes: { type: integer, minimum: 3, maximum: 15 }
+        jp_credits: { type: [number, 'null'], minimum: 0, maximum: 40 }
         video_url: { type: string, format: uri, pattern: '^https://' }
         featured_media_id: { type: string, format: uuid, description: Active image Media Asset ID; storage internals are never returned }
         featured_media_url: { type: string, pattern: '^/media/' }
@@ -6950,6 +8301,7 @@ components:
         body: { type: string, minLength: 20, maxLength: 20000 }
         format: { $ref: '#/components/schemas/MicrolearningFormat' }
         duration_minutes: { type: integer, minimum: 3, maximum: 15 }
+        jp_credits: { type: [number, 'null'], minimum: 0, maximum: 40 }
         video_url: { type: string, maxLength: 2048, description: Required HTTPS URL for video format; empty otherwise }
         featured_media_id: { type: string, description: Empty or active image Media Asset UUID }
         related_ids: { type: array, maxItems: 8, uniqueItems: true, items: { type: string, format: uuid } }
@@ -6971,6 +8323,7 @@ components:
         progress_percent: { type: number, minimum: 0, maximum: 100 }
         position_seconds: { type: integer, minimum: 0 }
     MicrolearningProgress:
+      description: Portal activity only. Saved percentage never decreases; position may change when replaying a video.
       type: object
       required: [item_id, progress_percent, position_seconds, updated_at, source, state, formal_completion]
       properties:
@@ -6998,6 +8351,8 @@ components:
         - full_name
         - completed
       properties:
+        completed_at: { type: integer, description: Formal completion timestamp supplied by Moodle }
+        grades_visible: { type: boolean, description: Moodle course permits learner grade visibility }
         id:
           type: integer
         short_name:
@@ -7017,6 +8372,10 @@ components:
           format: float
         completed:
           type: boolean
+        completion_status:
+          type: string
+          enum: [completed, incomplete, unavailable]
+          description: Formal Moodle completion; unavailable when course completion criteria are not configured.
     CourseCompletion:
       type: object
       properties:
@@ -7029,6 +8388,7 @@ components:
     GradeItem:
       type: object
       properties:
+        item_type: { type: string, description: Moodle itemtype; only course identifies course total }
         id:
           type: integer
         item_name:
@@ -7510,3 +8870,83 @@ components:
         is_active:
           type: boolean
 
+
+    AdminWorkflowItem:
+      type: object
+      required: [id, title, module, status, author, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        module: { type: string, enum: [knowledge, news, announcements, faqs, microlearning, training, learning_paths] }
+        status: { type: string, enum: [draft, in_review, approved, published, archived] }
+        author: { type: string }
+        updated_at: { type: string, format: date-time }
+    AdminDashboardSummary:
+      type: object
+      required: [kpi, content_breakdown, review_queue, inventory, approved, archived, activity_daily, learning_daily, moodle, generated_at]
+      properties:
+        kpi:
+          type: object
+          required: [total_published, total_draft, pending_review, active_programs]
+          properties:
+            total_published: { type: integer, minimum: 0 }
+            total_draft: { type: integer, minimum: 0 }
+            pending_review: { type: integer, minimum: 0, description: In-review only; approved counted separately }
+            active_programs: { type: integer, minimum: 0 }
+        content_breakdown:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              published: { type: integer, minimum: 0 }
+              draft: { type: integer, minimum: 0 }
+              in_review: { type: integer, minimum: 0 }
+              approved: { type: integer, minimum: 0 }
+              archived: { type: integer, minimum: 0 }
+        review_queue:
+          type: array
+          items: { $ref: '#/components/schemas/AdminWorkflowItem' }
+        inventory:
+          type: object
+          description: Stored records in all lifecycle states, including supplementary management modules
+          additionalProperties: { type: integer, minimum: 0 }
+        approved: { type: integer, minimum: 0 }
+        archived: { type: integer, minimum: 0 }
+        activity_daily:
+          type: array
+          description: Recorded editorial audit events in Jakarta reporting dates; not simulated activity
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              created: { type: integer, minimum: 0 }
+              reviewed: { type: integer, minimum: 0 }
+              published: { type: integer, minimum: 0 }
+        learning_daily:
+          type: array
+          description: Existing Moodle worker snapshots; daily distinct learners must not be summed
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              active_learners: { type: integer, minimum: 0 }
+              starts: { type: integer, minimum: 0 }
+              eligible: { type: integer, minimum: 0 }
+              completions: { type: integer, minimum: 0 }
+        moodle:
+          type: object
+          required: [available, total_courses, observed_at]
+          properties:
+            available: { type: boolean }
+            total_courses: { type: [integer, 'null'], minimum: 0 }
+            observed_at: { type: [string, 'null'], format: date-time }
+        generated_at: { type: string, format: date-time }
+
+    EnrollmentRecord:
+      type: object
+      description: Pending applications do not guarantee seats; confirmed plus reserved integrations consume capacity. Only synced confirmed records prove Moodle enrolment.
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, confirmed, rejected, cancelled] }
+        sync_state: { type: string, enum: [not_started, in_progress, retry_required, synced] }
+        override_reason: { type: string, description: Stored explicit manual period exception reason }

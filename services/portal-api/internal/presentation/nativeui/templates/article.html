@@ -1,0 +1,194 @@
+{{define "content"}}
+<div class="reading-progress" data-reading-progress aria-hidden="true"><div class="reading-progress-bar"></div></div>
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="{{.SectionPath}}">{{.Section}}</a><span aria-current="page">{{.Title}}</span></nav>
+
+<article class="article-studio{{if or .Headings .Passport (eq .SectionPath "/knowledge") (eq .SectionPath "/news") (eq .SectionPath "/announcements")}} has-sidebar{{else}} reading{{end}}">
+  <header class="article-hero">
+    <div class="article-meta-bar">
+      <span class="status-pill accent-pill">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+        <span>{{.Section}}</span>
+      </span>
+      {{if .Article.PublishedAt}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg><time>{{dateLabel .Article.PublishedAt}}</time></span>{{end}}
+      {{if gt .ReadMinutes 0}}<span class="meta-chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{.ReadMinutes}} menit baca</span></span>{{end}}
+      {{if .Article.StartAt}}<span class="meta-chip">Berlaku mulai {{dateLabel .Article.StartAt}}{{if .Article.EndAt}} hingga {{dateLabel .Article.EndAt}}{{end}}</span>{{end}}
+      <div class="reading-tools">
+        <button type="button" class="button button-quiet reading-tool-btn" data-copy-url aria-label="Salin tautan artikel">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span>Salin tautan</span>
+        </button>
+        <button type="button" class="button button-quiet reading-tool-btn" data-print-page aria-label="Cetak atau simpan PDF artikel">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>Cetak / PDF</span>
+        </button>
+      </div>
+    </div>
+    <h1>{{.Title}}</h1>
+    {{if .Description}}<p class="article-lead">{{.Description}}</p>{{end}}
+  </header>
+
+  <div class="article-layout">
+    <div class="article-main">
+      {{if .Article.Image}}<img class="editorial-cover" src="{{.Article.Image}}" data-image-fallback="/assets/visuals/{{.Article.Artwork}}-800.webp" width="1536" height="864" decoding="async" alt="">
+      {{else if .Article.Artwork}}<img class="editorial-cover" src="/assets/visuals/{{.Article.Artwork}}-800.webp" srcset="/assets/visuals/{{.Article.Artwork}}-480.webp 480w, /assets/visuals/{{.Article.Artwork}}-800.webp 800w, /assets/visuals/{{.Article.Artwork}}-1536.webp 1536w" sizes="(min-width: 54rem) 53rem, 92vw" width="1536" height="864" decoding="async" alt="">{{end}}
+
+      {{if and .Passport .Passport.Takeaways}}
+      <section class="tldr-card" aria-labelledby="tldr-title">
+        <div class="tldr-head">
+          <span class="tldr-badge" aria-hidden="true">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7Z"/></svg>
+          </span>
+          <div>
+            <p class="eyebrow">Kartu Ringkas 30 Detik</p>
+            <h2 id="tldr-title">Poin inti panduan ini</h2>
+          </div>
+        </div>
+        <ul class="tldr-list">
+          {{range .Passport.Takeaways}}<li>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.3"/></svg>
+            <span>{{.}}</span>
+          </li>{{end}}
+        </ul>
+      </section>
+      {{end}}
+
+      <div class="article-body" id="isi-panduan">
+        {{template "body-blocks" .Blocks}}
+      </div>
+
+      {{if or .Article.SEO.Category .Article.SEO.Tags}}
+      <div class="article-taxonomy" aria-label="Kategori dan tag artikel">
+        {{if .Article.SEO.Category}}<a class="status-pill accent-pill" href="/categories/{{.Article.SEO.Category.Slug}}">{{.Article.SEO.Category.Name}}</a>{{end}}
+        {{range .Article.SEO.Tags}}<a class="filter" href="/tags/{{.Slug}}">#{{.Name}}</a>{{end}}
+      </div>
+      {{end}}
+
+      <footer class="article-footer">
+        <a class="button button-quiet" href="{{.SectionPath}}">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+          <span>Kembali ke {{.Section}}</span>
+        </a>
+        {{if eq .SectionPath "/knowledge"}}
+        <a class="button" href="/catalog">
+          <span>Jelajahi pelatihan terkait</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+        {{else if eq .SectionPath "/news"}}
+        <a class="button" href="/announcements">
+          <span>Lihat pengumuman resmi</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+        {{else}}
+        <a class="button" href="/help">
+          <span>Bantuan &amp; FAQ</span>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+        {{end}}
+      </footer>
+    </div>
+
+    {{if or .Headings .Passport .Engagement}}
+    <aside class="article-aside" aria-label="Navigasi dan metadata artikel">
+      <div class="sticky-stack">
+        {{if .Headings}}
+        <nav class="card article-contents sticky-toc-card" aria-label="Daftar isi artikel" data-toc>
+          <div class="aside-head">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/></svg>
+            <div>
+              <h2>Daftar isi</h2>
+              <small>{{if gt .ReadMinutes 0}}Estimasi {{.ReadMinutes}} menit baca{{else}}Navigasi cepat bagian{{end}}</small>
+            </div>
+          </div>
+          <ol>
+            {{range .Headings}}<li><a href="#{{.ID}}">{{.Text}}</a></li>{{end}}
+          </ol>
+        </nav>
+        {{end}}
+
+        {{if .Passport}}
+        <section class="card passport-card" aria-labelledby="passport-title">
+          <div class="aside-head">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <div>
+              <h2 id="passport-title">Paspor Pengetahuan</h2>
+              <small>Standar PerBRIN 2/2024 &amp; UU KIP</small>
+            </div>
+          </div>
+          <dl class="passport-facts">
+            <div><dt>Jenis pengetahuan</dt><dd>{{.Passport.Kind}}</dd></div>
+            <div><dt>Domain SPBE</dt><dd>{{.Passport.Domain}}</dd></div>
+            <div><dt>Walidata / Pengelola</dt><dd>{{.Passport.Owner}}</dd></div>
+            <div><dt>Klasifikasi KIP</dt><dd><span class="status-pill">{{.Passport.Classification}}</span></dd></div>
+            <div><dt>Status berlaku</dt><dd class="validity-live"><span class="live-dot" aria-hidden="true"></span>{{.Passport.Validity}}</dd></div>
+            <div><dt>Siklus tinjau</dt><dd>{{.Passport.ReviewCycle}}</dd></div>
+          </dl>
+        </section>
+        {{end}}
+
+        {{if .Engagement}}
+        <section class="card engagement-card" aria-labelledby="engagement-title">
+          <div class="aside-head">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21 12 16l-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/></svg>
+            <div>
+              <h2 id="engagement-title">Simpan &amp; Penilaian</h2>
+              <small>{{if gt .Engagement.RatingCount 0}}★ {{.Engagement.AverageRating}}/5 ({{.Engagement.RatingCount}} penilaian){{else}}Belum ada penilaian{{end}}</small>
+            </div>
+          </div>
+          {{if .User}}
+          <form method="post" action="/actions/bookmark">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="target_type" value="{{.Engagement.TargetType}}">
+            <input type="hidden" name="target_id" value="{{.Engagement.TargetID}}">
+            <input type="hidden" name="mode" value="{{if .Engagement.Bookmarked}}remove{{else}}save{{end}}">
+            <input type="hidden" name="next" value="{{.CurrentPath}}">
+            <button type="submit" class="button{{if not .Engagement.Bookmarked}} button-primary{{end}} action-cta">
+              <span>{{if .Engagement.Bookmarked}}Tersimpan di Koleksi (Hapus){{else}}Simpan ke Koleksi Saya{{end}}</span>
+            </button>
+          </form>
+          <form method="post" action="/actions/rating" class="rating-form">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <input type="hidden" name="target_type" value="{{.Engagement.TargetType}}">
+            <input type="hidden" name="target_id" value="{{.Engagement.TargetID}}">
+            <input type="hidden" name="next" value="{{.CurrentPath}}">
+            <label for="knowledge-rating">Nilai manfaat artikel ini</label>
+            <div class="rating-row">
+              <select id="knowledge-rating" name="rating">
+                <option value="5" {{if eq .Engagement.CurrentUserRating 5}}selected{{end}}>★★★★★ (5 — Sangat membantu)</option>
+                <option value="4" {{if eq .Engagement.CurrentUserRating 4}}selected{{end}}>★★★★ (4 — Membantu)</option>
+                <option value="3" {{if eq .Engagement.CurrentUserRating 3}}selected{{end}}>★★★ (3 — Cukup)</option>
+                <option value="2" {{if eq .Engagement.CurrentUserRating 2}}selected{{end}}>★★ (2 — Kurang)</option>
+                <option value="1" {{if eq .Engagement.CurrentUserRating 1}}selected{{end}}>★ (1 — Perlu perbaikan)</option>
+              </select>
+              <button type="submit" class="button">Simpan</button>
+              {{if gt .Engagement.CurrentUserRating 0}}<button type="submit" name="mode" value="clear" class="button button-quiet">Hapus</button>{{end}}
+            </div>
+          </form>
+          {{else if .AuthEnabled}}
+          <a class="button button-primary action-cta" href="/auth/login?next={{urlquery .CurrentPath}}">Masuk untuk simpan &amp; nilai</a>
+          {{end}}
+        </section>
+        {{end}}
+      </div>
+    </aside>
+    {{end}}
+  </div>
+</article>
+
+{{if .Related}}
+<section class="section" aria-labelledby="related-heading">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Baca Selanjutnya</p>
+      <h2 id="related-heading">{{.Section}} lainnya</h2>
+    </div>
+    <a class="section-link" href="{{.SectionPath}}">
+      <span>Lihat semua {{.Section}}</span>
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </a>
+  </div>
+  <div class="editorial-feed" data-feed="grid">
+    {{range .Related}}{{template "news-card" .}}{{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

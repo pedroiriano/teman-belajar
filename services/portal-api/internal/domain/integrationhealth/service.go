@@ -58,7 +58,17 @@ func (s *Service) Snapshot(ctx context.Context, correlationID string) Snapshot {
 		}()
 	}
 	wg.Wait()
-	return Snapshot{Status: aggregateStatus(items), CheckedAt: checkedAt, CorrelationID: correlationID, Dependencies: items}
+	for i := range items {
+		applySLA(&items[i])
+	}
+	slaSummary := summarizeSLA(items)
+	return Snapshot{
+		Status:        aggregateStatus(items),
+		CheckedAt:     checkedAt,
+		CorrelationID: correlationID,
+		Dependencies:  items,
+		SLASummary:    &slaSummary,
+	}
 }
 
 func (s *Service) check(parent context.Context, probe Probe, checkedAt time.Time) Dependency {
@@ -145,6 +155,98 @@ func setFreshness(dependency *Dependency, checkedAt time.Time) {
 		seconds = 0
 	}
 	dependency.FreshnessSeconds = &seconds
+}
+
+type slaPolicy struct {
+	label         string
+	budgetSeconds int64
+	critical      bool
+}
+
+var dependencySLAPolicies = map[string]slaPolicy{
+	"portal-api":       {label: "Uptime ≥ 99,9% · p95 ≤ 750ms", budgetSeconds: 300, critical: true},
+	"portal-db":        {label: "Uptime ≥ 99,9% · RPO ≤ 24j", budgetSeconds: 300, critical: true},
+	"keycloak":         {label: "Uptime ≥ 99,9% · SSO OIDC", budgetSeconds: 300, critical: true},
+	"moodle":           {label: "Uptime ≥ 99,5% · Sync LMS ≤ 15 mnt", budgetSeconds: 900, critical: true},
+	"redis":            {label: "Uptime ≥ 99,5% · Cache", budgetSeconds: 300},
+	"minio":            {label: "Uptime ≥ 99,5% · Media S3", budgetSeconds: 300},
+	"meilisearch":      {label: "Uptime ≥ 99,5% · Pencarian", budgetSeconds: 300},
+	"search-worker":    {label: "Sync Indeks ≤ 15 menit", budgetSeconds: 900},
+	"analytics-worker": {label: "Rollup Analitik ≤ 30 menit", budgetSeconds: 1800},
+	"prometheus":       {label: "Telemetri ≥ 99,0%", budgetSeconds: 600},
+	"grafana":          {label: "Dashboard ≥ 99,0%", budgetSeconds: 600},
+	"otel-collector":   {label: "Ingest OTLP ≥ 99,0%", budgetSeconds: 600},
+	"loki":             {label: "Log Stream ≥ 99,0%", budgetSeconds: 600},
+	"tempo":            {label: "Trace Store ≥ 99,0%", budgetSeconds: 600},
+}
+
+func applySLA(dep *Dependency) {
+	policy, ok := dependencySLAPolicies[dep.Key]
+	if !ok {
+		policy = slaPolicy{label: "Uptime ≥ 99,0%", budgetSeconds: 600}
+	}
+	dep.SLATargetLabel = policy.label
+	budget := policy.budgetSeconds
+	dep.SLABudgetSeconds = &budget
+
+	switch dep.Status {
+	case StatusDown:
+		dep.SLAStatus = SLABreached
+	case StatusDegraded:
+		if dep.FreshnessSeconds != nil && *dep.FreshnessSeconds > budget {
+			dep.SLAStatus = SLABreached
+		} else {
+			dep.SLAStatus = SLAWarning
+		}
+	case StatusHealthy:
+		if dep.FreshnessSeconds != nil && *dep.FreshnessSeconds > budget {
+			dep.SLAStatus = SLABreached
+		} else if dep.FreshnessSeconds != nil && *dep.FreshnessSeconds > (budget*4)/5 {
+			dep.SLAStatus = SLAWarning
+		} else {
+			dep.SLAStatus = SLAMet
+		}
+	default:
+		dep.SLAStatus = SLAUnknown
+	}
+}
+
+func summarizeSLA(deps []Dependency) SLASummary {
+	summary := SLASummary{
+		TargetCount:      len(deps),
+		Status:           SLAMet,
+		CriticalServices: []string{},
+		CriticalMet:      true,
+	}
+	for _, dep := range deps {
+		if policy, ok := dependencySLAPolicies[dep.Key]; ok && policy.critical {
+			summary.CriticalServices = append(summary.CriticalServices, dep.Key)
+			if dep.SLAStatus != SLAMet {
+				summary.CriticalMet = false
+			}
+		}
+		switch dep.SLAStatus {
+		case SLAMet:
+			summary.MetCount++
+		case SLAWarning:
+			summary.WarningCount++
+		case SLABreached:
+			summary.BreachedCount++
+		}
+	}
+	if summary.TargetCount > 0 {
+		pct := (float64(summary.MetCount) / float64(summary.TargetCount)) * 100.0
+		summary.CompliancePercent = float64(int(pct*10+0.5)) / 10.0
+	}
+	switch {
+	case summary.BreachedCount > 0 || !summary.CriticalMet:
+		summary.Status = SLABreached
+	case summary.WarningCount > 0 || summary.MetCount < summary.TargetCount:
+		summary.Status = SLAWarning
+	default:
+		summary.Status = SLAMet
+	}
+	return summary
 }
 
 func validStatus(status Status) bool {

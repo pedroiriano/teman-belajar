@@ -14,6 +14,42 @@ type mockKnowledgeRepo struct {
 	related   map[string]string
 }
 
+type publicRelatedRepo struct {
+	knowledge.Repository
+	items []knowledge.Article
+}
+
+func (r publicRelatedRepo) ListRelatedArticles(context.Context, string) ([]knowledge.Article, error) {
+	return r.items, nil
+}
+func TestArchivedKnowledgeIsWithdrawnFromPublicDetailAndRelated(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepo()
+	svc := knowledge.NewService(repo, nil)
+	actor := "editor"
+	article, err := svc.CreateArticleWithRevision(ctx, "Archive test", "archive-test", "Published body", nil, nil, &actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []knowledge.ArticleStatus{knowledge.StatusInReview, knowledge.StatusApproved, knowledge.StatusPublished} {
+		if err = svc.TransitionStatus(ctx, article.ID, status, &actor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revision := 1
+	publicSvc := knowledge.NewService(publicRelatedRepo{Repository: repo, items: []knowledge.Article{{ID: "public", Status: knowledge.StatusPublished, PublishedRevisionNo: &revision}, {ID: "archived", Status: knowledge.StatusArchived, PublishedRevisionNo: &revision}, {ID: "unpublished", Status: knowledge.StatusDraft}}}, nil)
+	_, _, related, err := publicSvc.GetPublicArticleWithRevision(ctx, article.Slug)
+	if err != nil || len(related) != 1 || related[0].ID != "public" {
+		t.Fatalf("related publication filter: %#v %v", related, err)
+	}
+	if err = svc.TransitionStatus(ctx, article.ID, knowledge.StatusArchived, &actor); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err = svc.GetPublicArticleWithRevision(ctx, article.Slug); !errors.Is(err, knowledge.ErrArticleNotFound) {
+		t.Fatalf("archive still public: %v", err)
+	}
+}
+
 func TestKnowledgeTransitionAuthorization(t *testing.T) {
 	repo := newMockRepo()
 	svc := knowledge.NewService(repo, nil)

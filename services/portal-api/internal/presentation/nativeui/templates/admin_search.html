@@ -1,0 +1,51 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Pencarian Terindeks Lintas Modul · Admin</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <a class="button" href="/admin">Kembali ke Dasbor</a>
+</header>
+
+{{with .AdminSearch}}
+<section class="panel" aria-labelledby="gsearch-form-title">
+  <h2 id="gsearch-form-title">Cari di Seluruh Ekosistem Admin</h2>
+  <form method="get" action="/admin/search" class="admin-filter-form">
+    <label>Kata Kunci
+      <input type="search" name="q" value="{{.Query}}" placeholder="Judul konten, slug, media, atau nama modul…">
+    </label>
+    <input type="hidden" name="tab" value="{{.Tab}}">
+    <button type="submit" class="button button-primary">Cari</button>
+    <a class="button button-quiet" href="/admin/search">Reset</a>
+  </form>
+  <nav class="gsearch-tabs" aria-label="Tab kategori hasil">
+    <a class="gsearch-tab" href="/admin/search?q={{urlquery .Query}}&amp;tab=all" {{if eq .Tab "all"}}aria-current="page"{{end}}>Semua</a>
+    <a class="gsearch-tab" href="/admin/search?q={{urlquery .Query}}&amp;tab=knowledge" {{if eq .Tab "knowledge"}}aria-current="page"{{end}}>Pengetahuan</a>
+    <a class="gsearch-tab" href="/admin/search?q={{urlquery .Query}}&amp;tab=news" {{if eq .Tab "news"}}aria-current="page"{{end}}>Berita &amp; Pengumuman</a>
+    <a class="gsearch-tab" href="/admin/search?q={{urlquery .Query}}&amp;tab=learning" {{if eq .Tab "learning"}}aria-current="page"{{end}}>Pembelajaran</a>
+    <a class="gsearch-tab" href="/admin/search?q={{urlquery .Query}}&amp;tab=media" {{if eq .Tab "media"}}aria-current="page"{{end}}>Media &amp; FAQ</a>
+    <a class="gsearch-tab" href="/admin/search?q={{urlquery .Query}}&amp;tab=nav" {{if eq .Tab "nav"}}aria-current="page"{{end}}>Navigasi Modul</a>
+  </nav>
+</section>
+
+<section class="panel" aria-labelledby="gsearch-res-title">
+  <h2 id="gsearch-res-title">Hasil Indeks ({{len .Hits}})</h2>
+  {{if .Hits}}
+  <div class="gsearch-results">
+    {{range .Hits}}
+    <a class="gsearch-hit" href="{{.Href}}">
+      <div>
+        <strong>{{.Title}}</strong>
+        <small>{{.Subtitle}}</small>
+      </div>
+      <span class="type-tag">{{.Status}}</span>
+    </a>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="empty">Tidak ada item yang cocok dengan pencarian Anda.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

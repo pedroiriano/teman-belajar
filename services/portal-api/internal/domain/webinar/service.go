@@ -99,6 +99,13 @@ func (s *Service) Create(ctx context.Context, input CreateWebinarInput, actor st
 	if input.Capacity < 1 {
 		return Session{}, errors.New("kapasitas minimal 1 peserta")
 	}
+	if input.JPCredits != nil && (*input.JPCredits < 0 || *input.JPCredits > 200) {
+		return Session{}, errors.New("bobot JP harus berada di antara 0 sampai 200")
+	}
+	if input.JPCredits == nil {
+		defJP := 2.0
+		input.JPCredits = &defJP
+	}
 	if input.Provider == "" {
 		input.Provider = "zoom"
 	}
@@ -115,10 +122,53 @@ func (s *Service) Update(ctx context.Context, id int, input UpdateWebinarInput, 
 	if input.Capacity != nil && *input.Capacity < 1 {
 		return Session{}, errors.New("kapasitas minimal 1 peserta")
 	}
+	if input.JPCredits != nil && (*input.JPCredits < 0 || *input.JPCredits > 200) {
+		return Session{}, errors.New("bobot JP harus berada di antara 0 sampai 200")
+	}
 	if input.StartsAt != nil && input.EndsAt != nil && !input.StartsAt.Before(*input.EndsAt) {
 		return Session{}, errors.New("waktu mulai harus lebih awal dari waktu selesai")
 	}
-	return s.repo.Update(ctx, id, input, actor)
+
+	var prevRecordingURL string
+	if s.reminders != nil && input.RecordingURL != nil {
+		if cur, err := s.repo.GetByID(ctx, id, ""); err == nil {
+			prevRecordingURL = cur.RecordingURL
+		}
+	}
+
+	updated, err := s.repo.Update(ctx, id, input, actor)
+	if err != nil {
+		return Session{}, err
+	}
+
+	// Trigger broadcast notification if recording_url is newly added or updated
+	newRecordingURL := strings.TrimSpace(updated.RecordingURL)
+	if s.reminders != nil && newRecordingURL != "" && newRecordingURL != prevRecordingURL {
+		attendees, err := s.repo.ListAttendees(ctx, id)
+		if err == nil && len(attendees) > 0 {
+			for _, att := range attendees {
+				userSubject := att.UserID
+				if userSubject == "" {
+					continue
+				}
+				_, _ = s.reminders.Deliver(ctx, notification.Delivery{
+					EventID:       recordingEventID(updated.ID, userSubject),
+					SchemaVersion: notification.EventSchemaVersion,
+					Source:        "webinar",
+					UserSubject:   userSubject,
+					Audience:      notification.AudiencePortal,
+					EventType:     notification.EventLearningReminder,
+					Title:         "Rekaman Webinar Tersedia",
+					Body:          "Rekaman video untuk sesi \"" + updated.Title + "\" kini sudah tersedia untuk ditonton.",
+					DeepLink:      "/webinars/" + strconv.Itoa(updated.ID),
+					Priority:      notification.PriorityNormal,
+					AvailableAt:   s.now().UTC(),
+				})
+			}
+		}
+	}
+
+	return updated, nil
 }
 
 func (s *Service) Delete(ctx context.Context, id int, actor string) error {
@@ -192,9 +242,18 @@ func (s *Service) UpdateAttendance(ctx context.Context, id int, attendeeID strin
 	if id < 1 || strings.TrimSpace(attendeeID) == "" {
 		return ErrInvalidInput
 	}
+	switch status {
+	case "registered", "attended", "absent", "cancelled":
+	default:
+		return ErrInvalidInput
+	}
 	return s.repo.UpdateAttendance(ctx, id, attendeeID, status)
 }
 
 func reminderEventID(id int, subject, label string) string {
 	return "webinar:" + strconv.Itoa(id) + ":" + subject + ":t-" + label
+}
+
+func recordingEventID(id int, subject string) string {
+	return "webinar:" + strconv.Itoa(id) + ":" + subject + ":recording"
 }

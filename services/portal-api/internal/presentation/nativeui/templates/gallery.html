@@ -1,0 +1,83 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><a href="/knowledge">Pengetahuan</a><span aria-current="page">{{.Title}}</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-5-5-8 8"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Kurasi Visual &amp; Video Hub</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+</header>
+
+{{if .Error}}<p class="empty" role="alert">{{.Error}}</p>
+{{else if not .Cards}}<p class="empty">Belum ada koleksi media terbit pada halaman ini.</p>
+{{else}}
+<div class="gallery-toolbar">
+  <div class="filters gallery-kind-filters" role="group" aria-label="Saring jenis koleksi" data-gallery-filter>
+    <button type="button" class="filter" aria-pressed="true" data-kind-filter="">Semua ({{len .Cards}})</button>
+    <button type="button" class="filter" aria-pressed="false" data-kind-filter="knowledge">Pengetahuan</button>
+    <button type="button" class="filter" aria-pressed="false" data-kind-filter="course">Pelatihan &amp; Video</button>
+  </div>
+  <div class="view-switcher" role="group" aria-label="Tata letak galeri" data-gallery-controls>
+    <button type="button" class="view-btn" aria-pressed="true" data-layout="cards">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7" rx="1.5"/></svg>
+      <span>Kartu</span>
+    </button>
+    <button type="button" class="view-btn" aria-pressed="false" data-layout="bento">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="14" width="8" height="6" rx="1.5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/></svg>
+      <span>Bento</span>
+    </button>
+    <button type="button" class="view-btn" aria-pressed="false" data-layout="list">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h12"/></svg>
+      <span>Daftar</span>
+    </button>
+  </div>
+</div>
+
+<div class="media-grid" data-gallery="cards">
+  {{range $index, $item := .Cards}}{{$art := $item.Artwork}}{{if not $art}}{{$art = "artikel"}}{{end}}<article class="card visual-card media-card" data-kind="{{$item.Type}}">
+    <div class="media-cover">
+      {{if $item.Image}}<img src="{{$item.Image}}" data-image-fallback="/assets/visuals/{{$art}}-800.webp" alt="{{$item.Alt}}" width="800" height="450" loading="lazy" decoding="async">
+      {{else}}{{template "card-artwork" $art}}{{end}}
+      <button type="button" class="media-zoom-badge" data-open="media-{{$index}}" aria-label="Pratinjau {{$item.Title}}">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3 14 10"/><path d="M3 21 10 14"/></svg>
+      </button>
+    </div>
+    <div class="media-meta">
+      <span class="status-pill">{{$item.Excerpt}}</span>
+      <h2><button type="button" class="link-button" data-open="media-{{$index}}">{{$item.Title}}</button></h2>
+      {{if $item.Body}}<p class="media-desc">{{$item.Body}}</p>{{end}}
+      {{if $item.URL}}<a class="card-read-link" href="{{$item.URL}}"><span>Buka koleksi</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>{{end}}
+    </div>
+    <dialog id="media-{{$index}}" class="media-dialog" aria-labelledby="media-title-{{$index}}">
+      <div class="dialog-head">
+        <div>
+          <span class="status-pill">{{$item.Excerpt}}</span>
+          <h2 id="media-title-{{$index}}">{{$item.Title}}</h2>
+        </div>
+        <button class="button button-quiet dialog-close-btn" type="button" data-close aria-label="Tutup pratinjau">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <span>Tutup</span>
+        </button>
+      </div>
+      <div class="dialog-media">
+        {{if $item.Image}}<img src="{{$item.Image}}" data-image-fallback="/assets/visuals/{{$art}}-1536.webp" alt="{{$item.Alt}}" width="1536" height="864" loading="lazy" decoding="async">
+        {{else}}<img src="/assets/visuals/{{$art}}-800.webp" srcset="/assets/visuals/{{$art}}-800.webp 800w, /assets/visuals/{{$art}}-1536.webp 1536w" sizes="90vw" alt="" width="1536" height="864" loading="lazy" decoding="async">{{end}}
+      </div>
+      <p>{{$item.Body}}</p>
+      <div class="dialog-actions">
+        <button class="button" type="button" data-expand aria-pressed="false">Layar penuh</button>
+        {{if $item.URL}}<a class="button button-primary" href="{{$item.URL}}"><span>Buka koleksi</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>{{end}}
+      </div>
+    </dialog>
+  </article>{{end}}
+</div>
+<p class="empty" data-gallery-empty hidden>Tidak ada koleksi media pada kategori ini.</p>
+{{end}}
+{{template "pager" .}}
+{{end}}

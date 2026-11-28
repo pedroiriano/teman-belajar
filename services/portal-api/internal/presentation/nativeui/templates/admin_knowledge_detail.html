@@ -1,0 +1,222 @@
+{{define "content"}}
+{{with .AdminKnowledge}}
+{{if .Detail}}
+{{$art := .Detail}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Pusat Pengetahuan · Status: {{adminStatus $art.Status}} · Revisi v{{if gt $art.RevisionNo 0}}{{$art.RevisionNo}}{{else}}1{{end}}</p>
+    <h1>{{$art.Title}}</h1>
+    <p><code>{{$art.Slug}}</code>{{if $art.Summary}} — {{$art.Summary}}{{end}}</p>
+  </div>
+  <div class="row-actions">
+    {{if $.User}}<button type="button" class="button button-primary" data-open-modal="modal-km-revision">Ubah Naskah (Revisi Baru)</button>{{end}}
+    {{if $.User}}<button type="button" class="button" data-open-seo="knowledge" data-seo-id="{{$art.ID}}" data-seo-slug="{{$art.Slug}}">SEO &amp; Taksonomi</button>{{end}}
+    <button type="button" class="button" data-open-review-notes="knowledge" data-rn-id="{{$art.ID}}" data-rn-title="{{$art.Title}}">Catatan Peninjauan</button>
+    <a class="button" href="/admin/knowledge">Semua Pengetahuan</a>
+    {{if eq $art.Status "published"}}<a class="button" href="{{if $.AdminMode}}{{$.Portal}}/knowledge/{{$art.Slug}}{{else}}/knowledge/{{$art.Slug}}{{end}}" target="_blank" rel="noopener noreferrer">Lihat Halaman Publik</a>{{end}}
+  </div>
+</header>
+
+<section class="panel shield-panel" aria-labelledby="shield-title">
+  <div class="section-head">
+    <div>
+      <h2 id="shield-title">Langkah 3 — Pemindai Kepatuhan KIP &amp; PDP (UU 27/2022)</h2>
+      <p class="subtle">Deteksi dini kebocoran NIK, NPWP, nomor telepon pribadi, surel pribadi, atau klasifikasi informasi dikecualikan sebelum diajukan terbit.</p>
+    </div>
+    {{if $.User}}
+    <form method="post" action="/admin/knowledge/{{$art.ID}}/scan">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <button type="submit" class="button button-primary">Jalankan Pemindaian KIP/PDP</button>
+    </form>
+    {{end}}
+  </div>
+  {{if .Scan}}
+  <div class="shield-result {{if .Scan.Blocked}}shield-blocked{{else}}shield-pass{{end}}" role="status">
+    <strong>Status Pemindaian: {{.Scan.Status}} {{if .Scan.Blocked}}(Publikasi Diblokir Sementara){{else}}(Lolos Pemeriksaan Awal){{end}}</strong>
+    <p>Temuan risiko tinggi: {{.Scan.HighCnt}} · Temuan risiko menengah: {{.Scan.MedCnt}}</p>
+    {{if .Scan.Findings}}
+    <ul class="shield-findings">
+      {{range .Scan.Findings}}
+      <li class="shield-finding">
+        <strong>[{{.Severity}}] {{.RuleCode}} ({{.Category}}) pada bidang <code>{{.Field}}</code></strong>
+        <p>Cuplikan tersamarkan: <code>{{.MaskedHit}}</code></p>
+        <small>Rekomendasi: {{.Suggestion}}</small>
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+  </div>
+  {{else}}
+  <p class="subtle">Klik tombol <strong>Jalankan Pemindaian KIP/PDP</strong> untuk memverifikasi isi naskah secara langsung melalui Portal API.</p>
+  {{end}}
+</section>
+
+{{if $.User}}
+<section class="panel" aria-labelledby="workflow-art-title">
+  <div class="section-head">
+    <div>
+      <h2 id="workflow-art-title">Transisi Alur Editorial</h2>
+      <p class="subtle">Kelola perubahan status publikasi naskah sesuai alur tinjauan dan persetujuan editorial.</p>
+    </div>
+    <span class="status-pill accent-pill">Status saat ini: {{adminStatus $art.Status}}</span>
+  </div>
+  <form method="post" action="/admin/knowledge/{{$art.ID}}/transition" class="panel-action-form">
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+    <input type="hidden" name="next" value="/admin/knowledge/{{$art.ID}}">
+    <label>Ubah status menjadi
+      <select name="status" data-select2 data-placeholder="Pilih status target">
+        <option value="in_review" {{if eq $art.Status "in_review"}}selected{{end}}>Ajukan Peninjauan (In Review)</option>
+        <option value="approved" {{if eq $art.Status "approved"}}selected{{end}}>Setujui (Approved)</option>
+        <option value="published" {{if eq $art.Status "published"}}selected{{end}}>Terbitkan (Published)</option>
+        <option value="draft" {{if eq $art.Status "draft"}}selected{{end}}>Kembalikan ke Draf (Draft)</option>
+        <option value="archived" {{if eq $art.Status "archived"}}selected{{end}}>Arsipkan (Archived)</option>
+      </select>
+    </label>
+    <button type="submit" class="button button-primary">Simpan Status</button>
+  </form>
+</section>
+{{end}}
+
+<section class="panel" aria-labelledby="passport-edit-title">
+  <h2 id="passport-edit-title">Paspor Pengetahuan (PerBRIN 2/2024)</h2>
+  <form method="post" action="/admin/knowledge/{{$art.ID}}/passport" class="admin-form-grid" data-autosave="km-passport-{{$art.ID}}" data-validate>
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+    <div class="autosave-bar">
+      <span data-autosave-status>Perubahan paspor otomatis tersimpan sebagai draf.</span>
+      <button type="button" class="button button-quiet" data-autosave-clear hidden>Reset Draf</button>
+    </div>
+    <div class="form-three-col">
+      <label>Jenis Pengetahuan
+        <select name="knowledge_kind" data-select2>
+          <option value="explicit" {{if and $art.Passport (eq $art.Passport.KnowledgeKind "explicit")}}selected{{end}}>Eksplisit</option>
+          <option value="tacit" {{if and $art.Passport (eq $art.Passport.KnowledgeKind "tacit")}}selected{{end}}>Tasit</option>
+        </select>
+      </label>
+      <label>Klasifikasi UU KIP
+        <select name="kip_classification" data-select2>
+          <option value="public" {{if and $art.Passport (eq $art.Passport.KIPClassification "public")}}selected{{end}}>Informasi Publik</option>
+          <option value="internal" {{if and $art.Passport (eq $art.Passport.KIPClassification "internal")}}selected{{end}}>Internal</option>
+          <option value="restricted" {{if and $art.Passport (eq $art.Passport.KIPClassification "restricted")}}selected{{end}}>Dikecualikan / Terbatas</option>
+        </select>
+      </label>
+      <label>Siklus Tinjau (Bulan)
+        <input type="number" name="review_cycle_months" min="1" max="60" value="{{if and $art.Passport (gt $art.Passport.ReviewCycleMonths 0)}}{{$art.Passport.ReviewCycleMonths}}{{else}}12{{end}}">
+      </label>
+    </div>
+    <div class="form-three-col">
+      <label>Domain SPBE<input type="text" name="spbe_domain" value="{{if $art.Passport}}{{$art.Passport.SPBEDomain}}{{end}}"></label>
+      <label>Kode Unit / OPD<input type="text" name="owner_opd_code" value="{{if $art.Passport}}{{$art.Passport.OwnerOPDCode}}{{end}}"></label>
+      <label>Nama Unit / OPD Pemilik<input type="text" name="owner_opd_name" value="{{if $art.Passport}}{{$art.Passport.OwnerOPDName}}{{end}}"></label>
+    </div>
+    <label>Ringkasan Eksekutif (TL;DR)<input type="text" name="tldr_summary" value="{{if $art.Passport}}{{$art.Passport.TLDRSummary}}{{end}}"></label>
+    <label>Poin Utama (satu baris per poin)<textarea name="tldr_points" rows="4">{{if $art.Passport}}{{joinLines $art.Passport.TLDRPoints}}{{end}}</textarea></label>
+    {{if $.User}}
+    <div class="row-actions">
+      <button type="submit" class="button button-primary">Perbarui Paspor Pengetahuan</button>
+    </div>
+    {{end}}
+  </form>
+</section>
+
+{{if $.User}}
+<section class="panel" aria-labelledby="node-assign-title">
+  <div class="section-head">
+    <div>
+      <h2 id="node-assign-title">Penempatan pada Pohon Topik Pengetahuan</h2>
+      <p class="subtle">Tentukan simpul koleksi/aspek/topik utama agar artikel mudah ditemukan pada struktur navigasi KMS.</p>
+    </div>
+    <a class="button button-quiet" href="/admin/knowledge-hierarchy">Kelola Pohon Topik</a>
+  </div>
+  <form method="post" action="/admin/knowledge/{{$art.ID}}/primary-node" class="panel-action-form">
+    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+    <label>Simpul Topik Utama
+      <select name="node_id" data-select2 data-placeholder="Pilih simpul topik">
+        <option value="">— Pilih simpul pohon topik —</option>
+        {{range .HierarchyNodes}}<option value="{{.ID}}" {{if eq .ID $.AdminKnowledge.PrimaryNodeID}}selected{{end}}>{{.Indented}} ({{.TypeLabel}})</option>{{end}}
+      </select>
+    </label>
+    <button type="submit" class="button button-primary">Tetapkan Simpul</button>
+  </form>
+</section>
+{{end}}
+
+<div class="apex-grid-two">
+  <section class="panel" aria-labelledby="km-revs-title">
+    <h2 id="km-revs-title">Riwayat Revisi Naskah ({{len .Revisions}})</h2>
+    {{if .Revisions}}
+    <ul class="stack-list">
+      {{range .Revisions}}
+      <li><strong>Revisi v{{.RevisionNo}}</strong> · <span class="subtle">{{timeLabel .CreatedAt}}{{if .CreatedBy}} · {{.CreatedBy}}{{end}}</span></li>
+      {{end}}
+    </ul>
+    {{else}}<p class="subtle">Belum ada catatan revisi tambahan pada artikel ini.</p>{{end}}
+  </section>
+  <section class="panel" aria-labelledby="km-logs-title">
+    <h2 id="km-logs-title">Riwayat Pemindaian Kepatuhan KIP/PDP ({{len .ComplianceLogs}})</h2>
+    {{if .ComplianceLogs}}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Riwayat log pemindaian KIP dan PDP">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Waktu (WIB)</th>
+            <th scope="col">Revisi &amp; KIP</th>
+            <th scope="col">Keputusan</th>
+            <th scope="col">Temuan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .ComplianceLogs}}
+          <tr>
+            <td><time datetime="{{.CheckedAt}}">{{timeLabel .CheckedAt}}</time></td>
+            <td>v{{if gt .RevisionNo 0}}{{.RevisionNo}}{{else}}1{{end}} · <span class="type-tag">{{.KIPClassification}}</span></td>
+            <td><span class="sla-badge sla-{{.Tone}}">{{.DecisionLabel}}</span></td>
+            <td>
+              <strong>{{.FindingsCount}}</strong> total ({{.BlockingCount}} pemblokir)
+              {{if .Findings}}
+              <div class="subtle">
+                {{range .Findings}}<code>{{.RuleCode}}</code> {{end}}
+              </div>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="subtle">Belum ada riwayat pemindaian KIP/PDP tersimpan. Klik <strong>Jalankan Pemindaian KIP/PDP</strong> di atas untuk merekam hasil pemeriksaan pertama.</p>
+    {{end}}
+  </section>
+</div>
+
+{{if $.User}}
+<dialog id="modal-km-revision" class="tb-modal" aria-labelledby="km-rev-title">
+  <div class="tb-modal-head">
+    <h2 id="km-rev-title">Buat Revisi Naskah Baru (Dari v{{if gt $art.RevisionNo 0}}{{$art.RevisionNo}}{{else}}1{{end}})</h2>
+    <div class="tb-modal-actions">
+      <button type="button" class="button button-quiet" data-modal-fullscreen aria-pressed="false"><span>Layar Penuh</span></button>
+      <button type="button" class="button button-quiet" data-modal-close>Tutup</button>
+    </div>
+  </div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/knowledge/{{$art.ID}}/revision" class="admin-form-grid" data-autosave="km-rev-{{$art.ID}}" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="expected_revision_no" value="{{if gt $art.RevisionNo 0}}{{$art.RevisionNo}}{{else}}1{{end}}">
+      <div class="autosave-bar"><span data-autosave-status>Draf revisi tersimpan otomatis.</span></div>
+      <div class="editor-field" role="group" aria-labelledby="km-rev-body-lbl">
+        <span class="field-label" id="km-rev-body-lbl">Isi Panduan (Masterpiece Editor) *</span>
+        <div data-masterpiece-editor>
+          <textarea name="body" rows="10" required minlength="20" aria-labelledby="km-rev-body-lbl">{{$art.Body}}</textarea>
+        </div>
+      </div>
+      <div class="row-actions">
+        <button type="submit" class="button button-primary">Simpan Revisi Baru</button>
+        <button type="button" class="button button-quiet" data-modal-close>Batal</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}
+{{end}}

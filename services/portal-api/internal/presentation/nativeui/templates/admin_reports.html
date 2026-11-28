@@ -1,0 +1,312 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Tata Kelola &amp; Pelaporan Eksekutif · Data Langsung Portal API</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <button type="button" class="button button-primary" data-print-page>Cetak Laporan / PDF</button>
+    <a class="button" href="/admin/statistics">Statistik Portal</a>
+    <a class="button button-quiet" href="/admin">Dasbor</a>
+  </div>
+</header>
+
+{{with .AdminReports}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="panel" aria-labelledby="rep-period-t">
+  <div class="section-head">
+    <div>
+      <h2 id="rep-period-t">Periode Laporan Eksekutif ({{.Days}} Hari Terakhir)</h2>
+      <p class="subtle">Dicetak / disusun pada: <strong>{{.GeneratedAt}}</strong> · Seluruh metrik bersumber langsung dari Portal API &amp; Moodle LMS.</p>
+    </div>
+    <div class="row-actions">
+      <a class="button {{if eq .Days 7}}button-primary{{else}}button-quiet{{end}}" href="/admin/reports?days=7">7 Hari</a>
+      <a class="button {{if eq .Days 30}}button-primary{{else}}button-quiet{{end}}" href="/admin/reports?days=30">30 Hari</a>
+      <a class="button {{if eq .Days 90}}button-primary{{else}}button-quiet{{end}}" href="/admin/reports?days=90">90 Hari</a>
+      <a class="button {{if eq .Days 365}}button-primary{{else}}button-quiet{{end}}" href="/admin/reports?days=365">365 Hari</a>
+    </div>
+  </div>
+  <div class="admin-summary report-kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-top"><span>Konten Terbit Aktif</span></div>
+      <strong>{{if .DashSummary}}{{.DashSummary.TotalPublished}}{{else}}0{{end}}</strong>
+      <small>{{if .DashSummary}}{{.DashSummary.TotalDraft}} draf · {{.DashSummary.PendingReview}} menunggu tinjauan{{end}}</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span>Kepatuhan SLA 48 Jam</span></div>
+      <strong>{{if .DashSummary}}{{.DashSummary.SLACompliance}}%{{else}}100%{{end}}</strong>
+      <small>{{if .DashSummary}}{{.DashSummary.SLABreached}} lewat SLA · {{.DashSummary.SLAWarning}} peringatan{{end}}</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span>Kunjungan Portal ({{.Days}}h)</span></div>
+      <strong>{{.Analytics.TotalPageViews}}</strong>
+      <small>{{.Analytics.UniqueVisitors}} pengunjung unik · Efektivitas cari {{.SearchSuccessRate}}%</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span>Kursus Moodle Aktif</span></div>
+      <strong>{{len .Courses}}</strong>
+      <small>{{if and .DashSummary .DashSummary.MoodleAvailable}}Integrasi Moodle terhubung{{else}}Mode sinkronisasi pasif{{end}}</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span>Pendaftaran Peserta</span></div>
+      <strong>{{len .Enrollments}}</strong>
+      <small>{{.EnrConfirmed}} terkonfirmasi · {{.EnrCompleted}} selesai · {{.EnrPending}} menunggu</small>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-top"><span>Rekaman Audit &amp; Sertifikat</span></div>
+      <strong>{{len .AuditRows}}</strong>
+      <small>{{.CertVerifyCount}} aktivitas verifikasi/transkrip sertifikat</small>
+    </div>
+  </div>
+</section>
+
+{{if .DashSummary}}
+<div class="apex-grid-two">
+  <section class="panel" aria-labelledby="rep-bar-t">
+    <h2 id="rep-bar-t">Distribusi Konten Terbit per Modul</h2>
+    <div class="apex-chart-box" data-apex-chart data-chart-spec="{{dashBarJSON .DashSummary.Breakdown}}">
+      <div class="apex-tooltip" data-chart-tooltip hidden></div>
+      <div data-chart-canvas></div>
+      <output class="subtle" data-chart-readout aria-live="polite">Klik batang untuk membuka modul terkait.</output>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="rep-donut-t">
+    <h2 id="rep-donut-t">Sebaran Status Pendaftaran Peserta</h2>
+    <div class="apex-chart-box" data-apex-chart data-chart-spec="{{enrollmentDonutJSON .}}">
+      <div class="apex-tooltip" data-chart-tooltip hidden></div>
+      <div class="apex-donut-wrap" data-chart-canvas></div>
+      <output class="subtle" data-chart-readout aria-live="polite">{{len .Enrollments}} total pendaftaran tercatat.</output>
+    </div>
+  </section>
+</div>
+{{end}}
+
+<section class="panel report-hub" aria-label="Rincian 5 Dimensi Laporan Eksekutif" data-report-tabs>
+  <div class="gsearch-tabs report-tab-bar" role="tablist" aria-label="Pilih tab laporan">
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="publikasi" aria-selected="true">1. Publikasi Lintas Modul</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="kursus" aria-selected="false">2. Kursus Moodle ({{len .Courses}})</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="pendaftaran" aria-selected="false">3. Pendaftaran Peserta ({{len .Enrollments}})</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="trafik" aria-selected="false">4. Trafik &amp; Pencarian</button>
+    <button type="button" class="gsearch-tab" role="tab" data-report-tab="audit" aria-selected="false">5. Audit &amp; Sertifikat ({{len .AuditRows}})</button>
+  </div>
+
+  <div class="report-pane" data-report-pane="publikasi" data-table data-export-name="laporan-publikasi-modul">
+    <div class="section-head">
+      <div>
+        <h2>Rekap Publikasi &amp; Kematangan Konten Lintas Modul</h2>
+        <p class="subtle">Perbandingan jumlah draf, antrean tinjauan, disetujui, terbit, dan arsip pada seluruh modul editorial.</p>
+      </div>
+    </div>
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Modul<input class="table-search-input" type="search" data-table-search placeholder="Nama modul…"></label>
+      <label>Baris<select data-table-size><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>Ekspor JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel rekap publikasi modul">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Modul <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Draf <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Ditinjau <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Disetujui <button type="button" data-sort="3" hidden>↕</button></th>
+            <th scope="col">Terbit <button type="button" data-sort="4" hidden>↕</button></th>
+            <th scope="col">Arsip <button type="button" data-sort="5" hidden>↕</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{if .DashSummary}}
+          {{range .DashSummary.Breakdown}}
+          <tr data-item="{{.Module}}">
+            <th scope="row"><a href="{{.Href}}">{{.Module}}</a></th>
+            <td>{{.Draft}}</td><td>{{.InReview}}</td><td>{{.Approved}}</td><td><strong>{{.Published}}</strong></td><td>{{.Archived}}</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="6">Belum ada data rekap modul.</td></tr>
+          {{end}}
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Modul tidak ditemukan untuk pencarian ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+  </div>
+
+  <div class="report-pane" data-report-pane="kursus" hidden data-table data-export-name="laporan-kursus-moodle">
+    <div class="section-head">
+      <div>
+        <h2>Daftar Kursus Formal Tersinkronisasi dari Moodle LMS</h2>
+        <p class="subtle">Katalog kursus aktif yang tersedia sebagai kurikulum Pelatihan Penuh dan Jalur Belajar.</p>
+      </div>
+      <a class="button button-quiet" href="/admin/training-programs">Kelola Pelatihan</a>
+    </div>
+    {{if .Courses}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Kursus<input class="table-search-input" type="search" data-table-search placeholder="Judul atau kode singkat…"></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>Ekspor JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel laporan kursus Moodle">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">ID Moodle <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Kode Singkat <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Nama Kursus <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Kategori <button type="button" data-sort="3" hidden>↕</button></th>
+            <th scope="col">Visibilitas</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Courses}}
+          <tr data-item="{{.ShortName}}">
+            <td><code>#{{.ID}}</code></td>
+            <td><code>{{.ShortName}}</code></td>
+            <th scope="row">{{.FullName}}</th>
+            <td>{{if .Category}}{{.Category}}{{else}}Umum{{end}}</td>
+            <td><span class="status-pill">{{if .Visible}}Tampil{{else}}Tersembunyi{{end}}</span></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Kursus tidak ditemukan untuk pencarian ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada kursus formal Moodle yang tersinkronisasi saat ini.</p>
+    {{end}}
+  </div>
+
+  <div class="report-pane" data-report-pane="pendaftaran" hidden data-table data-export-name="laporan-pendaftaran-peserta">
+    <div class="section-head">
+      <div>
+        <h2>Rekap Pendaftaran &amp; Status Peserta Pelatihan</h2>
+        <p class="subtle">Menampilkan hingga 100 pendaftaran terbaru beserta status konfirmasi dan gelombang pelatihan.</p>
+      </div>
+      <a class="button button-quiet" href="/admin/enrollments">Kelola Pendaftaran</a>
+    </div>
+    {{if .Enrollments}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Peserta / Program<input class="table-search-input" type="search" data-table-search placeholder="Nama peserta, pelatihan…"></label>
+      <label>Status<select data-table-status><option value="">Semua status</option><option value="confirmed">Terkonfirmasi</option><option value="pending">Menunggu</option><option value="completed">Selesai</option><option value="rejected">Ditolak</option></select></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>Ekspor JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel laporan pendaftaran peserta">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Peserta <button type="button" data-sort="0" hidden>↕</button></th>
+            <th scope="col">Program Pelatihan <button type="button" data-sort="1" hidden>↕</button></th>
+            <th scope="col">Gelombang <button type="button" data-sort="2" hidden>↕</button></th>
+            <th scope="col">Status <button type="button" data-sort="3" hidden>↕</button></th>
+            <th scope="col">Diperbarui <button type="button" data-sort="4" hidden>↕</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Enrollments}}
+          <tr data-item="{{.ID}}" data-status="{{.Status}}">
+            <th scope="row">{{.UserName}}</th>
+            <td>{{.ProgramTitle}}</td>
+            <td>{{.CohortLabel}}</td>
+            <td><span class="status-pill">{{.StatusText}}</span></td>
+            <td><time datetime="{{.UpdatedAt}}">{{dateLabel .UpdatedAt}}</time></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Pendaftaran tidak ditemukan untuk filter ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada data pendaftaran peserta pada periode ini.</p>
+    {{end}}
+  </div>
+
+  <div class="report-pane" data-report-pane="trafik" hidden>
+    <div class="section-head">
+      <div>
+        <h2>Ringkasan Trafik, Pencarian &amp; Keterlibatan Pembelajar ({{.Days}} Hari)</h2>
+        <p class="subtle">Indikator efektivitas pencarian dan interaksi pembelajar pada Portal Publik.</p>
+      </div>
+    </div>
+    <dl class="passport-facts">
+      <div><dt>Total Kunjungan Halaman</dt><dd><strong>{{.Analytics.TotalPageViews}}</strong> tayangan</dd></div>
+      <div><dt>Pengunjung Unik</dt><dd><strong>{{.Analytics.UniqueVisitors}}</strong> pengguna unik</dd></div>
+      <div><dt>Total Pencarian Portal</dt><dd><strong>{{.Analytics.SearchTotal}}</strong> kueri ({{.Analytics.SearchZero}} tanpa hasil)</dd></div>
+      <div><dt>Tingkat Keberhasilan Pencarian</dt><dd><strong>{{.SearchSuccessRate}}%</strong> kueri menghasilkan materi relevan</dd></div>
+      <div><dt>Simpanan Materi (Bookmark)</dt><dd><strong>{{.Analytics.BookmarksTotal}}</strong> simpanan</dd></div>
+      <div><dt>Penilaian &amp; Ulasan</dt><dd><strong>{{.Analytics.RatingsTotal}}</strong> rating terkirim</dd></div>
+      <div><dt>Pendaftaran Tercatat (Analitik)</dt><dd><strong>{{.Analytics.EnrolledTotal}}</strong> pendaftaran</dd></div>
+      <div><dt>Penyelesaian Tercatat (Analitik)</dt><dd><strong>{{.Analytics.CompletedTotal}}</strong> kelulusan</dd></div>
+    </dl>
+  </div>
+
+  <div class="report-pane" data-report-pane="audit" hidden data-table data-export-name="laporan-audit-eksekutif">
+    <div class="section-head">
+      <div>
+        <h2>Cuplikan Jejak Audit &amp; Aktivitas Verifikasi Sertifikat</h2>
+        <p class="subtle">50 peristiwa administratif terbaru dari Pusat Jejak Audit. Untuk ekspor rentang hingga 31 hari (maks. 10.000 baris), gunakan Ekspor CSV Resmi.</p>
+      </div>
+      <div class="row-actions">
+        <a class="button" href="/admin/audit/export">Unduh CSV Resmi (7 Hari)</a>
+        <a class="button button-quiet" href="/admin/certificates">Modul Sertifikat</a>
+      </div>
+    </div>
+    {{if .AuditRows}}
+    <div class="table-controls" data-table-controls hidden>
+      <label>Cari Log<input class="table-search-input" type="search" data-table-search placeholder="Aksi, modul, hasil…"></label>
+      <label>Baris<select data-table-size><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option></select></label>
+      <button type="button" class="button" data-table-export>Ekspor CSV</button>
+      <button type="button" class="button button-quiet" data-table-export-json>Ekspor JSON</button>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel cuplikan audit eksekutif">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Waktu (WIB)</th>
+            <th scope="col">Aksi / Event</th>
+            <th scope="col">Modul</th>
+            <th scope="col">Target</th>
+            <th scope="col">Hasil</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .AuditRows}}
+          <tr data-item="{{.ID}}" data-status="{{.Result}}">
+            <td><time datetime="{{.OccurredAt}}">{{timeLabel .OccurredAt}}</time></td>
+            <th scope="row"><code>{{.Action}}</code></th>
+            <td><span class="type-tag">{{.Module}}</span></td>
+            <td>{{.TargetType}} <code>{{.TargetID}}</code></td>
+            <td><span class="sla-badge sla-{{.ResultTone}}">{{.Result}}</span></td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    <p class="empty" data-table-empty hidden>Log audit tidak ditemukan untuk pencarian ini.</p>
+    <div class="table-footer" data-table-footer hidden>
+      <span data-table-count aria-live="polite"></span>
+      <nav class="pager"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+    </div>
+    {{else}}
+    <p class="empty">Belum ada peristiwa audit terbaru yang dimuat.</p>
+    {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}

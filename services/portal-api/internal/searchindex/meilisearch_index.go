@@ -22,8 +22,8 @@ func NewMeilisearchIndex(url, apiKey, uid string) *MeilisearchIndex {
 }
 
 func (m *MeilisearchIndex) Configure(ctx context.Context) error {
-	if _, err := m.client.GetIndexWithContext(ctx, m.uid); err != nil {
-		task, createErr := m.client.CreateIndexWithContext(ctx, &meilisearch.IndexConfig{Uid: m.uid, PrimaryKey: "document_id"})
+	if _, err := m.client.GetIndex(ctx, m.uid); err != nil {
+		task, createErr := m.client.CreateIndex(ctx, &meilisearch.IndexConfig{Uid: m.uid, PrimaryKey: "document_id"})
 		if createErr != nil {
 			return fmt.Errorf("create search index: %w", createErr)
 		}
@@ -45,7 +45,7 @@ func (m *MeilisearchIndex) Configure(ctx context.Context) error {
 			task *meilisearch.TaskInfo
 			err  error
 		} {
-			t, e := m.index.UpdateSearchableAttributesWithContext(ctx, &searchable)
+			t, e := m.index.UpdateSearchableAttributes(ctx, &searchable)
 			return struct {
 				name string
 				task *meilisearch.TaskInfo
@@ -57,7 +57,7 @@ func (m *MeilisearchIndex) Configure(ctx context.Context) error {
 			task *meilisearch.TaskInfo
 			err  error
 		} {
-			t, e := m.index.UpdateFilterableAttributesWithContext(ctx, &filterable)
+			t, e := m.index.UpdateFilterableAttributes(ctx, &filterable)
 			return struct {
 				name string
 				task *meilisearch.TaskInfo
@@ -69,7 +69,7 @@ func (m *MeilisearchIndex) Configure(ctx context.Context) error {
 			task *meilisearch.TaskInfo
 			err  error
 		} {
-			t, e := m.index.UpdateSortableAttributesWithContext(ctx, &sortable)
+			t, e := m.index.UpdateSortableAttributes(ctx, &sortable)
 			return struct {
 				name string
 				task *meilisearch.TaskInfo
@@ -99,7 +99,7 @@ func (m *MeilisearchIndex) ReplaceSource(ctx context.Context, sourceType string,
 		desired[document.DocumentID] = struct{}{}
 	}
 	if len(documents) > 0 {
-		task, err := m.index.AddDocumentsWithContext(ctx, documents, &meilisearch.DocumentOptions{PrimaryKey: meilisearch.StringPtr("document_id")})
+		task, err := m.index.AddDocuments(ctx, documents, &meilisearch.DocumentOptions{PrimaryKey: meilisearch.StringPtr("document_id")})
 		if err != nil {
 			return fmt.Errorf("upsert %s documents: %w", sourceType, err)
 		}
@@ -115,7 +115,7 @@ func (m *MeilisearchIndex) ReplaceSource(ctx context.Context, sourceType string,
 		}
 	}
 	if len(stale) > 0 {
-		task, err := m.index.DeleteDocumentsWithContext(ctx, stale, nil)
+		task, err := m.index.DeleteDocuments(ctx, stale, nil)
 		if err != nil {
 			return fmt.Errorf("delete stale %s documents: %w", sourceType, err)
 		}
@@ -131,7 +131,7 @@ func (m *MeilisearchIndex) sourceDocumentIDs(ctx context.Context, sourceType str
 	ids := make([]string, 0)
 	for offset := int64(0); ; offset += batchSize {
 		var response meilisearch.DocumentsResult
-		err := m.index.GetDocumentsWithContext(ctx, &meilisearch.DocumentsQuery{
+		err := m.index.GetDocuments(ctx, &meilisearch.DocumentsQuery{
 			Offset: offset, Limit: batchSize, Fields: []string{"document_id"}, Filter: fmt.Sprintf("source_type = %q", sourceType),
 		}, &response)
 		if err != nil {
@@ -157,7 +157,7 @@ func (m *MeilisearchIndex) wait(ctx context.Context, taskInfo *meilisearch.TaskI
 	if taskInfo == nil {
 		return fmt.Errorf("search engine returned an empty task")
 	}
-	task, err := m.client.WaitForTaskWithContext(ctx, taskInfo.TaskUID, 50*time.Millisecond)
+	task, err := m.client.WaitForTask(ctx, taskInfo.TaskUID, 50*time.Millisecond)
 	if err != nil {
 		return fmt.Errorf("wait for search task %d: %w", taskInfo.TaskUID, err)
 	}

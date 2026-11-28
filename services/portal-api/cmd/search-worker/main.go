@@ -13,6 +13,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"teman-belajar-api/internal/adapters/moodle"
+	"teman-belajar-api/internal/domain/assistant"
 	"teman-belajar-api/internal/searchindex"
 	"teman-belajar-api/internal/workerhealth"
 )
@@ -32,18 +33,42 @@ func main() {
 		log.Fatalf("open Portal database: %v", err)
 	}
 	defer db.Close()
+	db.SetMaxOpenConns(5)
+	db.SetMaxIdleConns(2)
+	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 	if err := db.Ping(); err != nil {
 		log.Fatalf("connect Portal database: %v", err)
 	}
 
 	moodleClient := moodle.NewClient(moodle.Config{BaseURL: moodleURL, PublicBaseURL: moodlePublicURL, Token: moodleToken, Timeout: 10 * time.Second})
-	index := searchindex.NewMeilisearchIndex(meiliURL, meiliKey, meiliIndexName)
+	var index searchindex.Index = searchindex.NewMeilisearchIndex(meiliURL, meiliKey, meiliIndexName)
+	if aiDBURL := os.Getenv("AI_DATABASE_URL"); aiDBURL != "" {
+		if aiDB, aiErr := sql.Open("postgres", aiDBURL); aiErr == nil {
+			aiDB.SetMaxOpenConns(4)
+			aiDB.SetMaxIdleConns(2)
+			defer aiDB.Close()
+			ollamaClient := assistant.NewOllamaClient(os.Getenv("OLLAMA_BASE_URL"), 25*time.Second)
+			embedModel := os.Getenv("AI_EMBED_MODEL")
+			if embedModel == "" {
+				embedModel = "bge-m3"
+			}
+			index = searchindex.NewCompositeVectorIndex(index, assistant.NewPGVectorStore(aiDB), ollamaClient, embedModel)
+		} else {
+			log.Printf("open ai-db warning (continuing with Meilisearch only): %v", aiErr)
+		}
+	}
 	syncer := searchindex.NewSyncer(index,
 		searchindex.NewNewsSource(db),
 		searchindex.NewKnowledgeSource(db),
 		searchindex.NewAnnouncementSource(db),
 		searchindex.NewFAQSource(db),
 		searchindex.NewMicrolearningSource(db),
+		searchindex.NewTrainingProgramSource(db),
+		searchindex.NewLearningPathSource(db),
+		searchindex.NewLearningJourneySource(db),
+		searchindex.NewWebinarSource(db),
+		searchindex.NewMediaCollectionSource(db),
 		searchindex.NewCourseSource(moodleClient),
 	)
 

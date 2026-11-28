@@ -68,3 +68,37 @@ func TestSnapshotUnknownProbeRemainsNonHealthy(t *testing.T) {
 		t.Fatalf("snapshot=%#v", snapshot)
 	}
 }
+
+func TestSnapshotEvaluatesIntegrationSLAForMoodleAndKeycloak(t *testing.T) {
+	now := time.Date(2026, 11, 24, 1, 0, 0, 0, time.UTC)
+	staleSync := now.Add(-25 * time.Minute) // exceeds 15m (900s) sync SLA budget
+	service := NewService([]Probe{
+		probeStub{Definition{Key: "keycloak", Name: "Keycloak SSO", Group: "identity"}, func(context.Context) Observation {
+			return Observation{Status: StatusHealthy}
+		}},
+		probeStub{Definition{Key: "moodle", Name: "Moodle LMS", Group: "learning"}, func(context.Context) Observation {
+			return Observation{Status: StatusHealthy, LastSuccess: &staleSync}
+		}},
+		probeStub{Definition{Key: "search-worker", Name: "Search Worker", Group: "workers"}, func(context.Context) Observation {
+			return Observation{Status: StatusHealthy}
+		}},
+	}, time.Second)
+	service.now = func() time.Time { return now }
+
+	snapshot := service.Snapshot(context.Background(), "sla-check")
+	if snapshot.SLASummary == nil {
+		t.Fatal("expected sla_summary to be populated")
+	}
+	if snapshot.Dependencies[0].SLAStatus != SLAMet {
+		t.Fatalf("expected keycloak SLA met, got %+v", snapshot.Dependencies[0])
+	}
+	if snapshot.Dependencies[1].SLAStatus != SLABreached {
+		t.Fatalf("expected stale moodle sync (25m > 15m budget) to breach SLA, got %+v", snapshot.Dependencies[1])
+	}
+	if snapshot.SLASummary.CriticalMet {
+		t.Fatalf("expected CriticalMet=false when moodle breaches SLA, got %+v", snapshot.SLASummary)
+	}
+	if snapshot.SLASummary.Status != SLABreached || snapshot.SLASummary.BreachedCount != 1 || snapshot.SLASummary.MetCount != 2 {
+		t.Fatalf("unexpected sla_summary: %+v", snapshot.SLASummary)
+	}
+}

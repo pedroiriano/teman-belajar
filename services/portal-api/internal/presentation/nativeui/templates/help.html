@@ -1,0 +1,75 @@
+{{define "content"}}
+<nav class="crumb" aria-label="Jejak navigasi"><a href="/">Beranda</a><span aria-current="page">Bantuan &amp; FAQ</span></nav>
+
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2.2-2.5 3.7"/><circle cx="12" cy="17.5" r=".6" fill="currentColor"/></svg>
+    </span>
+    <div>
+      <p class="eyebrow">Pusat Dukungan &amp; Informasi</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    <a class="filter" href="/certificates/verify">Verifikasi Sertifikat</a>
+    <a class="filter" href="/about">Tentang Kami</a>
+    <a class="filter" href="/privacy">Kebijakan Privasi</a>
+    <a class="filter" href="/terms">Syarat &amp; Ketentuan</a>
+  </div>
+</header>
+
+{{if .Live}}
+<form class="search-form" action="/help" role="search">
+  <label class="sr-only" for="faq-query">Cari pertanyaan</label>
+  <div class="suggest-wrap search-field-wrap">
+    <svg class="ico search-leading-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+    <input id="faq-query" name="q" type="search" value="{{.Query}}" maxlength="120" placeholder="Cari pertanyaan seputar akun, pelatihan, atau sertifikat…">
+  </div>
+  <button class="button button-primary" type="submit">Cari</button>
+</form>
+{{if .Error}}<p class="empty" role="alert">{{.Error}}</p>
+{{else if .FAQ}}
+<section class="disclosures section" aria-label="Pertanyaan umum">
+  {{range .FAQ}}{{if .Items}}<h2>{{.Category.Name}}</h2>{{end}}
+    {{range .Items}}<details name="learner-help"><summary>{{.Question}}</summary><div class="faq-answer-body">{{range mdBlocks .Answer}}{{if eq .Kind "media"}}<figure class="faq-figure"><img src="{{.URL}}" alt="{{.Text}}" loading="lazy" decoding="async">{{if .Text}}<figcaption>{{.Text}}</figcaption>{{end}}</figure>{{else if eq .Kind "heading"}}<h4>{{.Text}}</h4>{{else}}<p>{{.Text}}</p>{{end}}{{end}}</div></details>{{end}}
+  {{end}}
+</section>
+{{else}}<p class="empty">Belum ada pertanyaan yang sesuai. Coba kata kunci lain atau jelajahi layanan di bawah.</p>{{end}}
+{{else}}
+<section class="disclosures" aria-label="Pertanyaan umum">
+  <details name="learner-help"><summary>Bagaimana saya melanjutkan belajar di Moodle?</summary><p>Buka <a href="/my-learning">Koleksi Saya</a>, pilih program aktif, lalu pilih Lanjutkan di Moodle.</p></details>
+  <details name="learner-help"><summary>Di mana sertifikat yang sudah terbit?</summary><p>Buka <a href="/profile/transcript">Transkrip</a> untuk mengunduh sertifikat, atau validasi kodenya melalui <a href="/certificates/verify">Verifikasi Sertifikat</a>.</p></details>
+  <details name="learner-help"><summary>Apakah aktivitas 100% berarti saya lulus?</summary><p>Periksa syarat kursus dan status kelulusan pada <a href="/profile/transcript">Transkrip</a>. Moodle menghitung kelulusan sesuai aktivitas dan nilai yang dipersyaratkan.</p></details>
+  <details name="learner-help"><summary>Bagaimana menemukan kembali materi tersimpan?</summary><p>Pilih Materi Mandiri &amp; Bookmark pada <a href="/my-learning">Koleksi Saya</a>.</p></details>
+</section>
+{{end}}
+
+<section class="section" aria-labelledby="help-services-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Layanan Terkait</p>
+      <h2 id="help-services-title">Butuh bantuan lanjutan?</h2>
+    </div>
+  </div>
+  <div class="card-grid quick-service-grid">
+    <article class="card">
+      <h3><a href="/certificates/verify">Verifikasi Sertifikat</a></h3>
+      <p>Validasi keaslian kode sertifikat kelulusan Teman Belajar secara instan.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/search">Pencarian Terpadu</a></h3>
+      <p>Cari panduan kerja, kursus formal, berita, dan pengumuman lintas modul.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/privacy">Kebijakan Privasi</a></h3>
+      <p>Pelajari standar perlindungan data pribadi sesuai UU PDP.</p>
+    </article>
+    <article class="card">
+      <h3><a href="/terms">Syarat &amp; Ketentuan</a></h3>
+      <p>Ketentuan penggunaan akun, kode etik belajar, dan sertifikasi resmi.</p>
+    </article>
+  </div>
+</section>
+{{end}}

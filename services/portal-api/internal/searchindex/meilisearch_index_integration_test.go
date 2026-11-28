@@ -21,10 +21,10 @@ func TestMeilisearchIndexIdempotencyAndStaleRemoval(t *testing.T) {
 	ctx := context.Background()
 	index := NewMeilisearchIndex(url, apiKey, indexUID)
 	deleteIndex := func() {
-		if _, err := index.client.GetIndexWithContext(ctx, indexUID); err != nil {
+		if _, err := index.client.GetIndex(ctx, indexUID); err != nil {
 			return
 		}
-		task, err := index.client.DeleteIndexWithContext(ctx, indexUID)
+		task, err := index.client.DeleteIndex(ctx, indexUID)
 		if err != nil {
 			t.Fatalf("delete test index: %v", err)
 		}
@@ -78,7 +78,7 @@ func TestMeilisearchIndexIdempotencyAndStaleRemoval(t *testing.T) {
 
 func assertSearchTotal(t *testing.T, ctx context.Context, index *MeilisearchIndex, query string, want int64) {
 	t.Helper()
-	response, err := index.index.GetSearch().SearchWithContext(ctx, query, &meilisearch.SearchRequest{Limit: 20})
+	response, err := index.index.GetSearch().Search(ctx, query, &meilisearch.SearchRequest{Limit: 20})
 	if err != nil {
 		t.Fatalf("search %q: %v", query, err)
 	}

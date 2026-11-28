@@ -1,0 +1,176 @@
+{{define "content"}}
+{{with .AdminMentors}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Evaluasi Pengajar · Fase C</p>
+    <h1>{{$.Title}}</h1>
+    <p>{{$.Description}}</p>
+  </div>
+  <div class="row-actions">
+    {{if $.User}}<button type="button" class="button button-primary" data-open-modal="modal-mentor-create">+ Tambah Mentor</button>{{end}}
+    <a class="button" href="/admin/mentors/feedbacks/export?mentor_id={{urlquery .FilterMentor}}&amp;program_slug={{urlquery .FilterProgram}}&amp;q={{urlquery .FilterQuery}}">Ekspor Riwayat CSV</a>
+    <a class="button button-quiet" href="/admin/surveys">Lihat Survei Pelatihan</a>
+  </div>
+</header>
+
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan Mentor dan Feedback">
+  <div class="kpi-card"><div class="kpi-top"><span>Total Mentor</span></div><strong>{{len .Mentors}}</strong><small>Pengajar &amp; narasumber terdaftar</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Total Riwayat Feedback</span></div><strong>{{.TotalFeedbacks}}</strong><small>Penilaian peserta masuk</small></div>
+  <div class="kpi-card"><div class="kpi-top"><span>Rata-rata Skor Mentor</span></div><strong>{{if .AvgOverall}}★ {{.AvgOverall}} / 5{{else}}—{{end}}</strong><small>Skor keseluruhan</small></div>
+</section>
+
+<section class="panel section" aria-labelledby="mentors-list-title">
+  <div class="section-head">
+    <div><h2 id="mentors-list-title">Daftar Mentor &amp; Penugasan ({{len .Mentors}})</h2></div>
+  </div>
+  {{if .Mentors}}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel daftar mentor">
+    <table>
+      <thead><tr>
+        <th scope="col">Nama Mentor</th>
+        <th scope="col">Jabatan / Instansi</th>
+        <th scope="col">Keahlian</th>
+        <th scope="col">Skor &amp; Feedback</th>
+        <th scope="col">Status</th>
+        {{if $.User}}<th scope="col">Aksi</th>{{end}}
+      </tr></thead>
+      <tbody>
+        {{range .Mentors}}
+        <tr>
+          <th scope="row">{{.FullName}}{{if .Email}}<div class="subtle">{{.Email}}</div>{{end}}</th>
+          <td>{{.TitleRole}}{{if .Organization}}<div class="subtle">{{.Organization}}</div>{{end}}</td>
+          <td>{{.Expertise}}</td>
+          <td>{{if .RatingLabel}}<span class="status-pill accent-pill">★ {{.RatingLabel}}/5</span> ({{.FeedbackCount}}){{else}}<span class="subtle">Belum ada penilaian</span>{{end}}</td>
+          <td><span class="status-pill">{{if eq .Status "active"}}Aktif{{else}}Nonaktif{{end}}</span></td>
+          {{if $.User}}
+          <td>
+            <div class="row-actions">
+              <a class="button button-quiet" href="/admin/mentors?mentor_id={{.ID}}#feedback-history">Lihat Riwayat</a>
+              <button type="button" class="button button-quiet" data-open-modal="modal-mentor-assign" data-form-action="/admin/mentors/{{.ID}}/assign" data-modal-title="Tugaskan {{.FullName}}">Tugaskan Program</button>
+              <button type="button" class="button button-quiet" data-open-modal="modal-mentor-edit" data-form-action="/admin/mentors/{{.ID}}/update" data-prefill="{{toJSON (dict "full_name" .FullName "title_role" .TitleRole "organization" .Organization "expertise" .Expertise "bio" .Bio "email" .Email "status" .Status)}}">Ubah</button>
+            </div>
+          </td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="empty">Belum ada data mentor terdaftar.</p>{{end}}
+</section>
+
+<section class="panel section" id="feedback-history" aria-labelledby="all-fb-title">
+  <div class="section-head">
+    <div>
+      <p class="eyebrow">Riwayat Lengkap Evaluasi Pengajar</p>
+      <h2 id="all-fb-title">Semua Riwayat Feedback ke Mentor ({{len .Feedbacks}})</h2>
+    </div>
+  </div>
+  <form method="get" action="/admin/mentors" class="training-filter-primary">
+    <select name="mentor_id" aria-label="Filter berdasarkan mentor">
+      <option value="">Semua mentor</option>
+      {{range .Mentors}}<option value="{{.ID}}" {{if eq $.AdminMentors.FilterMentor .ID}}selected{{end}}>{{.FullName}}</option>{{end}}
+    </select>
+    <select name="program_slug" aria-label="Filter berdasarkan program">
+      <option value="">Semua program pelatihan</option>
+      {{range .ProgramOptions}}<option value="{{.Slug}}" {{if eq $.AdminMentors.FilterProgram .Slug}}selected{{end}}>{{.Title}}</option>{{end}}
+    </select>
+    <input type="search" name="q" value="{{.FilterQuery}}" placeholder="Cari nama mentor, peserta, atau catatan…">
+    <button type="submit" class="button button-primary">Filter</button>
+    {{if or .FilterMentor .FilterProgram .FilterQuery}}<a class="button button-quiet" href="/admin/mentors">Reset</a>{{end}}
+  </form>
+  {{if .Feedbacks}}
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel semua riwayat feedback ke mentor">
+    <table>
+      <thead><tr>
+        <th scope="col">Tanggal</th>
+        <th scope="col">Mentor</th>
+        <th scope="col">Program Pelatihan</th>
+        <th scope="col">Peserta</th>
+        <th scope="col">Materi / Kom / Resp</th>
+        <th scope="col">Skor</th>
+        <th scope="col">Catatan Feedback</th>
+      </tr></thead>
+      <tbody>
+        {{range .Feedbacks}}
+        <tr>
+          <td>{{dateLabel .UpdatedAt}}</td>
+          <th scope="row">{{.MentorName}}</th>
+          <td>{{if .ProgramTitle}}{{.ProgramTitle}}{{else}}<code>{{.ProgramSlug}}</code>{{end}}</td>
+          <td>{{.UserName}}</td>
+          <td>{{.MasteryScore}}/5 · {{.CommunicationScore}}/5 · {{.ResponsivenessScore}}/5</td>
+          <td><span class="status-pill accent-pill">★ {{.OverallRating}}/5</span></td>
+          <td>{{.FeedbackText}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="empty">Belum ada riwayat feedback untuk filter saat ini. Peserta dapat mengisi feedback mentor dari halaman detail Pelatihan Penuh.</p>
+  {{end}}
+</section>
+
+{{if $.User}}
+<dialog id="modal-mentor-create" class="tb-modal" aria-labelledby="mc-t">
+  <div class="tb-modal-head"><h2 id="mc-t">Tambah Mentor / Narasumber Baru</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="/admin/mentors" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-two-col">
+        <label>Nama Lengkap *<input type="text" name="full_name" required minlength="3"></label>
+        <label>Jabatan / Peran<input type="text" name="title_role" placeholder="Widyaiswara / Praktisi SPBE"></label>
+      </div>
+      <div class="form-two-col">
+        <label>Instansi / Unit Kerja<input type="text" name="organization" placeholder="Diskominfo Kota Depok"></label>
+        <label>Email<input type="email" name="email"></label>
+      </div>
+      <label>Bidang Keahlian<input type="text" name="expertise" placeholder="SPBE, Keamanan Siber, Manajemen Pengetahuan"></label>
+      <label>Profil Singkat<textarea name="bio" rows="3"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Mentor</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-mentor-edit" class="tb-modal" aria-labelledby="me-t">
+  <div class="tb-modal-head"><h2 id="me-t">Ubah Data Mentor</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <div class="form-two-col">
+        <label>Nama Lengkap *<input type="text" name="full_name" required minlength="3"></label>
+        <label>Jabatan / Peran<input type="text" name="title_role"></label>
+      </div>
+      <div class="form-three-col">
+        <label>Instansi<input type="text" name="organization"></label>
+        <label>Email<input type="email" name="email"></label>
+        <label>Status<select name="status"><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></label>
+      </div>
+      <label>Bidang Keahlian<input type="text" name="expertise"></label>
+      <label>Profil Singkat<textarea name="bio" rows="3"></textarea></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Perubahan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+
+<dialog id="modal-mentor-assign" class="tb-modal" aria-labelledby="ma-t">
+  <div class="tb-modal-head"><h2 id="ma-t" data-modal-title-el>Tugaskan Mentor ke Program Pelatihan</h2><div class="tb-modal-actions"><button type="button" class="button button-quiet" data-modal-close>Tutup</button></div></div>
+  <div class="tb-modal-body">
+    <form method="post" action="#" class="admin-form-grid" data-validate>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <label>Pilih Program Pelatihan *
+        <select name="program_slug" required>
+          <option value="">— Pilih Program —</option>
+          {{range .ProgramOptions}}<option value="{{.Slug}}">{{.Title}} ({{.Slug}})</option>{{end}}
+        </select>
+      </label>
+      <label>Peran di Program<input type="text" name="role_label" value="Mentor Utama"></label>
+      <div class="row-actions"><button type="submit" class="button button-primary">Simpan Penugasan</button><button type="button" class="button button-quiet" data-modal-close>Batal</button></div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

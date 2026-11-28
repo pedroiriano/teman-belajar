@@ -45,6 +45,21 @@ type MediaUsage struct {
 	CreatedBy  *string
 }
 
+// MediaUsageDetail represents human-readable details of a media reference.
+type MediaUsageDetail struct {
+	EntityType  string `json:"entity_type"`
+	EntityID    string `json:"entity_id"`
+	EntityTitle string `json:"entity_title"`
+	UsageRole   string `json:"usage_role"`
+}
+
+// UsagesSummary represents the summary of all usages for a media asset.
+type UsagesSummary struct {
+	IsInUse    bool               `json:"is_in_use"`
+	UsageCount int                `json:"usage_count"`
+	Usages     []MediaUsageDetail `json:"usages"`
+}
+
 // MetadataUpdate holds fields that can be updated.
 type MetadataUpdate struct {
 	DisplayFilename *string `json:"display_filename"`
@@ -65,6 +80,8 @@ type Content struct {
 	MimeType        string
 	SizeBytes       int64
 	DisplayFilename string
+	ETag            string
+	ModTime         time.Time
 }
 
 // StoragePort defines the interface for the object storage adapter (e.g. MinIO).
@@ -84,6 +101,7 @@ type Repository interface {
 	ListAdminAssets(ctx context.Context, filter ListFilter) ([]MediaAsset, int, error)
 	CheckIsPubliclyEligible(ctx context.Context, assetID string) (bool, error)
 	HasActiveUsages(ctx context.Context, assetID string) (bool, error)
+	GetActiveUsagesDetail(ctx context.Context, assetID string) ([]MediaUsageDetail, error)
 	UsageEntityExists(ctx context.Context, entityType, entityID string) (bool, error)
 	AttachUsage(ctx context.Context, usage MediaUsage) error
 	DetachUsage(ctx context.Context, mediaID, entityType, entityID, usageRole string) error

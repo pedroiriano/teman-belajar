@@ -1,0 +1,195 @@
+{{define "content"}}
+<header class="page-intro split-heading admin-page-head">
+  <div>
+    <p class="eyebrow">Ruang Kerja Operasional · Native Admin Studio</p>
+    <h1>{{.Title}}</h1>
+    <p>{{.Description}}</p>
+  </div>
+  <div class="row-actions">
+    <a class="button button-primary" href="/admin/knowledge">+ Buat Pengetahuan</a>
+    <a class="button" href="/admin/review-queue">Work Inbox (SLA)</a>
+  </div>
+</header>
+
+{{with .AdminDash}}
+{{if .Error}}<p class="flash-banner is-error" role="alert">{{.Error}}</p>{{end}}
+
+<section class="admin-summary" aria-label="Ringkasan KPI Operasional">
+  <a class="kpi-card" href="/admin/review-queue">
+    <div class="kpi-top">
+      <span>Menunggu Tinjauan</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+    </div>
+    <strong>{{.PendingReview}}</strong>
+    <small>SLA 48 jam: {{.SLACompliance}}% patuh ({{.SLABreached}} lewat)</small>
+  </a>
+  <a class="kpi-card" href="/admin/knowledge">
+    <div class="kpi-top">
+      <span>Konten Terbit</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.3 2.3 4.7-5.3"/></svg></span>
+    </div>
+    <strong>{{.TotalPublished}}</strong>
+    <small>{{.TotalDraft}} draf sedang disusun</small>
+  </a>
+  <a class="kpi-card" href="/admin/training-programs">
+    <div class="kpi-top">
+      <span>Pelatihan Aktif</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 10 12 5l10 5-10 5Z"/><path d="M6 12v5c2.5 2 9.5 2 12 0v-5"/></svg></span>
+    </div>
+    <strong>{{.ActivePrograms}}</strong>
+    <small>Program kompetensi terstruktur</small>
+  </a>
+  <a class="kpi-card" href="/admin/integration-health">
+    <div class="kpi-top">
+      <span>Integrasi Moodle LMS</span>
+      <span class="kpi-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+    </div>
+    <strong>{{if .MoodleAvailable}}Terhubung{{else}}Terdegradasi{{end}}</strong>
+    <small>{{.MoodleCourses}} kursus tersinkronisasi</small>
+  </a>
+</section>
+
+<div class="apex-grid-two">
+  <section class="panel" aria-labelledby="chart-modules-title">
+    <div class="section-head">
+      <div>
+        <h2 id="chart-modules-title">Grafik Publikasi per Modul</h2>
+        <p class="subtle">Arahkan kursor untuk melihat rincian, klik batang untuk langsung membuka modul.</p>
+      </div>
+    </div>
+    <div class="apex-chart-box" data-apex-chart data-chart-spec="{{dashBarJSON .Breakdown}}">
+      <div class="apex-tooltip" data-chart-tooltip hidden></div>
+      <div data-chart-canvas></div>
+      <output class="subtle" data-chart-readout aria-live="polite">Arahkan atau klik batang grafik untuk menelusuri modul.</output>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="chart-sla-title">
+    <div class="section-head">
+      <div>
+        <h2 id="chart-sla-title">Kepatuhan SLA Editorial (48 Jam)</h2>
+        <p class="subtle">Klik segmen atau legenda untuk membuka Work Inbox.</p>
+      </div>
+    </div>
+    <div class="apex-chart-box" data-apex-chart data-chart-spec="{{slaDonutJSON .}}">
+      <div class="apex-tooltip" data-chart-tooltip hidden></div>
+      <div class="apex-donut-wrap" data-chart-canvas></div>
+      <output class="subtle" data-chart-readout aria-live="polite">Kepatuhan saat ini: {{.SLACompliance}}%.</output>
+    </div>
+  </section>
+</div>
+
+<section class="panel" aria-labelledby="breakdown-title" data-table data-export-name="distribusi-modul-teman-belajar">
+  <div class="section-head">
+    <div>
+      <h2 id="breakdown-title">Distribusi Konten per Modul</h2>
+      <p class="subtle">Data Table interaktif dengan pencarian, pengurutan, dan ekspor CSV/JSON.</p>
+    </div>
+    <a class="button button-quiet" href="/admin/statistics">Statistik Lengkap</a>
+  </div>
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Modul<input class="table-search-input" type="search" data-table-search placeholder="Cari nama modul…"></label>
+    <label>Tampilkan<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+    <button type="button" class="button button-quiet" data-table-export-json>JSON</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Tabel distribusi konten per modul">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Modul <button type="button" data-sort="0" hidden aria-label="Urutkan modul">↕</button></th>
+          <th scope="col">Draf <button type="button" data-sort="1" hidden aria-label="Urutkan draf">↕</button></th>
+          <th scope="col">Ditinjau <button type="button" data-sort="2" hidden aria-label="Urutkan ditinjau">↕</button></th>
+          <th scope="col">Siap Terbit <button type="button" data-sort="3" hidden aria-label="Urutkan siap terbit">↕</button></th>
+          <th scope="col">Terbit <button type="button" data-sort="4" hidden aria-label="Urutkan terbit">↕</button></th>
+          <th scope="col">Arsip <button type="button" data-sort="5" hidden aria-label="Urutkan arsip">↕</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Breakdown}}
+        <tr data-item="{{.Module}}" data-status="aktif">
+          <th scope="row"><a href="{{.Href}}">{{.Module}}</a></th>
+          <td>{{.Draft}}</td>
+          <td>{{.InReview}}</td>
+          <td>{{.Approved}}</td>
+          <td><strong>{{.Published}}</strong></td>
+          <td>{{.Archived}}</td>
+        </tr>
+        {{else}}
+        <tr><td colspan="6">Belum ada ringkasan modul.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Data tidak ditemukan.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager" aria-label="Halaman tabel"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="dash-queue-title" data-table data-export-name="antrean-peninjauan-sla">
+  <div class="section-head">
+    <div>
+      <h2 id="dash-queue-title">Antrean Peninjauan Terbaru (Target SLA 2×24 Jam)</h2>
+      <p class="subtle">Pilih beberapa baris untuk menjalankan aksi massal atau klik Work Inbox.</p>
+    </div>
+    <a class="button button-quiet" href="/admin/review-queue">Buka Work Inbox</a>
+  </div>
+  {{if .ReviewQueue}}
+  <div class="table-controls" data-table-controls hidden>
+    <label>Cari Antrean<input class="table-search-input" type="search" data-table-search placeholder="Judul atau modul…"></label>
+    <label>Status<select data-table-status data-select2 data-placeholder="Semua status"><option value="">Semua status</option><option value="in_review">Perlu ditinjau</option><option value="approved">Siap terbit</option><option value="draft">Draf</option></select></label>
+    <label>Tampilkan<select data-table-size><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option></select></label>
+    <button type="button" class="button" data-table-export>Ekspor CSV</button>
+  </div>
+  <div class="selection-bar" data-selection hidden>
+    <span data-selected-count></span>
+    {{if $.User}}
+    <form method="post" action="/admin/bulk-transition" class="bulk-action-bar" data-bulk-form>
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+      <input type="hidden" name="next" value="/admin">
+      <input type="hidden" name="items" data-bulk-items>
+      <select name="action" aria-label="Aksi massal"><option value="approve">Setujui Massal</option><option value="publish">Terbitkan Massal</option><option value="draft">Kembalikan ke Draf</option><option value="archive">Arsipkan</option></select>
+      <button type="submit" class="button button-primary">Jalankan Massal</button>
+    </form>
+    {{end}}
+    <button type="button" class="button button-quiet" data-table-clear>Batal Pilih</button>
+  </div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Antrean peninjauan terbaru">
+    <table>
+      <thead>
+        <tr>
+          <th class="check-cell" scope="col"><input type="checkbox" data-table-all aria-label="Pilih semua baris" hidden></th>
+          <th scope="col">Judul <button type="button" data-sort="1" hidden aria-label="Urutkan judul">↕</button></th>
+          <th scope="col">Modul <button type="button" data-sort="2" hidden aria-label="Urutkan modul">↕</button></th>
+          <th scope="col">Status <button type="button" data-sort="3" hidden aria-label="Urutkan status">↕</button></th>
+          <th scope="col">Kepatuhan SLA <button type="button" data-sort="4" hidden aria-label="Urutkan SLA">↕</button></th>
+          <th scope="col">Diperbarui <button type="button" data-sort="5" hidden aria-label="Urutkan tanggal">↕</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .ReviewQueue}}
+        <tr data-item="{{.ID}}" data-module="{{.Module}}" data-status="{{.Status}}">
+          <td><input type="checkbox" data-row-check aria-label="Pilih {{.Title}}" hidden></td>
+          <th scope="row" data-sort-value="{{.Title}}"><a href="{{adminModuleHref .Module .ID}}">{{.Title}}</a></th>
+          <td><span class="type-tag">{{adminModule .Module}}</span></td>
+          <td><span class="status-pill">{{adminStatus .Status}}</span></td>
+          <td data-sort-value="{{.SLA.AgeHours}}"><span class="sla-badge sla-{{.SLA.State}}">{{.SLA.Label}}</span></td>
+          <td data-sort-value="{{.UpdatedAt}}"><time datetime="{{.UpdatedAt}}">{{dateLabel .UpdatedAt}}</time></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="empty" data-table-empty hidden>Tidak ada baris yang cocok dengan filter.</p>
+  <div class="table-footer" data-table-footer hidden>
+    <span data-table-count aria-live="polite"></span>
+    <nav class="pager" aria-label="Halaman antrean"><button type="button" class="button button-quiet" data-table-prev>Sebelumnya</button><button type="button" class="button button-quiet" data-table-next>Berikutnya</button></nav>
+  </div>
+  {{else}}
+  <p class="empty">Tidak ada item menunggu peninjauan saat ini. Seluruh antrean bersih dan 100% patuh SLA.</p>
+  {{end}}
+</section>
+{{end}}
+{{end}}

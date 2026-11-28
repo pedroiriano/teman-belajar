@@ -78,6 +78,12 @@ func normalizeInput(in *ProgramInput) error {
 	for i := range in.Cohorts {
 		cohort := &in.Cohorts[i]
 		cohort.Label = cleanSingleLine(cohort.Label)
+		if cohort.Capacity <= 0 {
+			cohort.Capacity = 50
+		}
+		if cohort.Capacity > 10000 {
+			return ErrValidation
+		}
 		if !validText(cohort.Label, 2, 160, true) || (cohort.Status != "scheduled" && cohort.Status != "cancelled" && cohort.Status != "completed") {
 			return ErrValidation
 		}
@@ -123,6 +129,56 @@ func normalizeInput(in *ProgramInput) error {
 	}
 	in.Tags = cleanedTags
 
+	if in.JPCredits != nil && (*in.JPCredits < 0 || *in.JPCredits > 200) {
+		return ErrValidation
+	}
+	in.JPChannel = strings.ToLower(strings.TrimSpace(in.JPChannel))
+	if in.JPChannel != "" && in.JPChannel != "klasikal" && in.JPChannel != "nonklasikal" {
+		return ErrValidation
+	}
+
+	in.AcademyName = cleanSingleLine(in.AcademyName)
+	if !validText(in.AcademyName, 0, 160, true) {
+		return ErrValidation
+	}
+	in.OrganizerName = cleanSingleLine(in.OrganizerName)
+	if !validText(in.OrganizerName, 0, 160, true) {
+		return ErrValidation
+	}
+	if in.ProgramYear != nil && (*in.ProgramYear < 2000 || *in.ProgramYear > 2100) {
+		return ErrValidation
+	}
+	in.LocationName = cleanSingleLine(in.LocationName)
+	if !validText(in.LocationName, 0, 160, true) {
+		return ErrValidation
+	}
+	in.DeliveryMode = strings.ToLower(strings.TrimSpace(in.DeliveryMode))
+	if in.DeliveryMode == "" {
+		in.DeliveryMode = "online"
+	}
+	if in.DeliveryMode != "online" && in.DeliveryMode != "offline" && in.DeliveryMode != "hybrid" {
+		return ErrValidation
+	}
+	if len(in.PrerequisiteProgramSlugs) > 10 {
+		return ErrValidation
+	}
+	cleanedPrereqs := make([]string, 0, len(in.PrerequisiteProgramSlugs))
+	seenPrereq := make(map[string]struct{}, len(in.PrerequisiteProgramSlugs))
+	for _, rawSlug := range in.PrerequisiteProgramSlugs {
+		ps := strings.ToLower(strings.TrimSpace(rawSlug))
+		if ps == "" {
+			continue
+		}
+		if ps == in.Slug || !slugPattern.MatchString(ps) || len(ps) > 160 {
+			return ErrValidation
+		}
+		if _, dup := seenPrereq[ps]; !dup {
+			seenPrereq[ps] = struct{}{}
+			cleanedPrereqs = append(cleanedPrereqs, ps)
+		}
+	}
+	in.PrerequisiteProgramSlugs = cleanedPrereqs
+
 	return nil
 }
 
@@ -134,6 +190,29 @@ func normalizeFilter(filter ListFilter, admin bool) (ListFilter, error) {
 	}
 	filter.Level = cleanSingleLine(filter.Level)
 	if filter.Level != "" && filter.Level != "Pemula" && filter.Level != "Menengah" && filter.Level != "Mahir" {
+		return filter, ErrValidation
+	}
+	filter.Academy = cleanSingleLine(filter.Academy)
+	if filter.Academy != "" && !validText(filter.Academy, 1, 160, true) {
+		return filter, ErrValidation
+	}
+	filter.Organizer = cleanSingleLine(filter.Organizer)
+	if filter.Organizer != "" && !validText(filter.Organizer, 1, 160, true) {
+		return filter, ErrValidation
+	}
+	filter.Location = cleanSingleLine(filter.Location)
+	if filter.Location != "" && !validText(filter.Location, 1, 160, true) {
+		return filter, ErrValidation
+	}
+	if filter.Year != 0 && (filter.Year < 2000 || filter.Year > 2100) {
+		return filter, ErrValidation
+	}
+	filter.DeliveryMode = strings.ToLower(strings.TrimSpace(filter.DeliveryMode))
+	if filter.DeliveryMode != "" && filter.DeliveryMode != "online" && filter.DeliveryMode != "offline" && filter.DeliveryMode != "hybrid" {
+		return filter, ErrValidation
+	}
+	filter.RegistrationStatus = strings.ToLower(strings.TrimSpace(filter.RegistrationStatus))
+	if filter.RegistrationStatus != "" && filter.RegistrationStatus != "open" && filter.RegistrationStatus != "closed" {
 		return filter, ErrValidation
 	}
 	if filter.Page < 1 {
@@ -180,6 +259,17 @@ func canTransition(current, next Status, roles []string) bool {
 	return false
 }
 
+type FacetsReader interface {
+	ListPublicFacets(context.Context) (*Facets, error)
+}
+
+func (s *Service) ListPublicFacets(ctx context.Context) (*Facets, error) {
+	if fr, ok := s.repo.(FacetsReader); ok {
+		return fr.ListPublicFacets(ctx)
+	}
+	return &Facets{Academies: []string{}, Organizers: []string{}, Years: []int{}, Locations: []string{}}, nil
+}
+
 func (s *Service) validateCourses(ctx context.Context, input []CourseInput) error {
 	courses, err := s.learning.ListCourses(ctx, learning.CourseFilter{})
 	if err != nil {
@@ -200,16 +290,44 @@ func (s *Service) validateCourses(ctx context.Context, input []CourseInput) erro
 }
 
 func programFromInput(in ProgramInput, now time.Time) *Program {
+	jpCredits := 8.0
+	if in.JPCredits != nil {
+		jpCredits = *in.JPCredits
+	}
+	jpChannel := in.JPChannel
+	if jpChannel == "" {
+		jpChannel = "klasikal"
+	}
+	programYear := now.Year()
+	if in.ProgramYear != nil && *in.ProgramYear >= 2000 {
+		programYear = *in.ProgramYear
+	}
+	locationName := in.LocationName
+	if locationName == "" {
+		locationName = "Daring"
+	}
+	deliveryMode := in.DeliveryMode
+	if deliveryMode == "" {
+		deliveryMode = "online"
+	}
 	item := &Program{
-		Slug:            in.Slug,
-		Title:           in.Title,
-		Summary:         in.Summary,
-		Description:     in.Description,
-		Audience:        in.Audience,
-		EligibilityText: in.EligibilityText,
-		Category:        in.Category,
-		Level:           in.Level,
-		Tags:            in.Tags,
+		Slug:                     in.Slug,
+		Title:                    in.Title,
+		Summary:                  in.Summary,
+		Description:              in.Description,
+		Audience:                 in.Audience,
+		EligibilityText:          in.EligibilityText,
+		Category:                 in.Category,
+		Level:                    in.Level,
+		AcademyName:              in.AcademyName,
+		OrganizerName:            in.OrganizerName,
+		ProgramYear:              programYear,
+		LocationName:             locationName,
+		DeliveryMode:             deliveryMode,
+		PrerequisiteProgramSlugs: in.PrerequisiteProgramSlugs,
+		Tags:                     in.Tags,
+		JPCredits:                jpCredits,
+		JPChannel:                jpChannel,
 	}
 	item.Courses = make([]CourseRef, len(in.Courses))
 	for i, course := range in.Courses {
@@ -230,6 +348,7 @@ func programFromInput(in ProgramInput, now time.Time) *Program {
 			EnrollmentClosesAt: cohort.EnrollmentClosesAt,
 			Status:             cohort.Status,
 			SortOrder:          (i + 1) * 10,
+			Capacity:           cohort.Capacity,
 		}
 	}
 	item.UpdatedAt = now
@@ -280,6 +399,12 @@ func (s *Service) Update(ctx context.Context, id string, in ProgramInput, roles 
 		return nil, err
 	}
 	updated := programFromInput(in, s.now())
+	if in.JPCredits == nil {
+		updated.JPCredits = current.JPCredits
+	}
+	if in.JPChannel == "" && current.JPChannel != "" {
+		updated.JPChannel = current.JPChannel
+	}
 	updated.ID, updated.Status, updated.Version, updated.CreatedAt = current.ID, current.Status, current.Version+1, current.CreatedAt
 	updated.PublishedAt = current.PublishedAt
 	if err := s.repo.Update(ctx, updated, in.ExpectedVersion, actor); err != nil {
@@ -486,6 +611,7 @@ func (s *Service) GetProgress(ctx context.Context, slug string, identity learnin
 		byID[course.ID] = course
 	}
 	totalProgress := float64(0)
+	progressKnown := true
 	for i := range result.Courses {
 		course, ok := byID[result.Courses[i].MoodleCourseID]
 		if !ok {
@@ -498,16 +624,21 @@ func (s *Service) GetProgress(ctx context.Context, slug string, identity learnin
 		progress := float64(0)
 		if course.Progress != nil {
 			progress = min(100, max(0, *course.Progress))
+		} else if !course.Completed {
+			progressKnown = false
+			result.Provenance.State, result.Provenance.Detail = "degraded", "course_progress_unavailable"
 		}
 		if course.Completed {
 			progress = 100
 			result.CompletedCourses++
 			result.Courses[i].LearnerState = "completed"
 		}
-		result.Courses[i].Progress = &progress
+		if course.Progress != nil || course.Completed {
+			result.Courses[i].Progress = &progress
+		}
 		totalProgress += progress
 	}
-	if result.TotalCourses > 0 {
+	if result.TotalCourses > 0 && progressKnown {
 		progress := totalProgress / float64(result.TotalCourses)
 		result.ProgressPercent = &progress
 	}

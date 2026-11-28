@@ -1,0 +1,49 @@
+{{define "content"}}
+{{if .Trail}}<nav class="crumb" aria-label="Jejak topik"><a href="/knowledge">Pusat Pengetahuan</a>{{range .Trail}}<a href="/knowledge/topics/{{.ID}}" {{if eq $.Topic .ID}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}</nav>{{end}}
+<header class="section-banner">
+  <div class="section-banner-copy">
+    <span class="banner-emblem" aria-hidden="true">
+      {{if eq .Active "knowledge"}}<svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M9 7h7"/><path d="M9 11h5"/></svg>
+      {{else if eq .Active "announcements"}}<svg class="ico" viewBox="0 0 24 24"><path d="m3 11 14-5v12L3 13Z"/><path d="M7 14.5 8.5 20"/><path d="M20 9.5a3.5 3.5 0 0 1 0 5"/></svg>
+      {{else}}<svg class="ico" viewBox="0 0 24 24"><path d="M4 4h12v16H6a2 2 0 0 1-2-2Z"/><path d="M16 8h4v10a2 2 0 0 1-2 2h-2"/><path d="M8 9h4"/><path d="M8 13h5"/></svg>{{end}}
+    </span>
+    <div>
+      <p class="eyebrow">{{if eq .Active "knowledge"}}Manajemen Pengetahuan · KMS{{else if eq .Active "announcements"}}Pemberitahuan Resmi{{else}}Kabar &amp; Editorial{{end}}</p>
+      <h1>{{.Title}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+  </div>
+  <div class="section-banner-links">
+    {{if eq .Active "knowledge"}}
+      <a class="filter" href="/categories">Kategori Konten</a>
+      <a class="filter" href="/tags">Tag Topik</a>
+      <a class="filter" href="/media-gallery">Galeri Media</a>
+      <a class="filter" href="/search?content_type=knowledge">Cari Pengetahuan</a>
+    {{else if eq .Active "announcements"}}
+      <a class="filter" href="/news">Berita Terbaru</a>
+      <a class="filter" href="/help">Bantuan &amp; FAQ</a>
+      <a class="filter" href="/catalog">Katalog Pembelajaran</a>
+    {{else}}
+      <a class="filter" href="/announcements">Pengumuman Resmi</a>
+      <a class="filter" href="/categories">Kategori Konten</a>
+      <a class="filter" href="/tags">Tag Topik</a>
+      <a class="filter" href="/knowledge">Pusat Pengetahuan</a>
+    {{end}}
+    {{if .Items}}{{template "feed-switcher" .}}{{end}}
+  </div>
+</header>
+{{if eq .Active "knowledge"}}<div class="knowledge-layout">
+  {{if .Topics}}<aside class="card topic-panel sticky-panel" aria-labelledby="topic-title"><h2 id="topic-title">Telusuri topik</h2><nav aria-label="Topik pengetahuan">{{template "topic-list" .}}</nav></aside>{{end}}
+  <div data-feed-section>
+{{else}}<div data-feed-section>{{end}}
+{{if .Error}}<p class="empty" role="alert">{{.Error}}</p><a class="button" href="{{.SectionPath}}">Muat ulang halaman</a>
+{{else if .Items}}<div class="editorial-feed" data-feed="magazine">{{range .Items}}{{template "news-card" .}}{{end}}</div>
+{{else}}<p class="empty">Belum ada konten pada halaman ini.</p>{{end}}
+{{template "pager" .}}
+{{if eq .Active "knowledge"}}</div></div>{{else}}</div>{{end}}
+{{end}}
+{{define "topic-list"}}{{template "topic-branch" .Topics}}{{end}}
+{{define "topic-branch"}}<ul class="topic-list">{{range .}}<li>
+  <a href="/knowledge/topics/{{.ID}}">{{.Title}} <small aria-label="{{.ArticleCount}} artikel">{{.ArticleCount}}</small></a>
+  {{if .Children}}{{template "topic-branch" .Children}}{{end}}
+</li>{{end}}</ul>{{end}}

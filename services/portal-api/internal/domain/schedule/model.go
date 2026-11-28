@@ -20,6 +20,7 @@ type ScheduleEvent struct {
 	ID                string     `json:"id"`
 	EntityType        string     `json:"entity_type"`
 	EntityID          string     `json:"entity_id"`
+	EndsAt            *time.Time `json:"ends_at,omitempty"`
 	Title             string     `json:"title"`
 	TargetDate        string     `json:"target_date"` // YYYY-MM-DD
 	TargetTime        string     `json:"target_time"` // HH:mm

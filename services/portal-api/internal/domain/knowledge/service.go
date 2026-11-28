@@ -278,8 +278,8 @@ func (s *Service) GetPublicArticleWithRevision(ctx context.Context, slug string)
 		return nil, nil, nil, err
 	}
 
-	// An article is public if it has a published revision, regardless of the status of its current draft.
-	if article.PublishedRevisionNo == nil {
+	// A working draft keeps its published revision visible; archival withdraws it.
+	if article.PublishedRevisionNo == nil || article.Status == StatusArchived {
 		return nil, nil, nil, ErrArticleNotFound
 	}
 
@@ -292,8 +292,14 @@ func (s *Service) GetPublicArticleWithRevision(ctx context.Context, slug string)
 	if err != nil {
 		related = []Article{}
 	}
+	publicRelated := make([]Article, 0, len(related))
+	for _, item := range related {
+		if item.PublishedRevisionNo != nil && item.Status != StatusArchived {
+			publicRelated = append(publicRelated, item)
+		}
+	}
 
-	return article, rev, related, nil
+	return article, rev, publicRelated, nil
 }
 
 func (s *Service) logAudit(ctx context.Context, actorID *string, action, targetID, result string) {
