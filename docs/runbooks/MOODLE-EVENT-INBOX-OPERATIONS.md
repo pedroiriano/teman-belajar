@@ -3,8 +3,21 @@
 ## Architecture
 The Moodle Event Inbox is an internal service-to-service endpoint hosted within the `portal-api` process. Moodle plugins send signed HTTP requests containing learning events. Events are stored idempotently in `integration.event_inbox` and processed asynchronously by a background goroutine within the same API process.
 
-> [!WARNING]
-> **Moodle Publisher Not Implemented**: The Moodle plugin component responsible for generating the HMAC signature and dispatching the event is NOT implemented in TASK-011. This runbook only covers the Portal API ingestion boundary.
+> [!NOTE]
+> **Moodle Event Publisher Implemented (`local_temanbelajar v0.5.0`, `D-012-10`):** Plugin Moodle `local_temanbelajar` kini memiliki outbox tahan gangguan (`{local_tb_event_outbox}`), observer pembelajaran terpisah (`\local_temanbelajar\learning_event_observer`), pengirim bertanda tangan HMAC-SHA256 (`\local_temanbelajar\local\event_publisher`), serta scheduled retry task (`\local_temanbelajar\task\dispatch_portal_events`) yang berjalan setiap menit melalui `moodle-cron`.
+
+## Published Moodle Events (`local_temanbelajar v0.5.0`)
+| Moodle Core Event | Canonical `event_type` |
+|---|---|
+| `\core\event\user_enrolment_created` | `learning.user_enrolled` |
+| `\core\event\course_completed` | `learning.course_completed` |
+| `\core\event\course_module_completion_updated` (state 1/2) | `learning.activity_completed` |
+| `\core\event\badge_awarded` | `learning.badge_awarded` |
+| `\core\event\course_updated` | `learning.course_updated` |
+
+Environment variables on `moodle` & `moodle-cron`:
+- `PORTAL_EVENT_INGEST_URL` (default `http://api:8080/api/v1/internal/moodle/events`)
+- `TB_MOODLE_EVENT_INGEST_SECRET` (shared secret matching `api`, never stored in Moodle DB or logged)
 
 ## Endpoint
 `POST /api/v1/internal/moodle/events`

@@ -22,4 +22,29 @@ $observers = [
         'callback' => '\\local_temanbelajar\\observer::user_loggedout',
         'priority' => 1000,
     ],
+    [
+        'eventname' => '\\core\\event\\user_enrolment_created',
+        'callback' => '\\local_temanbelajar\\learning_event_observer::user_enrolment_created',
+        'priority' => 200,
+    ],
+    [
+        'eventname' => '\\core\\event\\course_completed',
+        'callback' => '\\local_temanbelajar\\learning_event_observer::course_completed',
+        'priority' => 200,
+    ],
+    [
+        'eventname' => '\\core\\event\\course_module_completion_updated',
+        'callback' => '\\local_temanbelajar\\learning_event_observer::course_module_completion_updated',
+        'priority' => 200,
+    ],
+    [
+        'eventname' => '\\core\\event\\badge_awarded',
+        'callback' => '\\local_temanbelajar\\learning_event_observer::badge_awarded',
+        'priority' => 200,
+    ],
+    [
+        'eventname' => '\\core\\event\\course_updated',
+        'callback' => '\\local_temanbelajar\\learning_event_observer::course_updated',
+        'priority' => 200,
+    ],
 ];
