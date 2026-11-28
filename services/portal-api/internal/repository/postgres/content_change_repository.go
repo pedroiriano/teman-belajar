@@ -112,13 +112,13 @@ func (r *ContentChangeRepository) List(ctx context.Context, f cc.Filter) (cc.Pag
 	for rows.Next() {
 		item, err := scanChange(rows)
 		if err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return result, err
 		}
 		result.Data = append(result.Data, item)
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return result, err
 	}

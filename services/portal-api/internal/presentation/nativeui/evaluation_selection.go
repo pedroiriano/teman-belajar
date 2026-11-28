@@ -441,13 +441,13 @@ func (s *site) adminMentorFeedbackExportCSV(w http.ResponseWriter, r *http.Reque
 	if handled || s.api == "" || sess == nil {
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.api+"/api/v1/admin/mentors/feedbacks/export?"+r.URL.RawQuery, nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.api+"/api/v1/admin/mentors/feedbacks/export?"+r.URL.RawQuery, nil) // #nosec G704 -- fixed internal s.api origin
 	if err != nil {
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+sess.AccessToken)
-	resp, err := s.client.Do(req)
+	resp, err := s.client.Do(req) // #nosec G704 -- fixed internal s.api origin
 	if err != nil || resp.StatusCode >= 400 {
 		http.Error(w, "Ekspor CSV tidak tersedia", http.StatusBadGateway)
 		return

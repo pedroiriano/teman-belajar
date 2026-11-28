@@ -328,7 +328,7 @@ func (s *Service) CreateCustomKnowledge(ctx context.Context, in CustomKnowledgeI
 		return CustomKnowledgeItem{}, err
 	}
 	s.ClearCache(ctx)
-	go s.SyncCustomKnowledgeToVectorStore(context.Background())
+	go s.SyncCustomKnowledgeToVectorStore(context.WithoutCancel(ctx))
 	return created, nil
 }
 
@@ -344,7 +344,7 @@ func (s *Service) UpdateCustomKnowledge(ctx context.Context, id string, in Custo
 		return CustomKnowledgeItem{}, err
 	}
 	s.ClearCache(ctx)
-	go s.SyncCustomKnowledgeToVectorStore(context.Background())
+	go s.SyncCustomKnowledgeToVectorStore(context.WithoutCancel(ctx))
 	return updated, nil
 }
 
@@ -356,7 +356,7 @@ func (s *Service) DeleteCustomKnowledge(ctx context.Context, id string) error {
 		return err
 	}
 	s.ClearCache(ctx)
-	go s.SyncCustomKnowledgeToVectorStore(context.Background())
+	go s.SyncCustomKnowledgeToVectorStore(context.WithoutCancel(ctx))
 	return nil
 }
 

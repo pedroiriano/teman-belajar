@@ -95,6 +95,7 @@ func (r *KnowledgePassportRepository) ListPassportsByArticleIDs(ctx context.Cont
 		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args[i] = id
 	}
+	// #nosec G201 -- placeholders are strictly generated $1..$N parameter markers
 	query := fmt.Sprintf(`
 		SELECT article_id, knowledge_kind, spbe_domain, owner_opd_code, owner_opd_name,
 		       kip_classification, validity_status, review_cycle_months, review_due_at,

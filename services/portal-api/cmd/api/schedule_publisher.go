@@ -84,7 +84,7 @@ func runSchedulePublisher(ctx context.Context, service *schedule.Service) {
 			return
 		}
 		if executed > 0 {
-			log.Printf("Schedule publisher successfully auto-published %d scheduled items", executed)
+			log.Printf("Schedule publisher successfully auto-published %d scheduled items", executed) // #nosec G706 -- integer count
 		}
 	}
 

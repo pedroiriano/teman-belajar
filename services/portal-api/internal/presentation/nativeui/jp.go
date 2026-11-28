@@ -656,13 +656,13 @@ func (s *site) adminJPExportCSV(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *site) proxyCSVDownload(w http.ResponseWriter, r *http.Request, sess *authSession, apiPath, filename string) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.api+apiPath, nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.api+apiPath, nil) // #nosec G704 -- fixed internal s.api origin
 	if err != nil {
 		http.Error(w, "Gagal menyiapkan unduhan CSV.", http.StatusInternalServerError)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+sess.AccessToken)
-	resp, err := s.client.Do(req)
+	resp, err := s.client.Do(req) // #nosec G704 -- fixed internal s.api origin
 	if err != nil {
 		http.Error(w, "Layanan ekspor JP belum dapat dijangkau.", http.StatusBadGateway)
 		return

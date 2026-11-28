@@ -34,12 +34,12 @@ type result struct {
 }
 
 func (s *site) fetch(ctx context.Context, path string, dest any) (int, string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.api+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.api+path, nil) // #nosec G704 -- fixed internal s.api origin configured at startup
 	if err != nil {
 		return 0, "", err
 	}
 	req.Header.Set("Accept", "application/json")
-	res, err := s.client.Do(req)
+	res, err := s.client.Do(req) // #nosec G704 -- fixed internal s.api origin configured at startup
 	if err != nil {
 		return 0, "", err
 	}

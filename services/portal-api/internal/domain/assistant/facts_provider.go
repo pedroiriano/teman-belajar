@@ -120,7 +120,7 @@ func (p *PortalFactsProvider) FetchRelevantFacts(ctx context.Context, query stri
 				progs = append(progs, pr)
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 
 		// If keyword match yielded 0 programs and user asks about trainings/quota/open batches, load top 3 published trainings
 		if len(progs) == 0 {
@@ -144,7 +144,7 @@ func (p *PortalFactsProvider) FetchRelevantFacts(ctx context.Context, query stri
 						progs = append(progs, pr)
 					}
 				}
-				fbRows.Close()
+				_ = fbRows.Close()
 			}
 		}
 
@@ -192,7 +192,7 @@ func (p *PortalFactsProvider) FetchRelevantFacts(ctx context.Context, query stri
 						pr.fact.CohortSummaries = append(pr.fact.CohortSummaries, desc)
 					}
 				}
-				cRows.Close()
+				_ = cRows.Close()
 			}
 
 			mRows, mErr := p.db.QueryContext(ctx, `
@@ -210,7 +210,7 @@ func (p *PortalFactsProvider) FetchRelevantFacts(ctx context.Context, query stri
 						pr.fact.MentorNames = append(pr.fact.MentorNames, fmt.Sprintf("%s (%s)", name, role))
 					}
 				}
-				mRows.Close()
+				_ = mRows.Close()
 			}
 			res.Trainings = append(res.Trainings, pr.fact)
 		}
@@ -236,7 +236,7 @@ func (p *PortalFactsProvider) FetchRelevantFacts(ctx context.Context, query stri
 				res.Journeys = append(res.Journeys, jf)
 			}
 		}
-		jRows.Close()
+		_ = jRows.Close()
 	}
 
 	// 3. Matching FAQs
@@ -259,7 +259,7 @@ func (p *PortalFactsProvider) FetchRelevantFacts(ctx context.Context, query stri
 					res.FAQs = append(res.FAQs, ff)
 				}
 			}
-			fRows.Close()
+			_ = fRows.Close()
 		}
 	}
 

@@ -459,7 +459,7 @@ func newSiteWithAuth(apiOrigin, portalOrigin, adminOrigin string, auth AuthConfi
 		if r.URL.RawQuery != "" {
 			target += "?" + r.URL.RawQuery
 		}
-		http.Redirect(w, r, target, http.StatusFound)
+		http.Redirect(w, r, target, http.StatusFound) // #nosec G710 -- hardcoded relative internal /events path
 	})
 	mux.HandleFunc("GET /events.ics", s.eventICSExport)
 	mux.HandleFunc("GET /search", s.search)
@@ -483,7 +483,7 @@ func newSiteWithAuth(apiOrigin, portalOrigin, adminOrigin string, auth AuthConfi
 	if s.auth.AdminMode {
 		mux.HandleFunc("GET /dashboard", s.dashboard)
 		mux.HandleFunc("GET /dashboard/{rest...}", func(w http.ResponseWriter, r *http.Request) {
-			rest := strings.TrimPrefix(r.PathValue("rest"), "/")
+			rest := strings.TrimLeft(r.PathValue("rest"), "/")
 			target := "/admin"
 			if rest != "" {
 				target = "/admin/" + rest
@@ -491,7 +491,7 @@ func newSiteWithAuth(apiOrigin, portalOrigin, adminOrigin string, auth AuthConfi
 			if r.URL.RawQuery != "" {
 				target += "?" + r.URL.RawQuery
 			}
-			http.Redirect(w, r, target, http.StatusFound)
+			http.Redirect(w, r, target, http.StatusFound) // #nosec G710 -- hardcoded relative internal /admin prefix
 		})
 	} else {
 		mux.HandleFunc("GET /dashboard", s.learnerDashboardPage)

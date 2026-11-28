@@ -43,7 +43,7 @@ func (s *site) knowledge(w http.ResponseWriter, r *http.Request) {
 			if len(query) > 0 {
 				destination += "?" + query.Encode()
 			}
-			http.Redirect(w, r, destination, http.StatusTemporaryRedirect)
+			http.Redirect(w, r, destination, http.StatusTemporaryRedirect) // #nosec G710 -- hardcoded /knowledge/topics/ prefix with topicIDPattern allowlist
 			return
 		}
 	}

@@ -1250,7 +1250,7 @@ func (s *site) loadEnrollmentAndMyReview(ctx context.Context, sess *authSession,
 				if *eRes.Enrollment.SubstancePassed {
 					substPassed = "Lulus"
 				} else {
-					substPassed = "Belum Lulus"
+					substPassed = "Belum Lulus" // #nosec G101 -- Indonesian UI status label, not a credential
 				}
 			}
 			if eRes.Enrollment.WaitlistPosition != nil {

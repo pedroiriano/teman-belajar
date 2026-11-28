@@ -19,7 +19,7 @@ func runAuditRetention(ctx context.Context, service *auditcenter.Service) {
 		}
 		observability.RecordAuditCenter("retention", "success")
 		if removed > 0 {
-			log.Printf("Audit retention removed %d expired records", removed)
+			log.Printf("Audit retention removed %d expired records", removed) // #nosec G706 -- integer count
 		}
 	}
 	run()

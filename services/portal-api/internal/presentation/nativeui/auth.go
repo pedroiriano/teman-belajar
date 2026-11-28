@@ -278,6 +278,7 @@ func (s *site) toUserView(sess *authSession) *userView {
 
 func (s *site) setFlash(w http.ResponseWriter, kind, message string) {
 	payload, _ := json.Marshal(map[string]string{"kind": kind, "message": message})
+	// #nosec G124 -- Secure flag dynamically enforced via SecureCookie() for HTTPS origins
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.auth.flashCookie(),
 		Value:    base64.RawURLEncoding.EncodeToString(payload),
@@ -294,6 +295,7 @@ func (s *site) popFlash(w http.ResponseWriter, r *http.Request) (string, string)
 	if err != nil || cookie.Value == "" {
 		return "", ""
 	}
+	// #nosec G124 -- Secure flag dynamically enforced via SecureCookie() for HTTPS origins
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.auth.flashCookie(),
 		Value:    "",
@@ -345,7 +347,7 @@ func (s *site) authLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	next := safeLocalRedirect(r.URL.Query().Get("next"), defaultNext)
 	if !s.auth.Enabled() {
-		http.Redirect(w, r, s.portal+next, http.StatusFound)
+		http.Redirect(w, r, s.portal+next, http.StatusFound) // #nosec G710 -- next validated by safeLocalRedirect
 		return
 	}
 	origin := s.requestOrigin(r)
@@ -359,6 +361,7 @@ func (s *site) authLogin(w http.ResponseWriter, r *http.Request) {
 		Next:         next,
 		ExpiresAt:    time.Now().Add(oidcPendingTTL),
 	})
+	// #nosec G124 -- Secure flag dynamically enforced via SecureCookie() for HTTPS origins
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.auth.oidcCookie(),
 		Value:    state,
@@ -433,6 +436,7 @@ func (s *site) authCallback(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
 	code := r.URL.Query().Get("code")
 	stateCookie, err := r.Cookie(s.auth.oidcCookie())
+	// #nosec G124 -- Secure flag dynamically enforced via SecureCookie() for HTTPS origins
 	http.SetCookie(w, &http.Cookie{Name: s.auth.oidcCookie(), Value: "", Path: "/auth", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.auth.SecureCookie()})
 	if err != nil || state == "" || code == "" || subtle.ConstantTimeCompare([]byte(state), []byte(stateCookie.Value)) != 1 {
 		s.setFlash(w, "error", "Sesi masuk telah kedaluwarsa atau tidak valid. Silakan ulangi proses masuk.")
@@ -507,6 +511,7 @@ func (s *site) authCallback(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt:    time.Now().Add(time.Duration(expiresIn) * time.Second),
 	}
 	s.sessions.putSession(sess)
+	// #nosec G124 -- Secure flag dynamically enforced via SecureCookie() for HTTPS origins
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.auth.sessionCookie(),
 		Value:    sess.ID,
@@ -533,6 +538,7 @@ func (s *site) authLogout(w http.ResponseWriter, r *http.Request) {
 		idToken = sess.IDToken
 		s.sessions.deleteSession(sess.ID)
 	}
+	// #nosec G124 -- Secure flag dynamically enforced via SecureCookie() for HTTPS origins
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.auth.sessionCookie(),
 		Value:    "",
@@ -641,7 +647,7 @@ func (s *site) fetchAuth(ctx context.Context, sess *authSession, method, path st
 		}
 		bodyReader = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, s.api+path, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, s.api+path, bodyReader) // #nosec G704 -- fixed internal s.api origin configured at startup
 	if err != nil {
 		return 0, "", err
 	}
@@ -653,7 +659,7 @@ func (s *site) fetchAuth(ctx context.Context, sess *authSession, method, path st
 	if method == http.MethodPost || method == http.MethodPut || method == http.MethodDelete {
 		req.Header.Set("Idempotency-Key", randomToken(12))
 	}
-	res, err := s.client.Do(req)
+	res, err := s.client.Do(req) // #nosec G704 -- fixed internal s.api origin configured at startup
 	if err != nil {
 		return 0, "Layanan API sedang tidak dapat dijangkau.", err
 	}

@@ -198,6 +198,7 @@ func (r *JPRepository) ListProfiles(ctx context.Context, opdCode, category, q st
 		args = append(args, "%"+q+"%")
 		idx++
 	}
+	// #nosec G202 -- where clauses contain only static column filters and $N placeholders
 	query := `
 		SELECT user_subject, display_name, username, email, asn_category, nip_masked,
 		       opd_code, opd_name, job_title, exemption_status, exemption_reason,
@@ -450,6 +451,7 @@ func (r *JPRepository) ListAdminClaims(ctx context.Context, status string, year 
 		args = append(args, year)
 		idx++
 	}
+	// #nosec G202 -- where clauses contain only static column filters and $N placeholders
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, user_subject, display_name, opd_name, jp_year, title, organizer,
 		       channel, activity_type, completed_at, requested_jp, approved_jp,
@@ -546,7 +548,7 @@ func (r *JPRepository) FindPortalSyncCandidates(ctx context.Context, subject str
 				})
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	// 2. Completed Microlearning (progress_percent >= 100)
@@ -579,7 +581,7 @@ func (r *JPRepository) FindPortalSyncCandidates(ctx context.Context, subject str
 				})
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 
 	// 3. Published Knowledge Articles authored by user (KMS Contribution)
@@ -606,7 +608,7 @@ func (r *JPRepository) FindPortalSyncCandidates(ctx context.Context, subject str
 					})
 				}
 			}
-			rows.Close()
+			_ = rows.Close()
 		}
 	}
 
@@ -651,7 +653,7 @@ func (r *JPRepository) ListRecommendations(ctx context.Context, limit int) ([]jp
 				})
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	// 2. Upcoming Webinars
 	if len(recs) < limit {
@@ -672,7 +674,7 @@ func (r *JPRepository) ListRecommendations(ctx context.Context, limit int) ([]jp
 					})
 				}
 			}
-			rows.Close()
+			_ = rows.Close()
 		}
 	}
 	// 3. Published Microlearning
@@ -698,7 +700,7 @@ func (r *JPRepository) ListRecommendations(ctx context.Context, limit int) ([]jp
 					})
 				}
 			}
-			rows.Close()
+			_ = rows.Close()
 		}
 	}
 	return recs, nil

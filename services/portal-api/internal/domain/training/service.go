@@ -475,9 +475,10 @@ func (s *Service) enrichProgramsWithCoverImages(ctx context.Context, items []Pro
 		}
 	}
 	for i := range items {
-		for _, ref := range items[i].Courses {
+		item := &items[i]
+		for _, ref := range item.Courses {
 			if img, ok := courseImages[ref.MoodleCourseID]; ok && img != "" {
-				items[i].CoverImageURL = img
+				item.CoverImageURL = img
 				break
 			}
 		}

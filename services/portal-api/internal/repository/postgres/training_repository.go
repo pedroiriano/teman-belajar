@@ -328,6 +328,7 @@ func (r *TrainingRepository) ListPublicFacets(ctx context.Context) (*training.Fa
 		Locations:  []string{},
 	}
 	loadStrings := func(col string, dest *[]string) error {
+		// #nosec G202 -- col is a hardcoded internal column identifier (academy_name, organizer_name, location_name)
 		rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT `+col+` FROM training_programs WHERE status='published' AND published_at IS NOT NULL AND published_at<=NOW() AND COALESCE(`+col+`,'')<>'' ORDER BY 1 ASC`)
 		if err != nil {
 			return err

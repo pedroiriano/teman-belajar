@@ -236,7 +236,7 @@ func main() {
 		}
 
 		if err := minioStorage.EnsureBucket(context.Background(), minioBucket); err != nil {
-			log.Fatalf("Failed to ensure MinIO bucket %s: %v", minioBucket, err)
+			log.Fatalf("Failed to ensure MinIO bucket %q: %v", minioBucket, err) // #nosec G706 -- startup operator env config
 		}
 
 		mediaSvc = media.NewService(mediaRepo, minioStorage, auditRepo, minioBucket, media.MaxObjectBytes)
@@ -340,7 +340,7 @@ func main() {
 		audience = "teman-belajar-api"
 	}
 
-	log.Printf("Initializing OIDC Verifier for issuer %s", issuerURL)
+	log.Printf("Initializing OIDC Verifier for issuer %q", issuerURL) // #nosec G706 -- startup operator env config
 	verifier, err := middleware.InitVerifier(context.Background(), issuerURL, audience)
 	if err != nil {
 		log.Fatalf("Failed to initialize OIDC verifier: %v", err)
@@ -818,7 +818,7 @@ func main() {
 		port = "8080"
 	}
 
-	log.Printf("Starting teman-belajar-api on :%s", port)
+	log.Printf("Starting teman-belajar-api on :%s", port) // #nosec G706 -- startup operator PORT env config
 
 	var rootHandler http.Handler = mux
 	if redisClient != nil {

@@ -92,12 +92,12 @@ func (s *PGVectorStore) UpsertSourceChunks(ctx context.Context, sourceType strin
 		var id, hash string
 		var hasVec bool
 		if err := rows.Scan(&id, &hash, &hasVec); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return 0, err
 		}
 		existing[id] = existingMeta{hash: hash, hasModelVec: hasVec}
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	keep := make(map[string]struct{}, len(chunks))
 	var needEmbed []Chunk
@@ -187,7 +187,7 @@ func (s *PGVectorStore) SearchChunks(ctx context.Context, queryVec []float32, qu
 					out = append(out, item)
 				}
 			}
-			rows.Close()
+			_ = rows.Close()
 		}
 	}
 
@@ -215,7 +215,7 @@ func (s *PGVectorStore) SearchChunks(ctx context.Context, queryVec []float32, qu
 					}
 				}
 			}
-			rows.Close()
+			_ = rows.Close()
 		}
 	}
 	return out, nil

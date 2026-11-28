@@ -337,7 +337,7 @@ func (r *DashboardRepository) loadInventory(ctx context.Context, summary *dashbo
 		var module string
 		var total, approved, archived int
 		if err = rows.Scan(&module, &total, &approved, &archived); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		summary.Inventory[module] = total
@@ -350,7 +350,7 @@ func (r *DashboardRepository) loadInventory(ctx context.Context, summary *dashbo
 		}
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return err
 	}
@@ -363,13 +363,13 @@ func (r *DashboardRepository) loadInventory(ctx context.Context, summary *dashbo
 		var module string
 		var total int
 		if err = rows.Scan(&module, &total); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		summary.Inventory[module] = total
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return err
 	}
@@ -382,13 +382,13 @@ func (r *DashboardRepository) loadInventory(ctx context.Context, summary *dashbo
 	for rows.Next() {
 		var day dashboard.ActivityDay
 		if err = rows.Scan(&day.Date, &day.Created, &day.Reviewed, &day.Published); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		summary.ActivityDaily = append(summary.ActivityDaily, day)
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	if err != nil {
 		return err
 	}
@@ -400,12 +400,12 @@ func (r *DashboardRepository) loadInventory(ctx context.Context, summary *dashbo
 	for rows.Next() {
 		var day dashboard.LearningDay
 		if err = rows.Scan(&day.Date, &day.ActiveLearners, &day.Starts, &day.Eligible, &day.Completions); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return err
 		}
 		summary.LearningDaily = append(summary.LearningDaily, day)
 	}
 	err = rows.Err()
-	rows.Close()
+	_ = rows.Close()
 	return err
 }
