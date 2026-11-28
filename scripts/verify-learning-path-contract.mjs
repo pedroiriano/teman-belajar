@@ -20,7 +20,7 @@ const assertions = [
   [backend.includes("BindLearnerVersion") && backend.includes("published_version_number"), "stable learner version binding missing"],
   [backend.includes("KindWebinar") && backend.includes("blocked_task015") && backend.includes("SourceUnavailable"), "TASK-015 degraded contract missing"],
   [backend.includes("DisallowUnknownFields") && backend.includes("MaxBytesReader"), "strict bounded API writes missing"],
-  [admin.includes("Susun pengalaman bertahap") && admin.includes("Prerequisite") && admin.includes("Buat revisi baru"), "Admin composer/version workflow incomplete"],
+  [admin.includes("draft.items") && admin.includes("prerequisite_keys") && admin.includes("createLearningPathRevisionAction") && admin.includes("onClick={handleCreateRevision}") && admin.includes("expected_row_version"), "Admin composer/version workflow incomplete"],
   [admin.includes('href: "/dashboard/learning-paths"') && !admin.includes('{ label: "Jalur Belajar", icon: "book", disabled: true }'), "Admin route not active"],
   [portal.includes("Langkah berikutnya") && portal.includes("Moodle") && portal.includes("Sumber terganggu"), "Portal journey/degraded state incomplete"],
   [portal.includes('href: "/learning-paths"') && portal.includes('label: "Jalur Belajar"'), "Portal route not active"],

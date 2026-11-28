@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet("config", "up", "down", "status", "logs", "sso", "moodle-reconcile", "frontend-image-verify", "migrate-verify", "observability-verify", "verify")]
+    [ValidateSet("config", "up", "down", "status", "logs", "sso", "moodle-reconcile", "frontend-image-verify", "native-ui-image-verify", "migrate-verify", "observability-verify", "verify")]
     [string]$Action = "status"
 )
 
@@ -24,7 +24,7 @@ foreach ($Line in Get-Content -LiteralPath $EnvironmentFile) {
 
 $RequiredKeys = @(
     "TB_BIND_ADDRESS",
-    "TB_WEB_PORT", "TB_ADMIN_PORT", "TB_PORTAL_DB_PORT", "TB_MOODLE_DB_PORT",
+    "TB_WEB_PORT", "TB_ADMIN_PORT", "TB_PORTAL_DB_PORT", "TB_MOODLE_DB_PORT", "TB_AI_DB_PORT",
     "TB_REDIS_PORT", "TB_API_PORT", "TB_KEYCLOAK_PORT", "TB_MOODLE_PORT", "TB_MEILI_PORT",
     "TB_MINIO_API_PORT", "TB_MINIO_CONSOLE_PORT", "TB_GRAFANA_PORT",
     "TB_WEB_URL", "TB_ADMIN_URL", "TB_KEYCLOAK_URL", "TB_MOODLE_URL",
@@ -32,6 +32,7 @@ $RequiredKeys = @(
     "TB_PORTAL_DB_NAME", "TB_PORTAL_DB_USER", "TB_PORTAL_DB_PASSWORD",
     "TB_KEYCLOAK_DB_NAME", "TB_KEYCLOAK_DB_USER", "TB_KEYCLOAK_DB_PASSWORD",
     "TB_MOODLE_DB_NAME", "TB_MOODLE_DB_USER", "TB_MOODLE_DB_PASSWORD",
+    "TB_AI_ENABLED", "TB_AI_DB_NAME", "TB_AI_DB_USER", "TB_AI_DB_PASSWORD", "TB_AI_CHAT_MODEL", "TB_AI_EMBED_MODEL",
     "TB_REDIS_PASSWORD", "TB_MINIO_ROOT_USER", "TB_MINIO_ROOT_PASSWORD", "TB_MEILI_MASTER_KEY",
     "TB_KEYCLOAK_ADMIN_USER", "TB_KEYCLOAK_ADMIN_PASSWORD",
     "TB_KEYCLOAK_WEB_CLIENT_SECRET", "TB_KEYCLOAK_ADMIN_CLIENT_SECRET",
@@ -58,7 +59,7 @@ if ($Placeholders.Count -gt 0) {
 }
 
 $PortKeys = @(
-    "TB_WEB_PORT", "TB_ADMIN_PORT", "TB_PORTAL_DB_PORT", "TB_MOODLE_DB_PORT",
+    "TB_WEB_PORT", "TB_ADMIN_PORT", "TB_PORTAL_DB_PORT", "TB_MOODLE_DB_PORT", "TB_AI_DB_PORT",
     "TB_REDIS_PORT", "TB_API_PORT", "TB_KEYCLOAK_PORT", "TB_MOODLE_PORT", "TB_MEILI_PORT",
     "TB_MINIO_API_PORT", "TB_MINIO_CONSOLE_PORT", "TB_GRAFANA_PORT"
 )
@@ -79,7 +80,8 @@ if ($DuplicatePorts.Count -gt 0) {
 
 $DatabaseIdentifierKeys = @(
     "TB_PORTAL_DB_NAME", "TB_PORTAL_DB_USER", "TB_KEYCLOAK_DB_NAME",
-    "TB_KEYCLOAK_DB_USER", "TB_MOODLE_DB_NAME", "TB_MOODLE_DB_USER"
+    "TB_KEYCLOAK_DB_USER", "TB_MOODLE_DB_NAME", "TB_MOODLE_DB_USER",
+    "TB_AI_DB_NAME", "TB_AI_DB_USER"
 )
 foreach ($Key in $DatabaseIdentifierKeys) {
     if ($Environment[$Key] -notmatch "^[a-z][a-z0-9_]*$") {
@@ -88,7 +90,7 @@ foreach ($Key in $DatabaseIdentifierKeys) {
 }
 
 $DatabasePasswordKeys = @(
-    "TB_PORTAL_DB_PASSWORD", "TB_KEYCLOAK_DB_PASSWORD", "TB_MOODLE_DB_PASSWORD"
+    "TB_PORTAL_DB_PASSWORD", "TB_KEYCLOAK_DB_PASSWORD", "TB_MOODLE_DB_PASSWORD", "TB_AI_DB_PASSWORD"
 )
 foreach ($Key in $DatabasePasswordKeys) {
     if ($Environment[$Key] -notmatch "^[A-Za-z0-9._~-]+$") {
@@ -166,7 +168,7 @@ switch ($Action) {
     }
     "up" {
         Invoke-Compose @("up", "-d", "--build", "--remove-orphans", "--wait")
-        Invoke-Compose @("exec", "-T", "keycloak", "bash", "/opt/keycloak/data/import/reconcile-sso-clients.sh")
+        Invoke-Compose @("exec", "-T", "-e", "KEYCLOAK_PUBLIC_URL=$($Environment['TB_KEYCLOAK_URL'])", "keycloak", "bash", "/opt/keycloak/data/import/reconcile-sso-clients.sh")
         Invoke-Compose @("ps", "--all")
     }
     "down" {
@@ -180,7 +182,7 @@ switch ($Action) {
         Invoke-Compose @("logs", "--tail", "200")
     }
     "sso" {
-        Invoke-Compose @("exec", "-T", "keycloak", "bash", "/opt/keycloak/data/import/reconcile-sso-clients.sh")
+        Invoke-Compose @("exec", "-T", "-e", "KEYCLOAK_PUBLIC_URL=$($Environment['TB_KEYCLOAK_URL'])", "keycloak", "bash", "/opt/keycloak/data/import/reconcile-sso-clients.sh")
     }
     "moodle-reconcile" {
         Invoke-Compose @("exec", "-T", "--user", "www-data", "moodle", "php", "/var/www/html/admin/cli/upgrade.php", "--non-interactive")
@@ -191,6 +193,25 @@ switch ($Action) {
         $RuntimeAssertion = "test ! -e /usr/local/lib/node_modules/npm && test ! -e /usr/local/bin/npm && test ! -e /usr/local/bin/npx"
         Invoke-Compose @("run", "--rm", "--no-deps", "--entrypoint", "sh", "web", "-c", $RuntimeAssertion)
         Invoke-Compose @("run", "--rm", "--no-deps", "--entrypoint", "sh", "admin", "-c", $RuntimeAssertion)
+    }
+    "native-ui-image-verify" {
+        $Context = Join-Path (Split-Path -Parent (Split-Path -Parent $DockerDirectory)) "services/portal-api"
+        $Image = "teman-belajar-native-ui:preview"
+        $ProbeImage = "alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+        & docker build --network none --tag $Image --file (Join-Path $Context "Dockerfile.native-ui") $Context
+        if ($LASTEXITCODE -ne 0) { throw "Build image pratinjau native gagal." }
+        $Container = & docker run --detach --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges $Image
+        if ($LASTEXITCODE -ne 0 -or $Container -notmatch '^[0-9a-f]{64}$') {
+            throw "Container pratinjau native gagal dimulai."
+        }
+        try {
+            $Smoke = 'set -eu; for delay in 1 1 1; do wget -qO /dev/null http://127.0.0.1:3110/ && break; sleep "$delay"; done; for path in / /admin /admin/editor /knowledge/topics/47000000-0000-4000-8000-000000000001 /microlearning/dasar-keamanan-informasi /learning-paths/menata-informasi-tim /training-programs/pengantar-tata-kelola-digital; do wget -qO /tmp/preview "http://127.0.0.1:3110$path"; grep -q "Teman Belajar" /tmp/preview; done'
+            & docker run --rm --pull never --network "container:$Container" $ProbeImage sh -c $Smoke
+            if ($LASTEXITCODE -ne 0) { throw "Smoke HTTP pratinjau native gagal." }
+            & docker image inspect $Image --format '{{.Id}}'
+        } finally {
+            & docker stop --time 2 $Container | Out-Null
+        }
     }
     "migrate-verify" {
         Invoke-Compose @("up", "--build", "--no-deps", "migrate")

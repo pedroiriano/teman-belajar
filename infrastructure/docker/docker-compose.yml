@@ -47,6 +47,47 @@ services:
       com.teman-belajar.component: moodle-db
       com.teman-belajar.data-owner: moodle
 
+  ai-db:
+    image: pgvector/pgvector:0.8.7-pg19-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${TB_AI_DB_NAME:?Set TB_AI_DB_NAME in infrastructure/docker/.env}
+      POSTGRES_USER: ${TB_AI_DB_USER:?Set TB_AI_DB_USER in infrastructure/docker/.env}
+      POSTGRES_PASSWORD: ${TB_AI_DB_PASSWORD:?Set TB_AI_DB_PASSWORD in infrastructure/docker/.env}
+    ports:
+      - "${TB_BIND_ADDRESS:?Set TB_BIND_ADDRESS in infrastructure/docker/.env}:${TB_AI_DB_PORT:?Set TB_AI_DB_PORT in infrastructure/docker/.env}:5432"
+    volumes:
+      - ai-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    labels:
+      com.teman-belajar.component: ai-db
+      com.teman-belajar.data-owner: ai-assistant
+
+  ollama:
+    image: ollama/ollama:0.40.19
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_KEEP_ALIVE: "15m"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    labels:
+      com.teman-belajar.component: ollama
+      com.teman-belajar.data-owner: ai-assistant
+
   redis:
     image: redis:7.4.9-alpine
     restart: unless-stopped
@@ -227,6 +268,12 @@ services:
       - moodle-app-data:/var/www/html
       - moodle-data:/var/www/moodledata
       - ../../integrations/moodle-plugin/local_temanbelajar:/var/www/html/public/local/temanbelajar:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'cron.php|sleep 60' >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     labels:
       com.teman-belajar.component: moodle-cron
 
@@ -261,6 +308,8 @@ services:
       REDIS_URL: redis://:${TB_REDIS_PASSWORD:?Set TB_REDIS_PASSWORD in infrastructure/docker/.env}@redis:6379/0
       KEYCLOAK_ISSUER_URL: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
       KEYCLOAK_AUDIENCE: teman-belajar-api
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      KEYCLOAK_MANAGEMENT_CLIENT_SECRET: ${TB_KEYCLOAK_MANAGEMENT_CLIENT_SECRET:?Set TB_KEYCLOAK_MANAGEMENT_CLIENT_SECRET in infrastructure/docker/.env}
       MINIO_ENDPOINT: minio:9000
       MINIO_ACCESS_KEY: ${TB_MINIO_ROOT_USER:?Set TB_MINIO_ROOT_USER in infrastructure/docker/.env}
       MINIO_SECRET_KEY: ${TB_MINIO_ROOT_PASSWORD:?Set TB_MINIO_ROOT_PASSWORD in infrastructure/docker/.env}
@@ -285,6 +334,11 @@ services:
       ANALYTICS_WORKER_HEALTH_URL: http://analytics-worker:8081
       PORTAL_INTERNAL_SECRET: ${TB_PORTAL_INTERNAL_SECRET:?Set TB_PORTAL_INTERNAL_SECRET in infrastructure/docker/.env}
       TB_MOODLE_EVENT_INGEST_SECRET: ${TB_MOODLE_EVENT_INGEST_SECRET:?Set TB_MOODLE_EVENT_INGEST_SECRET in infrastructure/docker/.env}
+      AI_ENABLED: ${TB_AI_ENABLED:?Set TB_AI_ENABLED in infrastructure/docker/.env}
+      AI_DATABASE_URL: postgres://${TB_AI_DB_USER:?Set TB_AI_DB_USER in infrastructure/docker/.env}:${TB_AI_DB_PASSWORD:?Set TB_AI_DB_PASSWORD in infrastructure/docker/.env}@ai-db:5432/${TB_AI_DB_NAME:?Set TB_AI_DB_NAME in infrastructure/docker/.env}?sslmode=disable
+      OLLAMA_BASE_URL: http://ollama:11434
+      AI_CHAT_MODEL: ${TB_AI_CHAT_MODEL:?Set TB_AI_CHAT_MODEL in infrastructure/docker/.env}
+      AI_EMBED_MODEL: ${TB_AI_EMBED_MODEL:?Set TB_AI_EMBED_MODEL in infrastructure/docker/.env}
     extra_hosts:
       - keycloak.teman-belajar.localhost:host-gateway
     ports:
@@ -292,12 +346,14 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      ai-db:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/api/v1/health"]
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/readyz"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -321,34 +377,55 @@ services:
       MOODLE_PUBLIC_BASE_URL: ${TB_MOODLE_URL:?Set TB_MOODLE_URL in infrastructure/docker/.env}
       TB_MOODLE_WEBSERVICE_TOKEN: ${TB_MOODLE_WEBSERVICE_TOKEN:?Set TB_MOODLE_WEBSERVICE_TOKEN in infrastructure/docker/.env}
       SYNC_INTERVAL: 60s
+      AI_DATABASE_URL: postgres://${TB_AI_DB_USER:?Set TB_AI_DB_USER in infrastructure/docker/.env}:${TB_AI_DB_PASSWORD:?Set TB_AI_DB_PASSWORD in infrastructure/docker/.env}@ai-db:5432/${TB_AI_DB_NAME:?Set TB_AI_DB_NAME in infrastructure/docker/.env}?sslmode=disable
+      OLLAMA_BASE_URL: http://ollama:11434
+      AI_EMBED_MODEL: ${TB_AI_EMBED_MODEL:?Set TB_AI_EMBED_MODEL in infrastructure/docker/.env}
     depends_on:
       portal-db:
+        condition: service_healthy
+      ai-db:
         condition: service_healthy
       search:
         condition: service_healthy
       moodle:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     labels:
       com.teman-belajar.component: search-worker
 
   web:
     image: teman-belajar-web:local
     build:
-      context: ../../apps/portal-web
-      dockerfile: Dockerfile
+      context: ../../services/portal-api
+      dockerfile: Dockerfile.native-ui
+    command:
+      - "-addr"
+      - "0.0.0.0:3000"
+      - "-allow-container-bind"
+      - "-api"
+      - "http://api:8080"
+      - "-portal"
+      - "${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}"
+      - "-admin"
+      - "${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     environment:
-      NEXTAUTH_URL: ${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}
-      NEXTAUTH_SECRET: ${TB_WEB_NEXTAUTH_SECRET:?Set TB_WEB_NEXTAUTH_SECRET in infrastructure/docker/.env}
-      KEYCLOAK_ID: teman-belajar-web
-      KEYCLOAK_SECRET: ${TB_KEYCLOAK_WEB_CLIENT_SECRET:?Set TB_KEYCLOAK_WEB_CLIENT_SECRET in infrastructure/docker/.env}
-      KEYCLOAK_ISSUER: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
-      POST_LOGOUT_REDIRECT_URL: ${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}
-      ADMIN_PUBLIC_BASE_URL: ${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}
-      PORTAL_API_INTERNAL_URL: http://api:8080
-      PORTAL_INTERNAL_SECRET: ${TB_PORTAL_INTERNAL_SECRET:?Set TB_PORTAL_INTERNAL_SECRET in infrastructure/docker/.env}
-      MOODLE_PUBLIC_BASE_URL: ${TB_MOODLE_URL:?Set TB_MOODLE_URL in infrastructure/docker/.env}
-      SSO_LOGOUT_BRIDGE_SECRET: ${TB_SSO_LOGOUT_BRIDGE_SECRET:?Set TB_SSO_LOGOUT_BRIDGE_SECRET in infrastructure/docker/.env}
+      TB_NATIVE_PUBLIC_ORIGIN: ${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}
+      TB_NATIVE_OIDC_ISSUER_BROWSER: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
+      TB_NATIVE_OIDC_ISSUER_INTERNAL: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
+      TB_NATIVE_OIDC_CLIENT_ID: teman-belajar-web
+      TB_NATIVE_OIDC_CLIENT_SECRET: ${TB_KEYCLOAK_WEB_CLIENT_SECRET:?Set TB_KEYCLOAK_WEB_CLIENT_SECRET in infrastructure/docker/.env}
+      TB_MOODLE_URL: ${TB_MOODLE_URL:?Set TB_MOODLE_URL in infrastructure/docker/.env}
     extra_hosts:
       - keycloak.teman-belajar.localhost:host-gateway
     ports:
@@ -359,36 +436,47 @@ services:
       keycloak:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://$$(hostname):3000/"]
+      test: ["CMD", "/teman-belajar-ui-preview", "-healthcheck", "-addr", "127.0.0.1:3000"]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 15s
+      start_period: 5s
     labels:
       com.teman-belajar.component: web
       com.teman-belajar.service-name: teman-belajar-web
+      com.teman-belajar.ui-foundation: native-ui-adr-023
 
   admin:
     image: teman-belajar-admin:local
     build:
-      context: ../../apps/admin-web
-      dockerfile: Dockerfile
+      context: ../../services/portal-api
+      dockerfile: Dockerfile.native-ui
+    command:
+      - "-mode"
+      - "admin"
+      - "-addr"
+      - "0.0.0.0:3000"
+      - "-allow-container-bind"
+      - "-api"
+      - "http://api:8080"
+      - "-portal"
+      - "${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}"
+      - "-admin"
+      - "${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     environment:
-      NEXTAUTH_URL: ${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}
-      NEXTAUTH_SECRET: ${TB_ADMIN_NEXTAUTH_SECRET:?Set TB_ADMIN_NEXTAUTH_SECRET in infrastructure/docker/.env}
-      KEYCLOAK_ID: teman-belajar-admin
-      KEYCLOAK_SECRET: ${TB_KEYCLOAK_ADMIN_CLIENT_SECRET:?Set TB_KEYCLOAK_ADMIN_CLIENT_SECRET in infrastructure/docker/.env}
-      KEYCLOAK_ISSUER: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
-      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
-      KEYCLOAK_MANAGEMENT_CLIENT_ID: teman-belajar-admin-management
-      KEYCLOAK_MANAGEMENT_CLIENT_SECRET: ${TB_KEYCLOAK_MANAGEMENT_CLIENT_SECRET:?Set TB_KEYCLOAK_MANAGEMENT_CLIENT_SECRET in infrastructure/docker/.env}
-      POST_LOGOUT_REDIRECT_URL: ${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}
-      PORTAL_PUBLIC_BASE_URL: ${TB_WEB_URL:?Set TB_WEB_URL in infrastructure/docker/.env}
-      MOODLE_PUBLIC_BASE_URL: ${TB_MOODLE_URL:?Set TB_MOODLE_URL in infrastructure/docker/.env}
-      SSO_LOGOUT_BRIDGE_SECRET: ${TB_SSO_LOGOUT_BRIDGE_SECRET:?Set TB_SSO_LOGOUT_BRIDGE_SECRET in infrastructure/docker/.env}
-      PORTAL_API_INTERNAL_URL: http://api:8080
-      PORTAL_INTERNAL_SECRET: ${TB_PORTAL_INTERNAL_SECRET:?Set TB_PORTAL_INTERNAL_SECRET in infrastructure/docker/.env}
+      TB_NATIVE_MODE: admin
+      TB_NATIVE_PUBLIC_ORIGIN: ${TB_ADMIN_URL:?Set TB_ADMIN_URL in infrastructure/docker/.env}
+      TB_NATIVE_OIDC_ISSUER_BROWSER: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
+      TB_NATIVE_OIDC_ISSUER_INTERNAL: ${TB_KEYCLOAK_URL:?Set TB_KEYCLOAK_URL in infrastructure/docker/.env}/realms/teman-belajar
+      TB_NATIVE_OIDC_CLIENT_ID: teman-belajar-admin
+      TB_NATIVE_OIDC_CLIENT_SECRET: ${TB_KEYCLOAK_ADMIN_CLIENT_SECRET:?Set TB_KEYCLOAK_ADMIN_CLIENT_SECRET in infrastructure/docker/.env}
+      TB_MOODLE_URL: ${TB_MOODLE_URL:?Set TB_MOODLE_URL in infrastructure/docker/.env}
     extra_hosts:
       - keycloak.teman-belajar.localhost:host-gateway
     ports:
@@ -399,14 +487,15 @@ services:
       keycloak:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://$$(hostname):3000/"]
+      test: ["CMD", "/teman-belajar-ui-preview", "-healthcheck", "-addr", "127.0.0.1:3000"]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 15s
+      start_period: 5s
     labels:
       com.teman-belajar.component: admin
       com.teman-belajar.service-name: teman-belajar-admin
+      com.teman-belajar.ui-foundation: native-ui-adr-023
 
   prometheus:
     image: prom/prometheus:v2.53.1
@@ -418,6 +507,12 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
     labels:
       com.teman-belajar.component: prometheus
 
@@ -438,6 +533,12 @@ services:
       - prometheus
       - loki
       - tempo
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     labels:
       com.teman-belajar.component: grafana
 
@@ -461,6 +562,12 @@ services:
       - ../observability/loki/local-config.yaml:/etc/loki/local-config.yaml
       - loki-data:/loki
     command: -config.file=/etc/loki/local-config.yaml
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3100/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     labels:
       com.teman-belajar.component: loki
 
@@ -472,6 +579,12 @@ services:
     volumes:
       - ../observability/tempo/tempo.yaml:/etc/tempo.yaml
       - tempo-data:/tmp/tempo
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3200/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     labels:
       com.teman-belajar.component: tempo
 
@@ -492,6 +605,12 @@ services:
         condition: service_healthy
       moodle:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
     labels:
       com.teman-belajar.component: analytics-worker
 
@@ -506,6 +625,10 @@ volumes:
     name: teman-belajar-meili-data
   moodle-db-data:
     name: teman-belajar-moodle-db-data
+  ai-db-data:
+    name: teman-belajar-ai-db-data
+  ollama-data:
+    name: teman-belajar-ollama-data
   redis-data:
     name: teman-belajar-redis-data
   minio-data:

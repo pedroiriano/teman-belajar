@@ -155,7 +155,7 @@ fi
 
 assigned_roles=$("$kcadm" get "users/$sa_user_id/role-mappings/clients/$rm_uuid" \
   --config "$config_file" -r "$realm" --fields name --format csv --noquotes)
-for required_role in manage-users query-users view-users; do
+for required_role in manage-users query-users view-users view-realm; do
   if ! grep -Fxq "$required_role" <<<"$assigned_roles"; then
     "$kcadm" add-roles --config "$config_file" -r "$realm" \
       --uid "$sa_user_id" --cclientid realm-management --rolename "$required_role" >/dev/null
@@ -164,7 +164,7 @@ done
 
 assigned_roles=$("$kcadm" get "users/$sa_user_id/role-mappings/clients/$rm_uuid" \
   --config "$config_file" -r "$realm" --fields name --format csv --noquotes)
-for required_role in manage-users query-users view-users; do
+for required_role in manage-users query-users view-users view-realm; do
   if ! grep -Fxq "$required_role" <<<"$assigned_roles"; then
     echo "Missing required realm-management role: $required_role" >&2
     exit 1
@@ -179,11 +179,11 @@ done
 
 # With fullScopeAllowed=false, service-account assignments are intentionally
 # absent from tokens unless the management client explicitly scopes them in.
-# Map only the three approved realm-management roles so client_credentials
+# Map only the four approved realm-management roles so client_credentials
 # tokens remain operational without gaining realm-admin/manage-realm.
 scope_roles=$("$kcadm" get "clients/$manage_uuid/scope-mappings/clients/$rm_uuid" \
   --config "$config_file" -r "$realm" --fields name --format csv --noquotes)
-for required_role in manage-users query-users view-users; do
+for required_role in manage-users query-users view-users view-realm; do
   if ! grep -Fxq "$required_role" <<<"$scope_roles"; then
     role_json=$("$kcadm" get "clients/$rm_uuid/roles/$required_role" \
       --config "$config_file" -r "$realm" --compressed)
@@ -195,7 +195,7 @@ done
 
 scope_roles=$("$kcadm" get "clients/$manage_uuid/scope-mappings/clients/$rm_uuid" \
   --config "$config_file" -r "$realm" --fields name --format csv --noquotes)
-for required_role in manage-users query-users view-users; do
+for required_role in manage-users query-users view-users view-realm; do
   if ! grep -Fxq "$required_role" <<<"$scope_roles"; then
     echo "Missing required management client scope: $required_role" >&2
     exit 1
@@ -232,3 +232,42 @@ if [[ "$configured_secret" != "$KEYCLOAK_MANAGEMENT_CLIENT_SECRET" ]]; then
 fi
 
 echo "PASS Keycloak Management client: teman-belajar-admin-management"
+
+# Account-security delta: preserve the original browser flow and add WebAuthn
+# as an alternative second factor alongside OTP in the copied conditional flow.
+security_flow="teman-belajar-browser-security"
+flow_aliases=$("$kcadm" get authentication/flows --config "$config_file" -r "$realm" --fields alias --format csv --noquotes)
+if ! grep -Fxq "$security_flow" <<<"$flow_aliases"; then
+  "$kcadm" create authentication/flows/browser/copy --config "$config_file" -r "$realm" -s "newName=$security_flow" >/dev/null
+fi
+# Keycloak 22 exposes subflow aliases through flattened executions, not /flows.
+otp_flow="$security_flow Browser - Conditional OTP"
+execution_id_for() {
+  local provider="$1" fragment
+  if fragment=$(grep -oE '\{[^{}]*"providerId"[[:space:]]*:[[:space:]]*"'"$provider"'"[^{}]*\}' <<<"$execution_rows"); then
+    sed -nE 's/.*"id"[[:space:]]*:[[:space:]]*"([a-f0-9-]+)".*/\1/p' <<<"$fragment"
+  fi
+}
+execution_rows=$("$kcadm" get "authentication/flows/$otp_flow/executions" --config "$config_file" -r "$realm" --compressed)
+otp_id=$(execution_id_for auth-otp-form)
+if [[ ! "$otp_id" =~ ^[a-f0-9-]{36}$ ]]; then echo "Copied OTP execution not unique" >&2; exit 1; fi
+"$kcadm" update "authentication/flows/$otp_flow/executions" --config "$config_file" -r "$realm" -s "id=$otp_id" -s requirement=ALTERNATIVE >/dev/null
+webauthn_id=$(execution_id_for webauthn-authenticator)
+if [[ -z "$webauthn_id" ]]; then
+  "$kcadm" create "authentication/flows/$otp_flow/executions/execution" --config "$config_file" -r "$realm" -s provider=webauthn-authenticator >/dev/null
+  execution_rows=$("$kcadm" get "authentication/flows/$otp_flow/executions" --config "$config_file" -r "$realm" --compressed)
+  webauthn_id=$(execution_id_for webauthn-authenticator)
+fi
+if [[ ! "$webauthn_id" =~ ^[a-f0-9-]{36}$ ]]; then echo "WebAuthn execution not unique" >&2; exit 1; fi
+"$kcadm" update "authentication/flows/$otp_flow/executions" --config "$config_file" -r "$realm" -s "id=$webauthn_id" -s requirement=ALTERNATIVE >/dev/null
+rp_host="${KEYCLOAK_PUBLIC_URL#*://}"
+rp_host="${rp_host%%/*}"
+rp_host="${rp_host%%:*}"
+if [[ -z "$rp_host" ]]; then echo "Keycloak public RP hostname required" >&2; exit 1; fi
+"$kcadm" update realms/"$realm" --config "$config_file" -s "browserFlow=$security_flow" -s 'webAuthnPolicyRpEntityName=Teman Belajar' -s "webAuthnPolicyRpId=$rp_host" -s webAuthnPolicyUserVerificationRequirement=required >/dev/null
+# Avoid mandatory email verification without a configured delivery channel.
+smtp_json=$("$kcadm" get realms/"$realm" --config "$config_file" --fields smtpServer --compressed)
+if grep -Eq '"host"[[:space:]]*:[[:space:]]*"[^"]+"' <<<"$smtp_json" && grep -Eq '"from"[[:space:]]*:[[:space:]]*"[^"]+"' <<<"$smtp_json"; then
+  "$kcadm" update realms/"$realm" --config "$config_file" -s resetPasswordAllowed=true >/dev/null
+fi
+echo "PASS Keycloak OTP/WebAuthn second-factor flow; email follows configured SMTP"

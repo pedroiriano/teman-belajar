@@ -20,13 +20,13 @@ groups:
       description: "Prometheus cannot scrape the API."
 
   - alert: API_High_Latency
-    expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+    expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m]))) > 0.75
     for: 5m
     labels:
       severity: warning
     annotations:
-      summary: "Portal API p95 latency is above one second"
-      description: "The five-minute API p95 exceeded the provisional readiness threshold."
+      summary: "Portal API p95 latency exceeded 750ms SLO"
+      description: "The five-minute API p95 exceeded the 750ms production SLO target."
 
   - alert: Event_Inbox_Failed
     expr: event_inbox_backlog{status="dead_letter"} > 0

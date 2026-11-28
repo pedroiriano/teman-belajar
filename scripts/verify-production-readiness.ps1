@@ -37,8 +37,10 @@ Require-FileMarker "infrastructure/observability/prometheus/alert.rules" @(
     "SSO_Failure_Burst"
 )
 Require-FileMarker ".github/workflows/security.yml" @(
-    "teman-belajar-web:task012",
-    "teman-belajar-admin:task012",
+    "portal-api:latest",
+    "teman-belajar-native-ui:ci",
+    "teman-belajar-search-worker:ci",
+    "teman-belajar-analytics-worker:ci",
     "exit-code: 1"
 )
 Require-FileMarker "apps/portal-web/Dockerfile" @("removing npm/npx", "/usr/local/lib/node_modules/npm")

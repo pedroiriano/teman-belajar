@@ -19,6 +19,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Net.Http
 
 function Get-Percentile {
     param([double[]]$Values, [double]$Percentile)
