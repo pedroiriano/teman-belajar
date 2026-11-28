@@ -1,3 +1,4 @@
+import { ContentChangeRequestLink } from "@/components/content-change-request-link";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -9,6 +10,7 @@ import { AdminDataTable } from "@/components/admin-data-table";
 import { AdminUnauthorized } from "@/components/admin-states";
 import { MediaPreviewImage } from "@/components/media/MediaPreviewImage";
 import { CubaMediaTable } from "@/components/media/cuba-media-table";
+import { MediaFilterBar } from "@/components/media/media-filter-bar";
 import type { MediaAsset } from "@/components/media/types";
 
 async function getAdminMedia(token: string, query: string, kind: string, page: number, pageSize: number) {
@@ -82,6 +84,7 @@ export default async function AdminMediaPage({
 
   return (
     <div className="admin-page space-y-6">
+<ContentChangeRequestLink entityType="media_asset" />
       <div className="admin-page-header border-b border-slate-200/70 dark:border-slate-800 pb-5">
         <div>
           <p className="admin-kicker">Manajemen aset</p>
@@ -94,37 +97,7 @@ export default async function AdminMediaPage({
 
       {canUpload && <MediaUploader />}
 
-      <form
-        className="admin-card grid gap-3 p-4 sm:p-5 sm:grid-cols-[1fr_200px_auto] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm"
-        method="get"
-      >
-        <div>
-          <label htmlFor="media-search" className="sr-only">
-            Cari media
-          </label>
-          <input
-            id="media-search"
-            name="q"
-            defaultValue={query}
-            className="admin-input"
-            placeholder="Cari nama tampilan, nama asli, atau judul…"
-          />
-        </div>
-        <div>
-          <label htmlFor="media-kind" className="sr-only">
-            Jenis media
-          </label>
-          <select id="media-kind" name="kind" defaultValue={kind} className="admin-input">
-            <option value="all">Semua jenis</option>
-            <option value="image">Gambar</option>
-            <option value="video">Video</option>
-            <option value="document">Dokumen PDF</option>
-          </select>
-        </div>
-        <button type="submit" className="admin-button !py-2.5 !px-4 shadow-sm font-bold text-xs">
-          Terapkan filter
-        </button>
-      </form>
+      <MediaFilterBar initialQuery={query} initialKind={kind} />
 
       {mediaAssets.some((asset) => asset.detected_mime_type.startsWith("image/")) && (
         <section

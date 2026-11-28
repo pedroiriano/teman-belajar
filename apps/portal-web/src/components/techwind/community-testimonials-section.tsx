@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element -- static verified client avatars in public directory */
 import type { HTMLAttributes } from "react";
+import { PortalIcon } from "@/components/portal-icon";
 
 export interface TestimonialItem {
   id: string;
@@ -9,49 +10,18 @@ export interface TestimonialItem {
   avatar: string;
   quote: string;
   rating?: number;
+  verified?: boolean;
 }
-
-const defaultTestimonials: TestimonialItem[] = [
-  {
-    id: "t1",
-    name: "Thomas Israel",
-    role: "Analis Kebijakan Ahli Pertama",
-    organization: "Biro Manajemen Strategis",
-    avatar: "/techwind-hero/client/01.jpg",
-    quote:
-      "Materi pembelajaran singkat dan terstruktur di Teman Belajar sangat membantu saya mempercepat pemahaman regulasi baru di sela-sela kesibukan dinas sehari-hari.",
-    rating: 5,
-  },
-  {
-    id: "t2",
-    name: "Barbara McIntosh",
-    role: "Pranata Komputer Madya",
-    organization: "Pusat Data & Sistem Informasi",
-    avatar: "/techwind-hero/client/05.jpg",
-    quote:
-      "Jalur Belajar data dan keamanan siber memberikan roadmap yang sangat jelas dan terukur bagi tim teknis kami dalam mengawal inisiatif transformasi digital.",
-    rating: 5,
-  },
-  {
-    id: "t3",
-    name: "Carl Oliver",
-    role: "Widyaiswara Ahli Muda",
-    organization: "Pusat Pelatihan & Pengembangan",
-    avatar: "/techwind-hero/client/03.jpg",
-    quote:
-      "Integrasi mulus antara kurikulum portal dan LMS formal Moodle memudahkan monitoring perkembangan peserta dan penerbitan sertifikat kelulusan secara transparan.",
-    rating: 5,
-  },
-];
 
 interface CommunityTestimonialsSectionProps extends HTMLAttributes<HTMLElement> {
   testimonials?: TestimonialItem[];
 }
 
 export function CommunityTestimonialsSection({
-  testimonials = defaultTestimonials,
+  testimonials = [],
   ...props
 }: CommunityTestimonialsSectionProps) {
+  if (!testimonials.length) return null;
   return (
     <section
       {...props}
@@ -106,14 +76,14 @@ export function CommunityTestimonialsSection({
               </div>
 
               <div className="mt-6 pt-4 border-t border-slate-200/40 dark:border-slate-700/40 flex items-center justify-between">
-                <div className="flex items-center gap-1 text-amber-400 text-sm" aria-label="Rating 5 bintang">
-                  {[...Array(item.rating || 5)].map((_, i) => (
-                    <i key={i} className="ri-star-fill leading-none" />
+                <div className="flex items-center gap-1 text-amber-400 text-sm" aria-label={`Rating ${item.rating ?? 0} bintang`}>
+                  {[...Array(Math.min(5,Math.max(0,Math.floor(item.rating ?? 0))))].map((_, i) => (
+                    <PortalIcon key={i} name="star" className="h-4 w-4 fill-current" />
                   ))}
                 </div>
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                {item.verified ? <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
                   Terverifikasi
-                </span>
+                </span> : null}
               </div>
             </div>
           ))}

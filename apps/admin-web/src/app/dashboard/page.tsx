@@ -1,3 +1,5 @@
+import { DashboardInventory } from "@/components/dashboard/dashboard-inventory";
+import { AdminDataError } from "@/components/admin-data-error";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
@@ -68,6 +70,7 @@ export default async function AdminDashboard() {
 
   // Fetch real aggregate summary data from backend Go via Server Action
   const summaryResult = await getDashboardSummaryAction();
+  if (!summaryResult.success) return <AdminDataError error={summaryResult.error || "Data belum tersedia"} status={summaryResult.status} />;
   const summary = summaryResult.success ? summaryResult.data : null;
 
   const kpi = summary?.kpi || {
@@ -194,7 +197,8 @@ export default async function AdminDashboard() {
       </section>
 
       {/* Visualisasi ApexCharts Cuba */}
-      <DashboardCharts kpi={kpi} breakdown={breakdown} />
+      <DashboardInventory summary={summaryResult.data} />
+      <DashboardCharts kpi={kpi} breakdown={breakdown} activityDaily={summaryResult.data.activity_daily || []} learningDaily={summaryResult.data.learning_daily || []} approved={summaryResult.data.approved || 0} archived={summaryResult.data.archived || 0} />
 
       {/* Antrean Peninjauan Lintas Modul */}
       <div id="review-queue">

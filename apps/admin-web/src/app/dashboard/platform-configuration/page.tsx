@@ -1,3 +1,4 @@
+import { ContentChangeRequestLink } from "@/components/content-change-request-link";
 import { getServerSession } from "next-auth";
 import { PlatformConfigurationEditor } from "@/components/platform-configuration-editor";
 import { authOptions } from "@/lib/auth";
@@ -83,6 +84,7 @@ export default async function PlatformConfigurationPage() {
         </div>
       </div>
 
+      <ContentChangeRequestLink entityType="platform_config" />
       <PlatformConfigurationEditor
         initialState={
           safeState.head_version === 0

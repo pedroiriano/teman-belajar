@@ -1,5 +1,6 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AdminIcon } from "@/components/admin-icon";
@@ -18,6 +19,7 @@ import {
   type TrainingProgramOptionItem,
 } from "@/app/actions/training-programs";
 import { CubaSelect2 } from "@/components/cuba-select2";
+import { CubaEnrollmentProgress } from "@/components/enrollments/cuba-enrollment-progress";
 import type {
   EnrollmentApplication,
   EnrollmentFilter,
@@ -31,6 +33,7 @@ export default function EnrollmentsAdminPage() {
   const { success: toastSuccess, error: toastError } = useCubaToast();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [items, setItems] = useState<EnrollmentApplication[]>([]);
+  const [progressItem, setProgressItem] = useState<EnrollmentApplication | null>(null);
   const [metrics, setMetrics] = useState<EnrollmentMetrics>({
     total: 0,
     pending: 0,
@@ -71,40 +74,18 @@ export default function EnrollmentsAdminPage() {
   const [bulkRejectReason, setBulkRejectReason] = useState("");
   const [bulkRejectError, setBulkRejectError] = useState<string | null>(null);
 
-  const DEFAULT_PROGRAM_OPTIONS: TrainingProgramOptionItem[] = useMemo(
-    () => [
-      {
-        slug: "mikrotik-certified-network-associate-mtcna",
-        title: "Mikrotik Certified Network Associate (MTCNA)",
-        cohorts: [{ id: "683e429f-987b-4972-912e-c9f5cfa029d0", label: "Gelombang 1" }],
-      },
-      {
-        slug: "pelatihan-microsoft-office-tingkat-dasar",
-        title: "Pelatihan Microsoft Office Tingkat Dasar",
-        cohorts: [{ id: "ad1528d8-32b2-4dbc-ae4c-d3ea30fa4098", label: "Gelombang 1" }],
-      },
-      {
-        slug: "it-infrastructure-library-itil-4-foundation",
-        title: "IT Infrastructure Library (ITIL) 4 Foundation",
-        cohorts: [{ id: "39218f7e-fed7-4c14-8a47-bf049cb29f90", label: "Gelombang 1" }],
-      },
-      {
-        slug: "audit-infrastruktur-dan-aplikasi-spbe",
-        title: "Audit Infrastruktur dan Aplikasi SPBE",
-        cohorts: [{ id: "e1a6b15b-cd25-4e84-837d-3118e7c6079c", label: "Gelombang 1" }],
-      },
-    ],
-    []
-  );
-
   const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
-  const [programOptions, setProgramOptions] = useState<TrainingProgramOptionItem[]>(DEFAULT_PROGRAM_OPTIONS);
+  const [programOptions, setProgramOptions] = useState<TrainingProgramOptionItem[]>([]);
   const [manualForm, setManualForm] = useState<ManualEnrollInput>({
     user_name: "",
     user_email: "",
-    program_slug: DEFAULT_PROGRAM_OPTIONS[0].slug,
-    cohort_id: DEFAULT_PROGRAM_OPTIONS[0].cohorts?.[0]?.id || "",
+    program_slug: "",
+    cohort_id: "",
     notes: "",
   });
 
@@ -122,25 +103,18 @@ export default function EnrollmentsAdminPage() {
     let active = true;
     void getTrainingProgramOptionsAction().then((res) => {
       if (!active) return;
-      if (res.success && res.programs && res.programs.length > 0) {
-        setProgramOptions(res.programs);
-        setManualForm((prev) => {
-          const currentExists = res.programs.some((p) => p.slug === prev.program_slug);
-          const selectedProg = currentExists
-            ? res.programs.find((p) => p.slug === prev.program_slug)
-            : res.programs[0];
-          return {
-            ...prev,
-            program_slug: selectedProg ? selectedProg.slug : prev.program_slug,
-            cohort_id: selectedProg?.cohorts?.[0]?.id || prev.cohort_id || "",
-          };
-        });
-      }
+      setOptionsLoading(false);
+      setOptionsError(res.success ? null : "Pilihan program belum dapat dimuat. Coba kembali sebelum mendaftarkan peserta.");
+      setProgramOptions(res.success ? res.programs : []);
+      setManualForm(prev => {
+        const selected = res.success ? res.programs.find(p => p.slug === prev.program_slug) || res.programs.find(p => p.cohorts?.length) || res.programs[0] : undefined;
+        return {...prev, program_slug: selected?.slug || "", cohort_id: selected?.cohorts?.find(c => c.id === prev.cohort_id)?.id || selected?.cohorts?.[0]?.id || ""};
+      });
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [optionsAttempt]);
 
   // Lock background scrolling when any modal popup is active
   const isAnyModalOpen = Boolean(
@@ -193,6 +167,8 @@ export default function EnrollmentsAdminPage() {
         page_size: pageSize,
       };
       const res = await getEnrollmentsAction(filter);
+      setLoadError(res.error || null);
+      if (res.error) { setLoading(false); return; }
       setItems(res.enrollments);
       setMetrics(res.metrics);
       setTotalCount(res.pagination.total);
@@ -212,6 +188,8 @@ export default function EnrollmentsAdminPage() {
       page_size: pageSize,
     }).then((res) => {
       if (!active) return;
+      setLoadError(res.error || null);
+      if (res.error) { setLoading(false); return; }
       setItems(res.enrollments);
       setMetrics(res.metrics);
       setTotalCount(res.pagination.total);
@@ -257,12 +235,9 @@ export default function EnrollmentsAdminPage() {
   const isAllSelected = items.length > 0 && selectedIds.size === items.length;
   const isSomeSelected = selectedIds.size > 0 && selectedIds.size < items.length;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    if (checked) {
-      setSelectedIds(new Set(items.map((i) => i.id)));
-    } else {
-      setSelectedIds(new Set());
-    }
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? items.map((i) => i.id);
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: string) => {
@@ -352,6 +327,8 @@ export default function EnrollmentsAdminPage() {
         const errMsg = res.error || "Gagal mengonfirmasi pendaftaran massal.";
         setBulkConfirmError(errMsg);
         toastError("Konfirmasi Massal Gagal", errMsg);
+        if ("failedIds" in res) setSelectedIds(new Set(res.failedIds));
+        await refreshData();
       }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : "Terjadi kesalahan sistem saat konfirmasi massal.";
@@ -383,6 +360,8 @@ export default function EnrollmentsAdminPage() {
         const errMsg = res.error || "Gagal menolak pendaftaran massal.";
         setBulkRejectError(errMsg);
         toastError("Penolakan Massal Gagal", errMsg);
+        if ("failedIds" in res) setSelectedIds(new Set(res.failedIds));
+        await refreshData();
       }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : "Terjadi kesalahan sistem saat penolakan massal.";
@@ -395,8 +374,8 @@ export default function EnrollmentsAdminPage() {
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!manualForm.user_name || !manualForm.user_email) {
-      setManualError("Nama dan email peserta wajib diisi.");
+    if (!manualForm.user_name || !manualForm.user_email || !manualForm.cohort_id || optionsLoading || optionsError) {
+      setManualError("Lengkapi nama, email akun aktif, program dan gelombang yang tersedia.");
       return;
     }
     setIsSubmitting(true);
@@ -410,14 +389,15 @@ export default function EnrollmentsAdminPage() {
         setManualForm({
           user_name: "",
           user_email: "",
-          program_slug: programOptions[0]?.slug || DEFAULT_PROGRAM_OPTIONS[0].slug,
-          cohort_id: programOptions[0]?.cohorts?.[0]?.id || DEFAULT_PROGRAM_OPTIONS[0].cohorts?.[0]?.id || "",
+          program_slug: programOptions[0]?.slug || "",
+          cohort_id: programOptions[0]?.cohorts?.[0]?.id || "",
           notes: "",
         });
         await refreshData();
       } else {
         const errMsg = res.error || "Gagal mendaftarkan peserta.";
-        setManualError(errMsg);
+        setManualError("retryRequired" in res && res.retryRequired ? `${errMsg} Permohonan tersimpan; tutup form lalu pilih Konfirmasi pada data yang sama untuk retry.` : errMsg);
+        await refreshData();
         toastError("Pendaftaran Gagal", errMsg);
       }
     } catch (err) {
@@ -518,6 +498,8 @@ export default function EnrollmentsAdminPage() {
         </div>
       )}
 
+      {loadError && <div role="alert" className="admin-card p-4 text-sm"><p>{loadError}</p><button className="admin-button-secondary mt-2" onClick={() => void refreshData()}>Coba muat ulang</button></div>}
+
       {/* KPI Metrics Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="admin-card p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
@@ -565,13 +547,14 @@ export default function EnrollmentsAdminPage() {
           { label: "Program Pelatihan", key: "program_title", sortable: true },
           { label: "Kohort / Jadwal", key: "cohort_label", sortable: true },
           { label: "Tanggal Pengajuan", key: "applied_at", sortable: true },
-          { label: "Status", key: "status", sortable: true },
+          { label: "Status Pendaftaran", key: "status", sortable: true },
+          { label: "Progres Belajar", key: "progress" },
           { label: "Aksi", key: "actions", align: "right" },
         ]}
         sortKey={sortKey}
         sortDirection={sortDirection}
         onSortChange={handleSortChange}
-        emptyState="Belum ada permohonan pendaftaran yang sesuai kriteria pencarian."
+        emptyState={loadError || "Belum ada permohonan pendaftaran yang sesuai kriteria pencarian."}
         selectable={true}
         isAllSelected={isAllSelected}
         isSomeSelected={isSomeSelected}
@@ -717,7 +700,12 @@ export default function EnrollmentsAdminPage() {
                   </p>
                 )}
               </td>
+              <td className="p-4" data-label="Progres Belajar">
+                <button type="button" className="admin-button-secondary text-xs" onClick={() => setProgressItem(item)}>Lihat progres Moodle</button>
+              </td>
               <td className="p-4 text-right whitespace-nowrap" data-label="Aksi">
+                {item.sync_state === "retry_required" && <p role="status" className="text-xs mb-2">Akses Moodle belum terkonfirmasi. Kursi ditahan; pilih Konfirmasi untuk mencoba sinkronisasi kembali.</p>}
+                {item.sync_state === "in_progress" && <p role="status" className="text-xs mb-2">Sinkronisasi berjalan. Tunggu sebelum mencoba lagi.</p>}
                 {item.status === "pending" ? (
                   <div className="inline-flex items-center gap-2">
                     <button
@@ -753,6 +741,7 @@ export default function EnrollmentsAdminPage() {
           );
         })}
       </AdminDataTable>
+      {progressItem && <CubaEnrollmentProgress key={progressItem.id} item={progressItem} onClose={() => setProgressItem(null)} />}
 
       {/* Modal: Konfirmasi Pendaftaran Tunggal (Portaled to document.body) */}
       {mounted && confirmModalItem && createPortal(
@@ -1185,7 +1174,7 @@ export default function EnrollmentsAdminPage() {
           onWheel={(e) => e.stopPropagation()}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           >
@@ -1221,12 +1210,17 @@ export default function EnrollmentsAdminPage() {
             )}
 
             <form onSubmit={handleManualSubmit} className="space-y-3.5">
+              <p className="text-xs text-slate-600 dark:text-slate-300">Gunakan email akun peserta aktif. Program harus terbit dan gelombang tersedia; pengecualian periode memerlukan alasan.</p>
+              {optionsLoading && <p role="status" className="text-sm">Memuat program dan gelombang...</p>}
+              {optionsError && <div role="alert" className="text-sm"><p>{optionsError}</p><button type="button" className="admin-button-secondary mt-2" onClick={() => {setOptionsLoading(true); setOptionsAttempt(n => n + 1);}}>Coba kembali</button></div>}
+              {!optionsLoading && !optionsError && currentProgramCohorts.length === 0 && <p role="status" className="text-sm">Belum ada gelombang aktif untuk program ini. Pilih program lain atau perbarui gelombang di Program Pelatihan.</p>}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="manual-enrollment-name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Nama Lengkap Peserta <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
+                  id="manual-enrollment-name"
                   value={manualForm.user_name}
                   onChange={(e) => setManualForm({ ...manualForm, user_name: e.target.value })}
                   placeholder="Contoh: Rian Hidayat"
@@ -1236,11 +1230,12 @@ export default function EnrollmentsAdminPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="manual-enrollment-email" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Email Peserta <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="email"
+                  id="manual-enrollment-email"
                   value={manualForm.user_email}
                   onChange={(e) => setManualForm({ ...manualForm, user_email: e.target.value })}
                   placeholder="Contoh: rian.hidayat@instansi.go.id"
@@ -1280,7 +1275,7 @@ export default function EnrollmentsAdminPage() {
                     Pilih Gelombang / Kohort <span className="text-rose-500">*</span>
                   </label>
                   <CubaSelect2
-                    value={manualForm.cohort_id || (currentProgramCohorts[0]?.id ?? "")}
+                    value={manualForm.cohort_id || ""}
                     onChange={(cohortId) => setManualForm({ ...manualForm, cohort_id: cohortId })}
                     options={currentProgramCohorts.map((c) => ({
                       value: c.id,
@@ -1306,6 +1301,11 @@ export default function EnrollmentsAdminPage() {
                 />
               </div>
 
+              <div>
+                <label htmlFor="enrollment-override" className="block text-xs font-bold mb-1">Pengecualian periode (opsional, khusus pendaftaran manual)</label>
+                <textarea id="enrollment-override" className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20" maxLength={1000} minLength={10} rows={2} value={manualForm.override_reason || ""} onChange={e => setManualForm({...manualForm, override_reason:e.target.value})} placeholder="Isi alasan minimal 10 karakter hanya jika mendaftar di luar periode." />
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Alasan disimpan untuk audit. Pengecualian tidak melewati kuota atau mengaktifkan gelombang batal/selesai.</p>
+              </div>
               <div className="flex items-center justify-end gap-3 pt-3">
                 <button
                   type="button"
@@ -1317,7 +1317,7 @@ export default function EnrollmentsAdminPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || optionsLoading || Boolean(optionsError) || !manualForm.cohort_id}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-xs font-bold shadow-sm transition-all disabled:opacity-50 cursor-pointer"
                 >
                   {isSubmitting ? (

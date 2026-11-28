@@ -86,11 +86,13 @@ class NotificationStreamHub {
   }
 
   public broadcastEditorialUpdate(event: EditorialNotificationEvent): void {
-    this.broadcast("editorial", event);
+    void event;
+    this.broadcast("invalidation", {});
   }
 
   public broadcastSummary(unreadCount: number): void {
-    this.broadcast("summary", { unread_count: unreadCount });
+    void unreadCount;
+    this.broadcast("invalidation", {});
   }
 }
 

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumb, CourseCard, CourseDetailHero, ContentCard, DetailSidebar, Progress, RelatedContentSection, TrainingProgramCard, formatDate } from "@/components/techwind";
 import { CourseReviewsSection } from "@/components/training-programs/course-reviews-section";
 import { TrainingEnrollmentAction } from "@/components/training-programs/training-enrollment-action";
+import { LearningProgressRefresh } from "@/components/learning/learning-progress-refresh";
 import { getCohortEnrollmentState, getProgramEnrollmentSummary, getProgramVisualMetadata, getRelatedTrainingPrograms, getTrainingProgram, getTrainingProgress, getTrainingProgramReviews, getMyTrainingProgramReview, getMyEnrollmentStatus, isTrainingProgramSlug } from "@/lib/training-programs";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -31,7 +32,11 @@ export default async function TrainingProgramDetailPage({ params }: { params: Pr
   const courses = progress?.courses || detail.courses;
   const provenance = progress?.provenance || detail.provenance;
   const enrollmentSummary = getProgramEnrollmentSummary(detail.program.cohorts);
-  const primaryCourseUrl = courses.find((c) => c.start_url)?.start_url || progress?.cta.url;
+  const primaryCourseUrl = progress?.cta.url || courses.find((c) => c.start_url)?.start_url;
+  const isEnrolledInMoodle = Boolean(
+    progress?.cta?.url && (progress.cta.kind === "start" || progress.cta.kind === "review")
+  );
+  const isEnrolled = enrollmentStatusRes.data?.enrollment?.status === "confirmed" || isEnrolledInMoodle;
 
   const breadcrumbs = [
     { href: "/", label: "Beranda" },
@@ -109,9 +114,11 @@ export default async function TrainingProgramDetailPage({ params }: { params: Pr
           </div>
           {progress?.progress_percent != null ? (
             <div className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-800">
-              <Progress value={progress.progress_percent} label="Progres pelatihan" showValue={false} />
+              <Progress value={progress.progress_percent} label="Progres aktivitas pelatihan" showValue />
+              <p className="mt-2 text-xs text-slate-500">{progress.completed_courses}/{progress.total_courses} course selesai secara formal menurut Moodle. Progres aktivitas 100% belum tentu memenuhi kriteria kelulusan.</p>
             </div>
           ) : null}
+          {learner.authenticated && <LearningProgressRefresh />}
 
           {/* Cohort Schedule List inside sidebar */}
           <div className="mt-5 pt-4 border-t border-gray-100 dark:border-gray-800">
@@ -124,6 +131,7 @@ export default async function TrainingProgramDetailPage({ params }: { params: Pr
                     <div key={cohort.id} className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs">
                       <strong className="block font-bold text-slate-900 dark:text-white">{cohort.label}</strong>
                       <span className="block mt-1 text-slate-500 dark:text-slate-400">
+                        {cohort.activity_label && <span className="block font-semibold">Periode kegiatan: {cohort.activity_label}</span>}
                         Pelaksanaan: {formatDate(cohort.starts_at, { time: true })}
                       </span>
                       {cohort.enrollment_closes_at ? (
@@ -189,6 +197,7 @@ export default async function TrainingProgramDetailPage({ params }: { params: Pr
               <ContentCard key={cohort.id} className="p-4">
                 <h3 className="font-bold text-slate-900 dark:text-white">{cohort.label}</h3>
                 <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  {cohort.activity_label && <span className="block font-semibold">Periode kegiatan: {cohort.activity_label}</span>}
                   Mulai: {formatDate(cohort.starts_at, { time: true })}<br/>
                   Selesai: {formatDate(cohort.ends_at, { time: true })}
                 </p>
@@ -238,7 +247,7 @@ export default async function TrainingProgramDetailPage({ params }: { params: Pr
           ))}
         </ul>
         <p className="mt-6 text-center text-xs font-semibold text-slate-500">
-          Sumber: Moodle · Diperiksa {formatDate(provenance.checked_at)} · {provenance.state === "fresh" ? "Data segar" : "Degradasi parsial"}
+          Sumber: Moodle · Diperiksa {formatDate(provenance.checked_at, { time: true })} · {provenance.state === "fresh" ? "Data segar" : "Degradasi parsial"}
         </p>
       </div>
     </section>
@@ -257,8 +266,11 @@ export default async function TrainingProgramDetailPage({ params }: { params: Pr
         },
       }}
       initialReviews={reviewsResult?.reviews || []}
+      initialPagination={reviewsResult?.pagination}
+      initialUnavailable={!reviewsResult}
       myReview={myReview}
       authenticated={learner.authenticated}
+      isEnrolled={isEnrolled}
     />
 
     {related && related.length > 0 ? (

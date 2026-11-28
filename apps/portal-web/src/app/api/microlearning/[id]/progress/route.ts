@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendAccessToken } from "@/lib/server-auth";
+import { isContentId } from "@/lib/content-id";
 
-const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const maxProgressBodyBytes = 4096;
 
 function problem(status: number, title: string, detail: string) {
@@ -49,7 +49,7 @@ async function boundedBody(request: NextRequest) {
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!isSameOrigin(request)) return problem(403, "Forbidden", "Cross-site progress writes are not allowed");
   const { id } = await params;
-  if (!idPattern.test(id)) return problem(422, "Validation Error", "Microlearning item ID is invalid");
+  if (!isContentId(id)) return problem(422, "Validation Error", "Microlearning item ID is invalid");
   const body = await boundedBody(request);
   if (body === null) return problem(413, "Payload Too Large", "Progress request is too large");
   const token = await getBackendAccessToken();

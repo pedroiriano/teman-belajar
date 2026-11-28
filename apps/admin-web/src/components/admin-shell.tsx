@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { AdminDataRefresh } from "@/components/admin-data-refresh";
 import { AdminIcon } from "@/components/admin-icon";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -18,8 +19,7 @@ import {
   titleBySegment,
   isItemActive,
   canAccessItem,
-  readNavigationGroupsState,
-  writeNavigationGroupsState,
+  activeNavigationGroup,
 } from "@/lib/navigation";
 
 export { navigationGroups };
@@ -76,17 +76,12 @@ function Sidebar({
   close?: () => void;
   desktopClose?: () => void;
 }) {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    return typeof window !== "undefined" ? readNavigationGroupsState() : {};
-  });
-
+  // Keyed by pathname below: manual accordion choices last for this page only.
+  const [groupChoice, setGroupChoice] = useState<string | null | undefined>(undefined);
   const toggleGroup = (groupId: string, currentlyExpanded: boolean) => {
-    setOpenGroups((prev) => {
-      const next = { ...prev, [groupId]: !currentlyExpanded };
-      writeNavigationGroupsState(next);
-      return next;
-    });
+    setGroupChoice(currentlyExpanded ? null : groupId);
   };
+  const expandedGroup = groupChoice === undefined ? activeNavigationGroup(pathname, roles, role) : groupChoice;
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -96,7 +91,7 @@ function Sidebar({
           const visibleItems = group.items.filter((item) => canAccessItem(item, roles, role));
           if (visibleItems.length === 0) return null;
           const hasActive = visibleItems.some((item) => isItemActive(item.href, pathname));
-          const isExpanded = hasActive || openGroups[group.id] !== false;
+          const isExpanded = expandedGroup === group.id;
           const panelId = `nav-group-${group.id}`;
 
           return (
@@ -173,6 +168,7 @@ function Sidebar({
             <AdminIcon name="audit" className="h-3.5 w-3.5" />
           </span>
           <p className="text-xs font-bold text-slate-900 dark:text-slate-100">Alur Kerja Editorial</p>
+          <Link href="/dashboard/content-change-requests" className="mt-3 inline-flex text-sm font-bold text-sky-600 dark:text-sky-300">Permintaan Perubahan Data →</Link>
         </div>
         <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           Draf &rarr; Peninjauan &rarr; Setujui &rarr; Terbit &rarr; Arsip
@@ -274,6 +270,7 @@ export function AdminShell({
           data-sidebar-layout="stroke-svg"
         >
           <Sidebar
+            key={pathname}
             pathname={pathname}
             role={role}
             roles={roles}
@@ -310,6 +307,7 @@ export function AdminShell({
               <AdminIcon name="close" className="h-5 w-5" />
             </button>
             <Sidebar
+              key={pathname}
               pathname={pathname}
               role={role}
               roles={roles}
@@ -405,6 +403,7 @@ export function AdminShell({
                     </p>
                     <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">{userEmail}</p>
                   </div>
+                  <Link href="/dashboard/account">Profil & Keamanan Akun</Link>
                   <Link href="/api/auth/federated-logout" prefetch={false}>
                     Keluar dari Admin
                   </Link>
@@ -434,8 +433,7 @@ export function AdminShell({
               </nav>
             </div>
             <div className="flex items-center gap-2 shrink-0 text-xs text-slate-500 dark:text-slate-400 font-medium">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)] animate-pulse" aria-hidden="true" />
-              <span className="hidden md:inline">Data diperbarui baru saja</span>
+              <AdminDataRefresh />
             </div>
           </div>
         </header>

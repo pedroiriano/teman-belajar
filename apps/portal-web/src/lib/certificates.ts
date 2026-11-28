@@ -12,6 +12,7 @@ export interface CertificateVerificationResult {
   valid: boolean;
   certificate?: VerifiedCertificate;
   message?: string;
+  unavailable?: boolean;
 }
 
 function getApiBase(): string {
@@ -71,11 +72,13 @@ export async function verifyCertificate(code: string): Promise<CertificateVerifi
     const errorData = await response.json().catch(() => null);
     return {
       valid: false,
+      unavailable: true,
       message: errorData?.detail || errorData?.message || "Terjadi kesalahan saat memverifikasi sertifikat.",
     };
   } catch {
     return {
       valid: false,
+      unavailable: true,
       message: "Gagal terhubung ke layanan verifikasi sertifikat. Silakan coba beberapa saat lagi.",
     };
   }

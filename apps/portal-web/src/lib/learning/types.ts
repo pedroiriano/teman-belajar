@@ -23,6 +23,7 @@ export interface EnrolledCourse {
   last_access?: number | null;
   progress?: number;
   completed: boolean;
+  completion_status?: "completed" | "incomplete" | "unavailable";
 }
 
 export interface CourseCompletion {
@@ -53,5 +54,6 @@ export interface UserCertificate {
   timecreated: number;
   download_url: string;
   verify_url: string;
+  public_verification?: boolean;
 }
 

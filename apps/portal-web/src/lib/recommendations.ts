@@ -18,7 +18,7 @@ export async function getCuratedRecommendations(
   try {
     const res = await fetch(
       `${apiBase}/api/v1/recommendations?limit=${limit}&content_type=${encodeURIComponent(contentType)}`,
-      { next: { revalidate: 60 } }
+      { cache: "no-store", signal: AbortSignal.timeout(6_000) }
     );
     if (!res.ok) {
       return { data: [], personalized: false, error: true };

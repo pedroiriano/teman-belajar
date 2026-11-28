@@ -8,6 +8,27 @@
  */
 
 $functions = array(
+    'local_temanbelajar_get_user_course_grades' => array(
+        'classname' => 'local_temanbelajar\external\get_user_course_grades',
+        'methodname' => 'execute', 'description' => 'Reads native learner-visible grades for an enrolled course.',
+        'type' => 'read', 'ajax' => false, 'capabilities' => 'local/temanbelajar:readanalytics',
+        'services' => array('teman_belajar_integration'),
+    ),
+    'local_temanbelajar_revoke_user_sessions' => array(
+        'classname' => 'local_temanbelajar\\external\\revoke_user_sessions',
+        'methodname' => 'execute', 'description' => 'Revokes sessions of an explicitly linked central identity.',
+        'type' => 'write', 'ajax' => false, 'capabilities' => 'local/temanbelajar:revokesessions',
+        'services' => array('teman_belajar_integration'),
+    ),
+    'local_temanbelajar_get_user_courses' => array(
+        'classname' => 'local_temanbelajar\external\get_user_courses',
+        'methodname' => 'execute',
+        'description' => 'Reads active learner enrolments and Moodle-owned progress for the restricted integration service.',
+        'type' => 'read',
+        'ajax' => false,
+        'capabilities' => 'local/temanbelajar:readanalytics',
+        'services' => array('teman_belajar_integration'),
+    ),
     'local_temanbelajar_resolve_federated_user' => array(
         'classname'   => 'local_temanbelajar\external\resolve_federated_user',
         'methodname'  => 'execute',
@@ -75,15 +96,26 @@ $functions = array(
         'ajax' => false,
         'services' => array('teman_belajar_integration'),
     ),
+    'local_temanbelajar_verify_certificate' => array(
+        'classname' => 'local_temanbelajar\external\verify_certificate',
+        'methodname' => 'execute',
+        'description' => 'Verifies an issued certificate only when Moodle permits public verification.',
+        'type' => 'read',
+        'ajax' => false,
+        'services' => array('teman_belajar_integration'),
+    ),
 );
 
 $services = array(
     'Teman Belajar Integration' => array(
         'functions' => array(
+            'local_temanbelajar_revoke_user_sessions',
+            'local_temanbelajar_get_user_courses',
             'local_temanbelajar_list_visible_courses',
             'core_enrol_get_users_courses',
             'core_completion_get_course_completion_status',
             'gradereport_user_get_grade_items',
+            'local_temanbelajar_get_user_course_grades',
             'local_temanbelajar_resolve_federated_user',
             'local_temanbelajar_get_learning_analytics',
             'local_temanbelajar_list_webinars',
@@ -91,6 +123,7 @@ $services = array(
             'local_temanbelajar_register_webinar',
             'local_temanbelajar_cancel_webinar',
             'local_temanbelajar_get_user_certificates',
+            'local_temanbelajar_verify_certificate',
             'enrol_manual_enrol_users',
         ),
         'restrictedusers' => 1,

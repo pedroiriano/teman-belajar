@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminClientPagination } from "@/components/admin-pagination";
 
@@ -28,16 +28,6 @@ type Page = {
 
 type Preference = { event_type: string; enabled: boolean };
 type LoadState = "loading" | "ready" | "empty" | "unauthorized" | "degraded" | "error";
-
-interface ToastItem {
-  id: string;
-  title: string;
-  body: string;
-  module_label?: string;
-  action_label?: string;
-  action?: "approved" | "draft" | "published";
-  deep_link?: string;
-}
 
 const eventLabels: Record<string, string> = {
   "learning.reminder": "Pengingat belajar",
@@ -88,10 +78,39 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
   const [preferences, setPreferences] = useState<Preference[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (mode !== "bell" || !open) return;
+    const fitPanel = () => {
+      if (!root.current || !panel.current) return;
+      const anchor = root.current.getBoundingClientRect();
+      const bounds = panel.current.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportWidth = viewport?.width ?? window.innerWidth;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const gap = 12;
+      const left = Math.max(viewportLeft + gap, Math.min(anchor.right - bounds.width, viewportLeft + viewportWidth - bounds.width - gap));
+      panel.current.style.left = `${left - anchor.left}px`;
+      panel.current.style.maxHeight = `${Math.max(0, viewportTop + viewportHeight - bounds.top - gap)}px`;
+    };
+    fitPanel();
+    window.addEventListener("resize", fitPanel);
+    window.addEventListener("scroll", fitPanel, true);
+    window.visualViewport?.addEventListener("resize", fitPanel);
+    window.visualViewport?.addEventListener("scroll", fitPanel);
+    return () => {
+      window.removeEventListener("resize", fitPanel);
+      window.removeEventListener("scroll", fitPanel, true);
+      window.visualViewport?.removeEventListener("resize", fitPanel);
+      window.visualViewport?.removeEventListener("scroll", fitPanel);
+    };
+  }, [mode, open]);
 
   const loadSummary = useCallback(async () => {
     try {
@@ -108,8 +127,8 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
   }, [mode]);
 
   const load = useCallback(
-    async (nextPage = page, nextStatus = status) => {
-      setState("loading");
+    async (nextPage = page, nextStatus = status, quiet = false) => {
+      if (!quiet) setState("loading");
       try {
         const [items, prefs] = await Promise.all([
           requestJSON<Page>(
@@ -142,69 +161,10 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
           setConnected(true);
         });
 
-        es.addEventListener("summary", (event) => {
-          try {
-            const payload = JSON.parse(event.data);
-            if (typeof payload.unread_count === "number") {
-              setPageData((current) =>
-                current
-                  ? { ...current, unread_count: payload.unread_count }
-                  : { data: [], page: 1, page_size: 10, total: 0, total_pages: 0, unread_count: payload.unread_count }
-              );
-            }
-          } catch {}
-        });
-
-        es.addEventListener("editorial", (event) => {
-          try {
-            const data = JSON.parse(event.data);
-
-            // Add real-time toast alert
-            const toastId = "toast-" + Date.now();
-            setToasts((prev) => [
-              ...prev,
-              {
-                id: toastId,
-                title: data.title || "Konten Editorial",
-                body:
-                  data.reviewer_notes ||
-                  `Status konten diperbarui menjadi ${data.action_label || data.action}.`,
-                module_label: data.module_label,
-                action_label: data.action_label,
-                action: data.action,
-                deep_link: data.deep_link || "/dashboard/review-queue",
-              },
-            ]);
-
-            // Auto dismiss toast after 6 seconds
-            setTimeout(() => {
-              setToasts((prev) => prev.filter((t) => t.id !== toastId));
-            }, 6000);
-
-            // Synthesize notification item into live list
-            const newItem: NotificationItem = {
-              id: (data.id || "edit") + "-" + Date.now(),
-              event_type: "content.workflow",
-              title: `[${data.action_label || "Pembaruan"}] ${data.title}`,
-              body:
-                data.reviewer_notes ||
-                `Perubahan status pada modul ${data.module_label || "Editorial"}.`,
-              deep_link: data.deep_link || "/dashboard/review-queue",
-              priority: data.action === "approved" ? "normal" : "high",
-              created_at: data.timestamp || new Date().toISOString(),
-            };
-
-            setPageData((current) => {
-              if (!current) return current;
-              return {
-                ...current,
-                unread_count: current.unread_count + 1,
-                data: [newItem, ...current.data.slice(0, current.page_size - 1)],
-                total: current.total + 1,
-              };
-            });
-            setState("ready");
-          } catch {}
+        // SSE only invalidates; account-scoped durable inbox owns IDs and content.
+        es.addEventListener("invalidation", () => {
+          void loadSummary();
+          if (open) void load(page,status,true);
         });
 
         es.onerror = () => {
@@ -226,12 +186,14 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (es) es.close();
     };
-  }, []);
+  }, [load, loadSummary, open, page, status]);
 
-  // Quiet fallback poll every 5 minutes (plus visibility change)
+  // Account-scoped refresh recovers durable events across API instances.
   useEffect(() => {
     const initial = window.setTimeout(() => void loadSummary(), 0);
-    const timer = window.setInterval(() => void loadSummary(), 300000);
+    const refreshAccount = () => { if(document.visibilityState !== "visible") return; void loadSummary(); if(open) void load(page,status,true); };
+    const timer = window.setInterval(refreshAccount, 15000);
+    window.addEventListener("notifications:refresh", refreshAccount);
     const visible = () => {
       if (document.visibilityState === "visible") void loadSummary();
     };
@@ -239,9 +201,10 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
     return () => {
       window.clearTimeout(initial);
       window.clearInterval(timer);
+      window.removeEventListener("notifications:refresh", refreshAccount);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [loadSummary]);
+  }, [loadSummary, load, open, page, status]);
 
   useEffect(() => {
     if (!open) return;
@@ -360,7 +323,7 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
           <div className="admin-empty">
             <AdminIcon name="bell" className="mx-auto mb-3 h-7 w-7 text-slate-400" />
             <p className="font-bold text-slate-800 dark:text-slate-200">Belum ada notifikasi.</p>
-            <p className="mt-1 text-xs text-slate-500">Pembaruan yang relevan akan muncul di sini secara real-time.</p>
+            <p className="mt-1 text-xs text-slate-500">Aktivitas akun dan keputusan perubahan akan diperbarui otomatis.</p>
           </div>
         )}
         {state === "unauthorized" && (
@@ -463,7 +426,7 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
       )}
 
       {mode === "bell" && (
-        <div className="border-t border-slate-200 dark:border-slate-800 p-3">
+        <div className="notification-footer border-t border-slate-200 dark:border-slate-800 p-3">
           <Link
             href="/dashboard/notifications"
             className="admin-button-secondary w-full text-center"
@@ -475,76 +438,6 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
       )}
     </>
   );
-
-  const toastOverlay =
-    toasts.length > 0 ? (
-      <div className="cuba-toast-container" aria-live="assertive">
-        {toasts.map((toast) => (
-          <div key={toast.id} className="cuba-toast" role="alert">
-            <div className="flex items-start gap-3">
-              <span
-                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                  toast.action === "approved"
-                    ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : toast.action === "draft"
-                      ? "bg-yellow-50 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-300"
-                      : "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300"
-                }`}
-              >
-                <AdminIcon
-                  name={
-                    toast.action === "approved"
-                      ? "check"
-                      : toast.action === "draft"
-                        ? "x"
-                        : "announcement"
-                  }
-                  className="h-4 w-4"
-                />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  {toast.module_label && (
-                    <span className="cuba-badge cuba-badge-neutral !py-0 !text-[10px]">
-                      {toast.module_label}
-                    </span>
-                  )}
-                  <span className="text-[10px] font-bold text-slate-400">Baru saja</span>
-                </div>
-                <p className="mt-1 text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
-                  {toast.title}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                  {toast.body}
-                </p>
-                <div className="mt-2.5 flex items-center gap-2">
-                  {toast.deep_link && (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 rounded-md bg-sky-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-sky-700"
-                      onClick={() => {
-                        router.push(safeAdminLink(toast.deep_link!));
-                        setToasts((prev) => prev.filter((t) => t.id !== toast.id));
-                      }}
-                    >
-                      <span>Buka</span>
-                      <span aria-hidden="true">&rarr;</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="rounded-md px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
-                    onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-                  >
-                    Tutup
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    ) : null;
 
   if (mode === "page") {
     return (
@@ -558,7 +451,6 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
           </h1>
           {content}
         </section>
-        {toastOverlay}
       </>
     );
   }
@@ -584,6 +476,7 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
         </button>
         {open && (
           <div
+            ref={panel}
             id="admin-notification-panel"
             className="notification-popover"
             role="dialog"
@@ -593,7 +486,6 @@ export function AdminNotificationCenter({ mode = "bell" }: { mode?: "bell" | "pa
           </div>
         )}
       </div>
-      {toastOverlay}
     </>
   );
 }

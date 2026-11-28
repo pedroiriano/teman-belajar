@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { PortalIcon } from "@/components/portal-icon";
 
 export type TechwindHeroSlide = {
+  id?: string;
   image: string;
   title: string;
   description: string;
@@ -40,7 +41,8 @@ export function TechwindHeroSlider({ slides }: { slides: TechwindHeroSlide[] }) 
   if (!count) return null;
   const previous = () => setActiveIndex((current) => (current - 1 + count) % count);
   const next = () => setActiveIndex((current) => (current + 1) % count);
-  const slide = slides[activeIndex];
+  const currentIndex = activeIndex % count;
+  const slide = slides[currentIndex];
   const alignment = slide.align === "center" ? "is-center" : slide.align === "right" ? "is-right" : "is-left";
 
   return (
@@ -65,22 +67,24 @@ export function TechwindHeroSlider({ slides }: { slides: TechwindHeroSlide[] }) 
     >
       <div className="techwind-hero-slides" aria-live="off">
         {slides.map((item, index) => (
-          <div key={item.image} className={`techwind-hero-image ${index === activeIndex ? "is-active" : ""}`} aria-hidden={index !== activeIndex}>
+          <div key={`${item.id || item.title}:${item.image}`} className={`techwind-hero-image ${index === currentIndex ? "is-active" : ""}`} aria-hidden={index !== currentIndex}>
             <img src={item.image} alt="" fetchPriority={index === 0 ? "high" : "auto"} onError={(event) => { event.currentTarget.hidden = true; }} />
           </div>
         ))}
         <div className={`techwind-hero-overlay ${alignment}`} aria-hidden="true" />
         <div className="portal-container relative z-20 flex h-full items-center">
-          <div className={`techwind-hero-content ${alignment}`} key={activeIndex}>
+          <div className={`techwind-hero-content ${alignment}`} key={slide.id || slide.title}>
             <h1>{slide.title}</h1>
             <p>{slide.description}</p>
             <Link href={slide.ctaHref} className="portal-button-primary mt-8">{slide.ctaLabel}</Link>
           </div>
         </div>
       </div>
-      <button type="button" className="techwind-hero-arrow is-previous" onClick={previous} aria-label="Slide sebelumnya"><span><PortalIcon name="chevron-left" /></span></button>
-      <button type="button" className="techwind-hero-arrow is-next" onClick={next} aria-label="Slide berikutnya"><span><PortalIcon name="chevron-right" /></span></button>
-      <p className="sr-only" aria-live="polite">Slide {activeIndex + 1} dari {count}: {slide.title}</p>
+      {count > 1 ? <>
+        <button type="button" className="techwind-hero-arrow is-previous" onClick={previous} aria-label="Slide sebelumnya"><span><PortalIcon name="chevron-left" /></span></button>
+        <button type="button" className="techwind-hero-arrow is-next" onClick={next} aria-label="Slide berikutnya"><span><PortalIcon name="chevron-right" /></span></button>
+      </> : null}
+      <p className="sr-only" aria-live="polite">Slide {currentIndex + 1} dari {count}: {slide.title}</p>
     </section>
   );
 }

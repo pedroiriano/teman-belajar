@@ -1,3 +1,5 @@
+import { AccountSecurityActions } from "@/components/account-security-actions";
+import { PagedCards } from "@/components/techwind/paged-cards";
 import type { Metadata } from "next";
 import { getServerSession } from "next-auth/next";
 import { redirect } from "next/navigation";
@@ -50,6 +52,7 @@ export default async function LearnerProfilePage({
     redirect("/api/auth/signin?callbackUrl=/profile");
   }
 
+  const features = await fetch(`${process.env.PORTAL_API_INTERNAL_URL||"http://api:8080"}/api/v1/account/security-features`,{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(response=>response.ok?response.json():null).catch(()=>null);
   const raw = await searchParams;
   const activeTab = raw.tab || "active-learning";
 
@@ -184,7 +187,7 @@ export default async function LearnerProfilePage({
 
         {/* Tab Navigation */}
         <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3 overflow-x-auto">
-          <Link
+          <Link aria-current={activeTab === "active-learning" ? "page" : undefined}
             href="/profile?tab=active-learning"
             scroll={false}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
@@ -196,7 +199,7 @@ export default async function LearnerProfilePage({
             <PortalIcon name="book" className="h-4 w-4" />
             <span>Kursus Sedang Berjalan ({inProgressCourses.length})</span>
           </Link>
-          <Link
+          <Link aria-current={activeTab === "completed" ? "page" : undefined}
             href="/profile?tab=completed"
             scroll={false}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
@@ -210,7 +213,7 @@ export default async function LearnerProfilePage({
             </svg>
             <span>Riwayat & Kelulusan ({completedCourses.length})</span>
           </Link>
-          <Link
+          <Link aria-current={activeTab === "portfolio" ? "page" : undefined}
             href="/profile?tab=portfolio"
             scroll={false}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
@@ -222,7 +225,7 @@ export default async function LearnerProfilePage({
             <PortalIcon name="document" className="h-4 w-4" />
             <span>Portofolio & Transkrip</span>
           </Link>
-          <Link
+          <Link aria-current={activeTab === "account" ? "page" : undefined}
             href="/profile?tab=account"
             scroll={false}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
@@ -240,7 +243,7 @@ export default async function LearnerProfilePage({
         {activeTab === "active-learning" && (
           <div className="space-y-4">
             {inProgressCourses.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <PagedCards className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {inProgressCourses.map((course) => {
                   const progressPct = Math.round(course.progress ?? 0);
                   return (
@@ -284,7 +287,7 @@ export default async function LearnerProfilePage({
                     </div>
                   );
                 })}
-              </div>
+              </PagedCards>
             ) : (
               <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-12 text-center">
                 <PortalIcon name="book" className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-700 mb-3" />
@@ -312,7 +315,7 @@ export default async function LearnerProfilePage({
         {activeTab === "completed" && (
           <div className="space-y-4">
             {completedCourses.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <PagedCards className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {completedCourses.map((course) => (
                   <div
                     key={course.id}
@@ -336,7 +339,7 @@ export default async function LearnerProfilePage({
                     </div>
                   </div>
                 ))}
-              </div>
+              </PagedCards>
             ) : (
               <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-12 text-center">
                 <PortalIcon name="star" className="mx-auto h-12 w-12 text-slate-300 dark:text-slate-700 mb-3" />
@@ -386,19 +389,19 @@ export default async function LearnerProfilePage({
                 </span>
                 <div className="mt-2 flex items-baseline gap-2">
                   <span className="text-3xl font-black text-slate-900 dark:text-white">
-                    {transcript?.summary.total_learning_hours ?? 0}
+                    {transcript?.summary.learning_hours_available ? transcript.summary.total_learning_hours : "Belum tersedia"}
                   </span>
-                  <span className="text-xs font-semibold text-slate-500">Jam Terdata</span>
+                  {transcript?.summary.learning_hours_available && <span className="text-xs font-semibold text-slate-500">Jam Terdata</span>}
                 </div>
               </div>
 
               <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-5 shadow-sm">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Rata-rata Skor Kelulusan
+                  Rata-rata Nilai Akhir
                 </span>
                 <div className="mt-2 flex items-baseline gap-2">
                   <span className="text-3xl font-black text-slate-900 dark:text-white">
-                    {transcript?.summary.average_score && transcript.summary.average_score > 0
+                    {transcript?.summary.average_score_available
                       ? transcript.summary.average_score.toFixed(1)
                       : "-"}
                   </span>
@@ -427,7 +430,7 @@ export default async function LearnerProfilePage({
               </h4>
 
               {transcript && transcript.courses.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <PagedCards className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {transcript.courses.map((item) => (
                     <div
                       key={item.course_id}
@@ -484,7 +487,7 @@ export default async function LearnerProfilePage({
                       </div>
                     </div>
                   ))}
-                </div>
+                </PagedCards>
               ) : (
                 <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-slate-900 p-8 text-center text-slate-400 text-xs">
                   Belum ada riwayat kompetensi atau sertifikat yang tercatat.
@@ -524,6 +527,8 @@ export default async function LearnerProfilePage({
                 <span className="font-semibold text-slate-800 dark:text-slate-200 text-sm">Moodle Learning Gateway</span>
               </div>
             </div>
+
+            <AccountSecurityActions features={features} consoleUrl={`${(process.env.KEYCLOAK_ISSUER || "http://keycloak.teman-belajar.localhost:8181/realms/teman-belajar").replace(/\/$/,"")}/account/`} />
 
             <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
               <Link

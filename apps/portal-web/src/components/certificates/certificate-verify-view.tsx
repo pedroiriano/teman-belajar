@@ -9,8 +9,6 @@ interface CertificateVerifyViewProps {
   initialResult?: CertificateVerificationResult | null;
 }
 
-const SAMPLE_CODES = ["TB-2026-X8K9L", "TB-TEST-1234"];
-
 export function CertificateVerifyView({
   initialCode = "",
   initialResult = null,
@@ -49,6 +47,7 @@ export function CertificateVerifyView({
     } catch {
       setResult({
         valid: false,
+        unavailable: true,
         message: "Gagal terhubung ke layanan verifikasi. Silakan coba sesaat lagi.",
       });
     } finally {
@@ -137,9 +136,9 @@ export function CertificateVerifyView({
                   setCode(e.target.value);
                   if (validationError) setValidationError(null);
                 }}
-                placeholder="Contoh: TB-2026-X8K9L"
+                placeholder="Kode pada sertifikat Moodle"
                 maxLength={64}
-                className="w-full pl-10 pr-20 py-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder:text-slate-400 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
+                className="w-full pl-10 pr-20 py-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/60 text-slate-900 dark:text-white placeholder:text-slate-400 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
               />
               <button
                 type="button"
@@ -176,23 +175,7 @@ export function CertificateVerifyView({
             </p>
           )}
 
-          <div className="pt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span className="font-medium">Coba kode contoh:</span>
-            {SAMPLE_CODES.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => {
-                  setCode(sample);
-                  setValidationError(null);
-                  handleVerify(sample);
-                }}
-                className="font-mono bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-md transition-colors text-[11px]"
-              >
-                {sample}
-              </button>
-            ))}
-          </div>
+          <p className="portal-copy text-xs">Gunakan kode pada PDF resmi Moodle. Sertifikat privat hanya dapat diverifikasi sesuai izin penerbit.</p>
         </form>
       </div>
 
@@ -327,7 +310,7 @@ export function CertificateVerifyView({
             </div>
             <div className="space-y-2 flex-1">
               <h3 className="font-bold text-lg text-slate-900 dark:text-white">
-                Sertifikat Tidak Ditemukan
+                {result.unavailable ? "Verifikasi Belum Tersedia" : "Sertifikat Tidak Dapat Diverifikasi"}
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                 {result.message || "Sertifikat dengan kode tersebut tidak ditemukan atau tidak valid."}
@@ -337,7 +320,7 @@ export function CertificateVerifyView({
                   Tips verifikasi:
                 </p>
                 <ul className="list-disc list-inside space-y-1">
-                  <li>Pastikan penulisan kode huruf besar dan tanda hubung sudah benar (contoh: <code className="font-mono text-primary">TB-2026-X8K9L</code>).</li>
+                  <li>Salin kode persis dari sertifikat, termasuk huruf besar dan kecil.</li>
                   <li>Jika Anda memindai QR code dari dokumen fisik, pastikan seluruh tautan mengarah ke domain resmi Teman Belajar.</li>
                 </ul>
               </div>

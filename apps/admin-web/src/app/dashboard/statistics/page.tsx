@@ -1,3 +1,8 @@
+import { DashboardInventory } from "@/components/dashboard/dashboard-inventory";
+import { getDashboardSummaryAction } from "@/app/actions/dashboard";
+import { getReviewQueueItemsAction } from "@/app/actions/review-queue";
+import { summarizeEditorialSLA } from "@/lib/editorial-sla";
+import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { getServerAccessToken } from "@/lib/server-auth";
 import { StatisticsFilter } from "@/components/statistics-filter";
@@ -19,7 +24,7 @@ const API_BASE = process.env.PORTAL_API_INTERNAL_URL || "http://api:8080";
 async function fetchStats(token: string, days: string) {
   const res = await fetch(`${API_BASE}/api/v1/admin/analytics/statistics?days=${days}`, {
     headers: { Authorization: `Bearer ${token}` },
-    cache: "no-store",
+    cache: "no-store", signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) return null;
   return (await res.json()) as StatisticsResponse;
@@ -73,8 +78,16 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
   if (!token) return <div className="admin-page">Sesi tidak memiliki akses statistik.</div>;
 
   const days = typeof params.days === "string" && ["1", "7", "30", "90", "180", "365"].includes(params.days) ? params.days : "30";
-  const data = await fetchStats(token, days);
+  const [data, inventory, reviewQueueRes] = await Promise.all([
+    fetchStats(token, days).catch(() => null),
+    getDashboardSummaryAction(),
+    getReviewQueueItemsAction().catch(() => ({ success: false as const, data: [] })),
+  ]);
   if (!data) return <div className="admin-page"><div className="admin-card p-8 text-center text-rose-600">Statistik tidak dapat dimuat. Periksa API dan status sumber data.</div></div>;
+
+  const editorialSLA = summarizeEditorialSLA(
+    reviewQueueRes.success && reviewQueueRes.data ? reviewQueueRes.data : []
+  );
 
   const totalPageViews = data.page_views?.reduce((sum, row) => sum + row.views, 0) || 0;
   const totalSearches = data.search?.reduce((sum, row) => sum + row.total_searches, 0) || 0;
@@ -89,6 +102,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
   const content = [...(data.content || [])].sort((a, b) => b.views - a.views);
   const nav = [
     ["ringkasan", "Ringkasan"],
+    ["sla-editorial", "SLA Editorial (48j)"],
     ["tren", "Grafik Tren & Heatmap"],
     ["engagement", "Engagement Publik"],
     ["traffic", "Pengunjung & Halaman"],
@@ -101,6 +115,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
 
   return (
     <div className="admin-page space-y-10">
+      {inventory.success ? <DashboardInventory summary={inventory.data} /> : <p role="alert" className="admin-card p-4">Inventaris konten belum dapat dimuat: {inventory.error}</p>}
       {/* Official Executive Print Header (Only visible on @media print) */}
       <div className="cuba-print-header hidden border-b border-slate-300 pb-4 print:block">
         <p className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-700">
@@ -157,6 +172,49 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
           <StatCard label="Pengunjung Unik" value={visitors} note="Distinct visitor Portal; presisi dibatasi retensi 30 hari." />
           <StatCard label="Pembelajar Aktif" value={periodLearner ? number(periodLearner.active_learners) : "Tidak tersedia"} note="Distinct genuine learner dari Moodle untuk seluruh periode." />
           <StatCard label="Tingkat Penyelesaian" value={periodLearner ? percent(periodLearner.completion_rate) : "Tidak tersedia"} note="Completed eligible enrolments dibagi cohort eligible yang sama." />
+        </div>
+      </Section>
+
+      {/* 1B. Kepatuhan SLA Editorial (Target 2x24 Jam) */}
+      <Section
+        id="sla-editorial"
+        title="SLA Peninjauan Editorial (Target 2×24 Jam)"
+        description="Pemantauan batas waktu peninjauan 48 jam pada seluruh antrean konten yang berstatus Menunggu Peninjauan."
+      >
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Kepatuhan SLA 48 Jam"
+            value={percent(editorialSLA.compliancePercent)}
+            note={`${editorialSLA.activeCount} item aktif ditinjau · rata-rata tunggu ${editorialSLA.avgWaitHours} jam.`}
+          />
+          <StatCard
+            label="Tepat Waktu (≤36 Jam)"
+            value={number(editorialSLA.onTrackCount)}
+            note="Berada dalam batas aman standar layanan editorial."
+          />
+          <StatCard
+            label="Mendekati Batas (36–48 Jam)"
+            value={number(editorialSLA.atRiskCount)}
+            note="Perlu prioritas peninjauan sebelum melewati tenggat 48 jam."
+          />
+          <StatCard
+            label="Melewati SLA (>48 Jam)"
+            value={number(editorialSLA.breachedCount)}
+            note="Membutuhkan eskalasi peninjau atau Portal Administrator."
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200/80 bg-sky-50/40 px-4 py-3 text-xs dark:border-sky-900/50 dark:bg-sky-950/20">
+          <span className="font-semibold text-slate-700 dark:text-slate-200">
+            Ingin menindaklanjuti antrean peninjauan atau memeriksa SLA integrasi Moodle &amp; Keycloak?
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/dashboard/review-queue" className="admin-button-secondary !py-1.5 !px-3 text-xs font-bold">
+              Buka Antrean Peninjauan →
+            </Link>
+            <Link href="/dashboard/integration-health" className="admin-button-secondary !py-1.5 !px-3 text-xs font-bold">
+              SLA Kesehatan Integrasi →
+            </Link>
+          </div>
         </div>
       </Section>
 

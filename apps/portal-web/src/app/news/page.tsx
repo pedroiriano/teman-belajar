@@ -9,7 +9,7 @@ async function getNews(page: number): Promise<NewsResult> {
   const apiBase = process.env.PORTAL_API_INTERNAL_URL;
   if (!apiBase) return { data: [], error: true };
   try {
-    const res = await fetch(`${apiBase}/api/v1/news?page=${page}&page_size=9`, { next: { revalidate: 60 } });
+    const res = await fetch(`${apiBase}/api/v1/news?page=${page}&page_size=9`, { cache: "no-store" });
     if (!res.ok) return { data: [], error: true };
     const payload = await res.json();
     return { ...payload, data: Array.isArray(payload.data) ? payload.data : [] };

@@ -13,6 +13,20 @@ import { authOptions } from "@/lib/auth";
 import type { RatingSummary } from "@/lib/engagement/types";
 import { absolutePublicUrl, metadataFromSEO, type PublicSEO } from "@/lib/discovery/types";
 
+type KnowledgePassport = {
+  knowledge_kind: "explicit" | "tacit";
+  spbe_domain: string;
+  owner_opd_code?: string;
+  owner_opd_name: string;
+  kip_classification: "public" | "internal" | "restricted";
+  validity_status: "active" | "review_due" | "superseded";
+  review_cycle_months: number;
+  review_due_at?: string | null;
+  tldr_summary?: string;
+  tldr_points?: string[];
+  last_verified_at?: string | null;
+};
+
 type KnowledgeArticle = {
   id: string;
   slug: string;
@@ -24,6 +38,7 @@ type KnowledgeArticle = {
   related?: Array<{ id: string; slug: string; title: string; summary?: string }>;
   hierarchy?: { node_id: string; breadcrumbs: Array<{ id: string; slug: string; title: string; type: string }> };
   seo?: PublicSEO;
+  passport?: KnowledgePassport;
 };
 
 async function getKnowledgeBySlug(slug: string): Promise<KnowledgeArticle | null> {
@@ -32,7 +47,7 @@ async function getKnowledgeBySlug(slug: string): Promise<KnowledgeArticle | null
   if (!API_BASE) throw new Error("Missing PORTAL_API_INTERNAL_URL");
 
   const res = await fetch(`${API_BASE}/api/v1/knowledge/${encodeURIComponent(slug)}`, {
-    next: { revalidate: 60 }, redirect: "manual"
+    cache: "no-store", signal: AbortSignal.timeout(8_000), redirect: "manual"
   });
   if (res.status === 301 || res.status === 308) { const location = res.headers.get("location"); if (location?.startsWith("/knowledge/")) permanentRedirect(location); }
   if (!res.ok) {
@@ -58,7 +73,7 @@ async function getKnowledgeTree(): Promise<PublicKnowledgeTreeResponse | null> {
   const apiBase = process.env.PORTAL_API_INTERNAL_URL;
   if (!apiBase) return null;
   try {
-    const response = await fetch(`${apiBase}/api/v1/knowledge/tree`, { next: { revalidate: 60 } });
+    const response = await fetch(`${apiBase}/api/v1/knowledge/tree`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     return response.ok ? response.json() : null;
   } catch { return null; }
 }
@@ -102,7 +117,7 @@ export default async function KnowledgeDetailPage({ params }: { params: Promise<
 
       <div className="portal-container relative -mt-10 pb-4">
         <KnowledgeTree nodes={tree} activeNodeId={article.hierarchy?.node_id} mobile />
-        <div className="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)_16rem] lg:items-start">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)_17rem] lg:items-start">
           <KnowledgeTree nodes={tree} activeNodeId={article.hierarchy?.node_id} />
           <main>
             <KnowledgeEngagement targetId={article.id} authenticated={Boolean(session)} initialSummary={ratingSummary} />
@@ -123,10 +138,33 @@ export default async function KnowledgeDetailPage({ params }: { params: Promise<
                 </ol>
               </details>
             ) : null}
-            <div className="portal-card p-6 sm:p-10 lg:p-12">
+            <div id="isi-artikel" className="portal-card p-6 sm:p-10 lg:p-12">
               <Link href="/knowledge" className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:text-primary-700 transition-colors">
                 <span aria-hidden="true">←</span>Kembali ke Pusat Pengetahuan
               </Link>
+              {(article.passport?.tldr_summary || (article.passport?.tldr_points && article.passport.tldr_points.length > 0)) ? (
+                <section aria-labelledby="tldr-heading" className="mt-6 rounded-2xl border border-primary/20 bg-primary/5 p-5 dark:border-primary/30 dark:bg-primary/10">
+                  <p className="portal-eyebrow">Kartu Ringkas 30 Detik</p>
+                  <h2 id="tldr-heading" className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                    Inti Panduan
+                  </h2>
+                  {article.passport.tldr_summary ? (
+                    <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">
+                      {article.passport.tldr_summary}
+                    </p>
+                  ) : null}
+                  {article.passport.tldr_points && article.passport.tldr_points.length > 0 ? (
+                    <ul className="mt-3 space-y-2 text-sm text-slate-700 dark:text-slate-200">
+                      {article.passport.tldr_points.map((point, index) => (
+                        <li key={index} className="flex items-start gap-2.5">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </section>
+              ) : null}
               <div className="mt-8 border-t border-slate-200 dark:border-slate-800 pt-8">
                 <MarkdownRenderer content={article.body} />
               </div>
@@ -148,43 +186,74 @@ export default async function KnowledgeDetailPage({ params }: { params: Promise<
               )}
             </div>
           </main>
-          <aside className="space-y-5 sticky top-24 hidden max-h-[calc(100vh-7rem)] overflow-y-auto lg:block" aria-label="Informasi dan daftar isi artikel">
-            <div className="portal-card p-5">
-              <p className="portal-eyebrow">Informasi Artikel</p>
-              <ul className="mt-4 space-y-3 text-xs">
-                <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
-                  <PortalIcon name="book" className="h-4 w-4 text-primary shrink-0" />
-                  <span>Estimasi: <strong className="text-slate-900 dark:text-white">{readingTime} menit baca</strong></span>
-                </li>
-                <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
-                  <PortalIcon name="shield" className="h-4 w-4 text-primary shrink-0" />
-                  <span>Status: <strong className="text-slate-900 dark:text-white">Terverifikasi</strong></span>
-                </li>
-                {article.hierarchy?.breadcrumbs?.length ? (
-                  <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
-                    <PortalIcon name="book" className="h-4 w-4 text-primary shrink-0" />
-                    <span className="truncate">Topik: <strong className="text-slate-900 dark:text-white">{article.hierarchy.breadcrumbs[article.hierarchy.breadcrumbs.length - 1].title}</strong></span>
-                  </li>
-                ) : null}
-              </ul>
-            </div>
-
-            <div className="portal-card p-5">
-              <p className="portal-eyebrow">Dalam artikel</p>
-              <h2 className="mt-1 font-bold text-slate-900 dark:text-white">Daftar isi</h2>
-              {headings.length ? (
-                <ol className="mt-4 space-y-2.5 text-sm">
-                  {headings.map((heading) => (
-                    <li key={heading.id} className={heading.level === 3 ? "pl-3 text-xs" : ""}>
-                      <a href={`#${heading.id}`} className="text-slate-600 dark:text-slate-400 transition hover:text-primary dark:hover:text-primary">
-                        {heading.text}
+          <aside className="hidden lg:block lg:self-stretch" aria-label="Informasi dan daftar isi artikel">
+            <div className="sticky top-24 space-y-5 max-h-[calc(100vh-7rem)] overflow-y-auto">
+              <div className="portal-card p-5">
+                <p className="portal-eyebrow">Dalam artikel</p>
+                <h2 className="mt-1 font-bold text-slate-900 dark:text-white">Daftar isi</h2>
+                {headings.length ? (
+                  <ol className="mt-4 space-y-2.5 text-sm">
+                    {headings.map((heading) => (
+                      <li key={heading.id} className={heading.level === 3 ? "pl-3 text-xs" : ""}>
+                        <a href={`#${heading.id}`} className="text-slate-600 dark:text-slate-400 transition hover:text-primary dark:hover:text-primary">
+                          {heading.text}
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <ol className="mt-4 space-y-2.5 text-sm">
+                    <li>
+                      <a href="#isi-artikel" className="text-slate-600 dark:text-slate-400 transition hover:text-primary dark:hover:text-primary">
+                        Isi utama artikel
                       </a>
                     </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">Artikel ini belum memiliki subjudul.</p>
-              )}
+                  </ol>
+                )}
+              </div>
+
+              <div className="portal-card p-5">
+                <p className="portal-eyebrow">Paspor Pengetahuan</p>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Standar PerBRIN 2/2024 &amp; UU KIP</p>
+                <ul className="mt-4 space-y-3 text-xs">
+                  <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
+                    <PortalIcon name="book" className="h-4 w-4 text-primary shrink-0" />
+                    <span>Estimasi: <strong className="text-slate-900 dark:text-white">{readingTime} menit baca</strong></span>
+                  </li>
+                  <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
+                    <PortalIcon name="shield" className="h-4 w-4 text-primary shrink-0" />
+                    <span>Jenis: <strong className="text-slate-900 dark:text-white">{article.passport?.knowledge_kind === "tacit" ? "Tacit (Praktik Baik)" : "Eksplisit (Panduan/SOP)"}</strong></span>
+                  </li>
+                  <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
+                    <PortalIcon name="shield" className="h-4 w-4 text-primary shrink-0" />
+                    <span>Klasifikasi: <strong className="text-slate-900 dark:text-white">{article.passport?.kip_classification === "internal" ? "Internal Instansi" : article.passport?.kip_classification === "restricted" ? "Terbatas (UU KIP)" : "Informasi Publik"}</strong></span>
+                  </li>
+                  {article.passport?.spbe_domain ? (
+                    <li className="flex items-start gap-2.5 text-slate-600 dark:text-slate-400">
+                      <PortalIcon name="book" className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      <span>Domain SPBE: <strong className="text-slate-900 dark:text-white">{article.passport.spbe_domain}</strong></span>
+                    </li>
+                  ) : null}
+                  {article.passport?.owner_opd_name ? (
+                    <li className="flex items-start gap-2.5 text-slate-600 dark:text-slate-400">
+                      <PortalIcon name="book" className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      <span>Walidata: <strong className="text-slate-900 dark:text-white">{article.passport.owner_opd_name}{article.passport.owner_opd_code ? ` (${article.passport.owner_opd_code})` : ""}</strong></span>
+                    </li>
+                  ) : null}
+                  {article.passport?.review_due_at ? (
+                    <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
+                      <PortalIcon name="calendar" className="h-4 w-4 text-primary shrink-0" />
+                      <span>Tinjau ulang: <strong className="text-slate-900 dark:text-white">{formatDate(article.passport.review_due_at)}</strong></span>
+                    </li>
+                  ) : null}
+                  {article.hierarchy?.breadcrumbs?.length ? (
+                    <li className="flex items-center gap-2.5 text-slate-600 dark:text-slate-400">
+                      <PortalIcon name="book" className="h-4 w-4 text-primary shrink-0" />
+                      <span className="truncate">Topik: <strong className="text-slate-900 dark:text-white">{article.hierarchy.breadcrumbs[article.hierarchy.breadcrumbs.length - 1].title}</strong></span>
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
             </div>
           </aside>
         </div>

@@ -13,6 +13,8 @@ import {
 } from "@/app/actions/banners";
 import { AdminDataTable, type ColumnHeader } from "@/components/admin-data-table";
 import { AdminIcon } from "@/components/admin-icon";
+import { CubaSelect2 } from "@/components/cuba-select2";
+import { useCubaToast } from "@/components/cuba-toast";
 import MediaPicker from "@/components/media/MediaPicker";
 
 const emptySubscribe = () => () => {};
@@ -31,6 +33,7 @@ function getAdminImageUrl(url: string): string {
 }
 
 export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspaceProps) {
+  const toast = useCubaToast();
   const [banners, setBanners] = useState<HeroBanner[]>(initialBanners);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -62,6 +65,11 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
   const [generalSuccess, setGeneralSuccess] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [sourceBanners, setSourceBanners] = useState(initialBanners);
+  if (sourceBanners !== initialBanners && !isPending && !isModalOpen && !isDeleteModalOpen) {
+    setSourceBanners(initialBanners);
+    setBanners(initialBanners);
+  }
 
   // Escape key & body/html scroll lock for modals
   useEffect(() => {
@@ -124,6 +132,8 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
         comparison = a.title.localeCompare(b.title, "id");
       } else if (sortKey === "sort_order") {
         comparison = a.sort_order - b.sort_order;
+      } else if (sortKey === "cta_label" || sortKey === "align") {
+        comparison = (a[sortKey] || "").localeCompare(b[sortKey] || "", "id");
       } else if (sortKey === "status") {
         comparison = (a.is_active === b.is_active ? 0 : a.is_active ? -1 : 1);
       }
@@ -131,10 +141,11 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
     });
   }, [banners, statusFilter, searchQuery, sortKey, sortDirection]);
 
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredAndSorted.length / pageSize)));
   const pagedBanners = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (currentPage - 1) * pageSize;
     return filteredAndSorted.slice(start, start + pageSize);
-  }, [filteredAndSorted, page, pageSize]);
+  }, [filteredAndSorted, currentPage, pageSize]);
 
   // Open Create Modal
   const openCreateModal = () => {
@@ -213,21 +224,25 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
         const res = await updateAdminBannerAction(editingBanner.id, payload);
         if (!res.success || !res.data) {
           setFormError(res.error || "Gagal memperbarui banner.");
+          toast.error("Gagal Memperbarui Banner", res.error || "Terjadi kendala saat menyimpan perubahan banner.");
           return;
         }
         setBanners((prev) =>
           prev.map((b) => (b.id === editingBanner.id ? res.data! : b))
         );
         setGeneralSuccess(`Banner "${formData.title}" berhasil diperbarui.`);
+        toast.success("Banner Diperbarui", `Banner "${formData.title}" berhasil disimpan.`);
         setIsModalOpen(false);
       } else {
         const res = await createAdminBannerAction(formData);
         if (!res.success || !res.data) {
           setFormError(res.error || "Gagal menambahkan banner.");
+          toast.error("Gagal Menambahkan Banner", res.error || "Terjadi kendala saat menyimpan banner baru.");
           return;
         }
         setBanners((prev) => [res.data!, ...prev]);
         setGeneralSuccess(`Banner "${formData.title}" berhasil ditambahkan.`);
+        toast.success("Banner Ditambahkan", `Banner "${formData.title}" berhasil ditambahkan.`);
         setIsModalOpen(false);
       }
     });
@@ -239,7 +254,9 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
     setGeneralSuccess(null);
 
     if (!banner.is_active && activeBannersCount >= 3) {
-      setGeneralError("Maksimal 3 banner yang dapat aktif secara bersamaan. Nonaktifkan banner lain terlebih dahulu.");
+      const limitMsg = "Maksimal 3 banner yang dapat aktif secara bersamaan. Nonaktifkan banner lain terlebih dahulu.";
+      setGeneralError(limitMsg);
+      toast.warning("Batas Kuota Banner Aktif", limitMsg);
       return;
     }
 
@@ -247,16 +264,17 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
       const res = await toggleAdminBannerActiveAction(banner.id);
       if (!res.success || !res.data) {
         setGeneralError(res.error || "Gagal mengubah status aktif.");
+        toast.error("Gagal Mengubah Status", res.error || "Status banner tidak dapat diubah.");
         return;
       }
       setBanners((prev) =>
         prev.map((b) => (b.id === banner.id ? res.data! : b))
       );
+      const newStatusLabel = res.data.is_active ? "Aktif" : "Nonaktif";
       setGeneralSuccess(
-        `Status banner "${banner.title}" berhasil diubah menjadi ${
-          res.data.is_active ? "Aktif" : "Nonaktif"
-        }.`
+        `Status banner "${banner.title}" berhasil diubah menjadi ${newStatusLabel}.`
       );
+      toast.success("Status Banner Diubah", `Status banner "${banner.title}" kini ${newStatusLabel}.`);
     });
   };
 
@@ -276,24 +294,26 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
       const res = await deleteAdminBannerAction(bannerToDelete.id);
       if (!res.success) {
         setGeneralError(res.error || "Gagal menghapus banner.");
+        toast.error("Gagal Menghapus Banner", res.error || "Banner tidak dapat dihapus.");
         setIsDeleteModalOpen(false);
         return;
       }
       setBanners((prev) => prev.filter((b) => b.id !== bannerToDelete.id));
       setGeneralSuccess(`Banner "${bannerToDelete.title}" berhasil dihapus.`);
+      toast.success("Banner Dihapus", `Banner "${bannerToDelete.title}" berhasil dihapus.`);
       setIsDeleteModalOpen(false);
       setBannerToDelete(null);
     });
   };
 
   const tableHeaders: (string | ColumnHeader)[] = [
-    { label: "Pratinjau Gambar", width: "w-28", align: "center" },
+    { label: "Pratinjau Gambar", sortable: false, width: "w-28", align: "center" },
     { key: "title", label: "Judul & Deskripsi", sortable: true },
-    { label: "Call to Action", width: "w-44" },
-    { label: "Posisi", width: "w-24", align: "center" },
+    { key: "cta_label", label: "Call to Action", sortable: true, width: "w-44" },
+    { key: "align", label: "Posisi", sortable: true, width: "w-24", align: "center" },
     { key: "sort_order", label: "Urutan", sortable: true, width: "w-20", align: "center" },
     { key: "status", label: "Status Aktif", sortable: true, width: "w-32", align: "center" },
-    { label: "Aksi", width: "w-28", align: "center" },
+    { label: "Aksi", sortable: false, width: "w-28", align: "center" },
   ];
 
   return (
@@ -380,7 +400,7 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
         itemCount={filteredAndSorted.length}
         headers={tableHeaders}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(value) => { setSearchQuery(value); setPage(1); }}
         searchPlaceholder="Cari judul atau teks banner..."
         statusFilter={statusFilter}
         statusOptions={[
@@ -388,18 +408,19 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
           { value: "active", label: "Aktif" },
           { value: "inactive", label: "Nonaktif" },
         ]}
-        onStatusFilterChange={setStatusFilter}
+        onStatusFilterChange={(value) => { setStatusFilter(value); setPage(1); }}
         sortKey={sortKey}
         sortDirection={sortDirection}
         onSortChange={handleSortChange}
-        page={page}
+        page={currentPage}
         pageSize={pageSize}
         total={filteredAndSorted.length}
         onPageChange={setPage}
-        onPageSizeChange={setPageSize}
+        onPageSizeChange={(value) => { setPageSize(value); setPage(1); }}
         actions={
           <button
             type="button"
+            disabled={isPending}
             onClick={openCreateModal}
             className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-600 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
           >
@@ -482,6 +503,7 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
                     <button
                       type="button"
                       role="switch"
+                      aria-label={`${banner.is_active ? "Nonaktifkan" : "Aktifkan"} banner ${banner.title}`}
                       aria-checked={banner.is_active}
                       disabled={isPending}
                       onClick={() => handleToggleActive(banner)}
@@ -511,6 +533,7 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
                   <div className="flex items-center justify-center gap-2">
                     <button
                       type="button"
+                      disabled={isPending}
                       onClick={() => openEditModal(banner)}
                       className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-sky-400 transition"
                       title="Edit Banner"
@@ -519,6 +542,7 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
                     </button>
                     <button
                       type="button"
+                      disabled={isPending}
                       onClick={() => openDeleteModal(banner)}
                       className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition"
                       title="Hapus Banner"
@@ -718,15 +742,17 @@ export function CubaBannersWorkspace({ initialBanners }: CubaBannersWorkspacePro
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Posisi / Perataan Teks
                   </label>
-                  <select
+                  <CubaSelect2
+                    id="banner-align-select"
                     value={formData.align}
-                    onChange={(e) => setFormData({ ...formData, align: e.target.value as BannerAlign })}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-slate-900 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  >
-                    <option value="left">Rata Kiri (Left)</option>
-                    <option value="center">Rata Tengah (Center)</option>
-                    <option value="right">Rata Kanan (Right)</option>
-                  </select>
+                    onChange={(val) => setFormData({ ...formData, align: val as BannerAlign })}
+                    options={[
+                      { value: "left", label: "Rata Kiri (Left)" },
+                      { value: "center", label: "Rata Tengah (Center)" },
+                      { value: "right", label: "Rata Kanan (Right)" },
+                    ]}
+                    clearable={false}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">

@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminDataTable, type ColumnHeader } from "@/components/admin-data-table";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import type {
   ExecutiveReportData,
   LearnerReportItem,
@@ -747,21 +748,24 @@ export function CubaReportsWorkspace({ initialData }: CubaReportsWorkspaceProps)
         actions={
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 sr-only sm:not-sr-only">Rentang:</span>
-            <select
-              value={timeRange}
-              onChange={(e) => {
-                setTimeRange(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="admin-input !h-9 !w-auto !py-1 text-xs"
-              aria-label="Filter rentang waktu"
-            >
-              <option value="all">Semua Waktu</option>
-              <option value="7_days">7 Hari Terakhir</option>
-              <option value="30_days">30 Hari Terakhir</option>
-              <option value="90_days">90 Hari Terakhir</option>
-              <option value="1_year">1 Tahun Terakhir</option>
-            </select>
+            <div className="w-44 text-xs">
+              <CubaSelect2
+                id="report-time-range-filter"
+                value={timeRange}
+                onChange={(val) => {
+                  setTimeRange(val);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { value: "all", label: "Semua Waktu" },
+                  { value: "7_days", label: "7 Hari Terakhir" },
+                  { value: "30_days", label: "30 Hari Terakhir" },
+                  { value: "90_days", label: "90 Hari Terakhir" },
+                  { value: "1_year", label: "1 Tahun Terakhir" },
+                ]}
+                clearable={false}
+              />
+            </div>
             {(searchQuery || statusFilter !== "all" || timeRange !== "all") && (
               <button
                 type="button"

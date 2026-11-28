@@ -24,14 +24,14 @@ export function isAllowedMicrolearningVideoUrl(value?: string) {
 export async function listMicrolearning(query: string, format: string, page: number): Promise<MicrolearningList> {
   const base = apiBase(); if (!base) return { data: [], pagination: { page, page_size: 9, total: 0, total_pages: 0 }, error: true };
   const params = new URLSearchParams({ q: query.slice(0, 100), page: String(page), page_size: "9" }); if (format) params.set("format", format);
-  try { const response = await fetch(`${base}/api/v1/microlearning?${params}`, { next: { revalidate: 60 } }); if (!response.ok) throw new Error(); return response.json() as Promise<MicrolearningList>; }
+  try { const response = await fetch(`${base}/api/v1/microlearning?${params}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) }); if (!response.ok) throw new Error(); return response.json() as Promise<MicrolearningList>; }
   catch { return { data: [], pagination: { page, page_size: 9, total: 0, total_pages: 0 }, error: true }; }
 }
 
 export async function getMicrolearning(slug: string): Promise<MicrolearningItem | null> {
   if (!isMicrolearningSlug(slug)) return null;
   const base = apiBase(); if (!base) throw new Error("microlearning API unavailable");
-  const response = await fetch(`${base}/api/v1/microlearning/${encodeURIComponent(slug)}`, { next: { revalidate: 60 } });
+  const response = await fetch(`${base}/api/v1/microlearning/${encodeURIComponent(slug)}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
   if (response.status === 404) return null; if (!response.ok) throw new Error("microlearning detail unavailable"); return response.json() as Promise<MicrolearningItem>;
 }
 
@@ -40,11 +40,11 @@ export async function getMicrolearningLearnerState(itemId: string) {
   const headers = { Authorization: `Bearer ${token}` };
   try {
     const [progressResponse, bookmarksResponse] = await Promise.all([
-      fetch(`${base}/api/v1/me/microlearning/${itemId}/progress`, { headers, cache: "no-store" }),
-      fetch(`${base}/api/v1/me/bookmarks`, { headers, cache: "no-store" }),
+      fetch(`${base}/api/v1/me/microlearning/${itemId}/progress`, { headers, cache: "no-store",signal:AbortSignal.timeout(6000) }),
+      fetch(`${base}/api/v1/me/bookmarks`, { headers, cache: "no-store",signal:AbortSignal.timeout(6000) }),
     ]);
     const progress = progressResponse.ok ? await progressResponse.json() as MicrolearningProgress : null;
     const bookmarks = bookmarksResponse.ok ? await bookmarksResponse.json() as { data?: Array<{ target_type: string; target_id: string }> } : {};
-    return { authenticated: true, progress, bookmarked: Boolean(bookmarks.data?.some((item) => item.target_type === "microlearning" && item.target_id === itemId)) };
+    return { authenticated: progressResponse.status!==401&&bookmarksResponse.status!==401, progress, bookmarkAvailable:bookmarksResponse.ok, bookmarked: Boolean(bookmarks.data?.some((item) => item.target_type === "microlearning" && item.target_id === itemId)) };
   } catch { return { authenticated: true, progress: null, bookmarked: false }; }
 }

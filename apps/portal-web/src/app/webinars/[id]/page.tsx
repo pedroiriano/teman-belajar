@@ -70,8 +70,8 @@ export default async function WebinarDetailPage({
   const session = await getServerSession(authOptions);
   const isLoggedIn = Boolean(session);
 
-  const isLive = webinar.status === "live";
-  const isCompleted = webinar.status === "completed";
+  const isLive = (webinar.activity_state === "live" || (!webinar.activity_state && webinar.status === "live"));
+  const isCompleted = (webinar.activity_state === "ended" || (!webinar.activity_state && webinar.status === "completed"));
 
   return (
     <div className="min-h-screen bg-slate-50/50 pb-16 dark:bg-slate-950">
@@ -104,15 +104,15 @@ export default async function WebinarDetailPage({
                 {isLive ? (
                   <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-900 animate-pulse">
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                    SEDANG BERLANGSUNG (LIVE)
+                    {webinar.activity_label || "SEDANG BERLANGSUNG (LIVE)"}
                   </span>
                 ) : isCompleted ? (
                   <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                    Sesi Telah Selesai
+                    {webinar.activity_label || "Sesi Telah Selesai"}
                   </span>
                 ) : (
                   <span className="inline-flex items-center rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700 border border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-900">
-                    Akan Datang
+                    {webinar.activity_label || "Akan Datang"}
                   </span>
                 )}
               </div>
@@ -131,6 +131,7 @@ export default async function WebinarDetailPage({
                   <p className="text-slate-400 font-semibold uppercase tracking-wider text-[10px]">Waktu Sesi</p>
                   <p className="text-slate-900 dark:text-white font-bold text-sm mt-1">
                     {new Date(webinar.starts_at).toLocaleDateString("id-ID", {
+                      timeZone: "Asia/Jakarta",
                       weekday: "long",
                       day: "numeric",
                       month: "long",
@@ -138,8 +139,8 @@ export default async function WebinarDetailPage({
                     })}
                   </p>
                   <p className="text-sky-600 dark:text-sky-400 font-bold mt-0.5">
-                    {new Date(webinar.starts_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} -{" "}
-                    {new Date(webinar.ends_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WIB
+                    {new Date(webinar.starts_at).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" })} -{" "}
+                    {new Date(webinar.ends_at).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" })} WIB
                   </p>
                 </div>
 

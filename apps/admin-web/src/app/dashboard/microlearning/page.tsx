@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAdminLiveData } from "@/hooks/use-admin-live-data";
+
+import { ContentChangeRequestLink } from "@/components/content-change-request-link";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
 import {
   createMicrolearningAction,
   getMicrolearningWorkspaceAction,
@@ -12,9 +18,14 @@ import {
 } from "@/app/actions/microlearning";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminDataTable, type ColumnHeader } from "@/components/admin-data-table";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import MediaPicker from "@/components/media/MediaPicker";
 
+const emptySubscribe = () => () => {};
+
 type Draft = Omit<MicrolearningInput, "expected_version">;
+
+const STORAGE_KEY = "tb_admin_draft_microlearning";
 
 const emptyDraft: Draft = {
   slug: "",
@@ -47,11 +58,36 @@ const microStatusBadgeClasses: Record<string, string> = {
   archived: "cuba-badge-neutral",
 };
 
-const formatLabels = {
+const formatLabels: Record<string, string> = {
   quick: "Pembelajaran Cepat",
   article: "Artikel Ringkas",
   video: "Video Interaktif",
 };
+
+const formatOptions = [
+  { value: "quick", label: "Pembelajaran Cepat" },
+  { value: "article", label: "Artikel Ringkas" },
+  { value: "video", label: "Video" },
+];
+
+const statusOptions = [
+  { value: "all", label: "Semua Status" },
+  { value: "draft", label: "Draf" },
+  { value: "in_review", label: "Peninjauan" },
+  { value: "approved", label: "Disetujui" },
+  { value: "published", label: "Terbit" },
+  { value: "archived", label: "Diarsipkan" },
+];
+
+const tableHeaders: ColumnHeader[] = [
+  { key: "cover", label: "Media", width: "w-16", align: "center" },
+  { key: "title", label: "Judul & Topik", sortable: true },
+  { key: "format", label: "Format", sortable: true, width: "w-36" },
+  { key: "duration", label: "Durasi", sortable: true, align: "center", width: "w-24" },
+  { key: "status", label: "Status", sortable: true, align: "center", width: "w-32" },
+  { key: "version", label: "Versi", align: "center", width: "w-20" },
+  { key: "actions", label: "Aksi", align: "right", width: "w-32" },
+];
 
 const slugify = (value: string) =>
   value
@@ -78,22 +114,139 @@ const draftFrom = (x: MicrolearningItem): Draft => ({
 });
 
 export default function MicrolearningAdminPage() {
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
+  // Tab State: "catalog" vs "workspace"
+  const [activeTab, setActiveTab] = useState<"catalog" | "workspace">("catalog");
+
+  // Data State
   const [items, setItems] = useState<MicrolearningItem[]>([]);
   const [roles, setRoles] = useState<string[]>([]);
   const [selected, setSelected] = useState<MicrolearningItem | null>(null);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<Draft>(() => {
+    if (typeof window === "undefined") return emptyDraft;
+    try {
+      const saved = sessionStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object" && parsed.title) {
+          return { ...emptyDraft, ...parsed };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return emptyDraft;
+  });
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+
+  // Filter & Pagination State
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [format, setFormat] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [serverTotal, setServerTotal] = useState(0);
   const [sortKey, setSortKey] = useState<string>("title");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+
+  // Modal State for Status Transitions
+  const [transitionModalOpen, setTransitionModalOpen] = useState(false);
+  const [targetTransition, setTargetTransition] = useState<MicrolearningStatus | null>(null);
+
+  // Error Alert & Auto-scroll Reference
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // Permission Checks
+  const canWrite = roles.some((role) =>
+    ["Super Administrator", "Portal Administrator", "Content Editor"].includes(role)
+  );
+  const canReview = roles.some((role) =>
+    ["Super Administrator", "Portal Administrator", "Reviewer"].includes(role)
+  );
+
+  // Load Data from Server Action
+  const load = useCallback(async () => {
+    setLoading(true);
+    const result = await getMicrolearningWorkspaceAction({
+      q: query,
+      status,
+      format, page, pageSize,
+    });
+    setLoading(false);
+    setRoles(result.roles);
+    if (!result.success) {
+      setError(result.error);
+      setItems([]);
+      return;
+    }
+    setItems(result.items);
+    setServerTotal(result.pagination?.total ?? result.items.length);
+      setPage(current => Math.min(current, Math.max(1, result.pagination?.total_pages ?? 1)));
+    setError("");
+  }, [query, status, format, page, pageSize]);
+
+  useAdminLiveData(load);
+
+  useEffect(() => {
+    let active = true;
+    void getMicrolearningWorkspaceAction({ q: query, status, format, page, pageSize }).then(
+      (result) => {
+        if (!active) return;
+        setLoading(false);
+        setRoles(result.roles);
+        if (!result.success) {
+          setError(result.error);
+          setItems([]);
+          return;
+        }
+        setItems(result.items);
+    setServerTotal(result.pagination?.total ?? result.items.length);
+      setPage(current => Math.min(current, Math.max(1, result.pagination?.total_pages ?? 1)));
+        setError("");
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [query, status, format, page, pageSize]);
+
+  // Session Storage Backup (Autosave)
+  useEffect(() => {
+    if (!mounted || !creating) return;
+    try {
+      if (draft.title || draft.body) {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+      }
+    } catch {
+      // ignore
+    }
+  }, [mounted, creating, draft]);
+
+  // Scroll lock for transition modal
+  useEffect(() => {
+    if (!transitionModalOpen) return;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) {
+        setTransitionModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
+    };
+  }, [transitionModalOpen, busy]);
 
   const handleSortChange = (key: string) => {
     if (sortKey === key) {
@@ -109,7 +262,9 @@ export default function MicrolearningAdminPage() {
       let cmp = 0;
       if (sortKey === "title") {
         cmp = a.title.localeCompare(b.title, "id");
-      } else if (sortKey === "duration_minutes") {
+      } else if (sortKey === "format") {
+        cmp = a.format.localeCompare(b.format);
+      } else if (sortKey === "duration") {
         cmp = a.duration_minutes - b.duration_minutes;
       } else if (sortKey === "status") {
         cmp = a.status.localeCompare(b.status);
@@ -119,54 +274,18 @@ export default function MicrolearningAdminPage() {
   }, [items, sortKey, sortDirection]);
 
   const pagedItems = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return sortedItems.slice(start, start + pageSize);
-  }, [sortedItems, page, pageSize]);
+    return sortedItems;
+  }, [sortedItems]);
 
-  const canWrite = roles.some((role) =>
-    ["Portal Administrator", "Content Editor"].includes(role)
-  );
-  const canReview = roles.some((role) =>
-    ["Portal Administrator", "Reviewer"].includes(role)
-  );
-
-  const load = useCallback(async () => {
-    const result = await getMicrolearningWorkspaceAction({
-      q: query,
-      status,
-      format,
-    });
-    setLoading(false);
-    setRoles(result.roles);
-    if (!result.success) {
-      setError(result.error);
-      setItems([]);
-      return;
-    }
-    setItems(result.items);
-    setError("");
-  }, [query, status, format]);
-
-  useEffect(() => {
-    let active = true;
-    void getMicrolearningWorkspaceAction({ q: query, status, format }).then(
-      (result) => {
-        if (!active) return;
-        setLoading(false);
-        setRoles(result.roles);
-        if (!result.success) {
-          setError(result.error);
-          setItems([]);
-          return;
-        }
-        setItems(result.items);
-        setError("");
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [query, status, format]);
+  // Metrics Calculation
+  const metrics = useMemo(() => {
+    const total = items.length;
+    const published = items.filter((i) => i.status === "published").length;
+    const inReview = items.filter((i) => i.status === "in_review").length;
+    const draftCount = items.filter((i) => i.status === "draft").length;
+    const totalMinutes = items.reduce((sum, i) => sum + (i.duration_minutes || 0), 0);
+    return { total, published, inReview, draftCount, totalMinutes };
+  }, [items]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -177,6 +296,7 @@ export default function MicrolearningAdminPage() {
     setCreating(false);
     setError("");
     setNotice("");
+    setActiveTab("workspace");
   };
 
   const startCreate = () => {
@@ -185,9 +305,17 @@ export default function MicrolearningAdminPage() {
     setCreating(true);
     setError("");
     setNotice("");
+    setActiveTab("workspace");
+  };
+
+  const cancelWorkspace = () => {
+    setError("");
+    setNotice("");
+    setActiveTab("catalog");
   };
 
   const editable = canWrite && (!selected || selected.status === "draft");
+
   const relatedOptions = useMemo(
     () =>
       items.filter(
@@ -196,551 +324,803 @@ export default function MicrolearningAdminPage() {
     [items, selected]
   );
 
+  const triggerError = (msg: string) => {
+    setError(msg);
+    setTimeout(() => {
+      errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  };
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!draft.title.trim()) {
+      triggerError("Judul materi wajib diisi.");
+      return;
+    }
+    if (!draft.summary.trim()) {
+      triggerError("Ringkasan materi wajib diisi.");
+      return;
+    }
+    if (!draft.body.trim()) {
+      triggerError("Isi konten materi pembelajaran wajib diisi.");
+      return;
+    }
+
+    if(draft.title.trim().length<3||draft.summary.trim().length<10||draft.body.trim().length<20){triggerError("Judul minimal 3 karakter, ringkasan 10 karakter, dan isi materi 20 karakter.");return;}
+    if(draft.duration_minutes<3||draft.duration_minutes>15){triggerError("Durasi Pembelajaran Singkat harus 3–15 menit.");return;}
+    if(draft.related_ids.length>8){triggerError("Pilih maksimal 8 materi terkait.");return;}
+    if(draft.format==="video"){try{const url=new URL(draft.video_url);if(url.protocol!=="https:"||url.username||url.password)throw Error();}catch{triggerError("Isi URL video HTTPS yang valid.");return;}}
     setBusy(true);
     setError("");
+
     const input: MicrolearningInput = {
       ...draft,
       video_url: draft.format === "video" ? draft.video_url : "",
       expected_version: selected?.version,
     };
+
     const result = selected
       ? await updateMicrolearningAction(selected.id, input)
       : await createMicrolearningAction(input);
+
     setBusy(false);
+
     if (!result.success) {
-      setError(result.error);
+      triggerError(result.error);
       return;
     }
+
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+
     setSelected(result.data);
     setDraft(draftFrom(result.data));
     setCreating(false);
     setNotice(
       selected
-        ? "Materi berhasil diperbarui."
-        : "Draf materi berhasil dibuat."
+        ? "Materi pembelajaran berhasil diperbarui."
+        : "Draf materi baru berhasil dibuat."
     );
     await load();
   }
 
-  async function transition(next: MicrolearningStatus) {
-    if (!selected) return;
-    setBusy(true);
-    const result = await transitionMicrolearningAction(selected.id, next);
-    setBusy(false);
-    if (!result.success) {
-      setError(result.error);
+  async function handleConfirmTransition() {
+    if (!selected || !targetTransition) return;
+    if (JSON.stringify(draft) !== JSON.stringify(draftFrom(selected))) {
+      setTransitionModalOpen(false);
+      triggerError("Simpan perubahan formulir sebelum mengubah status materi.");
       return;
     }
+    setBusy(true);
+    const result = await transitionMicrolearningAction(selected.id, targetTransition);
+    setBusy(false);
+    setTransitionModalOpen(false);
+
+    if (!result.success) {
+      triggerError(result.error);
+      return;
+    }
+
     setSelected(result.data);
     setDraft(draftFrom(result.data));
-    setNotice(`Materi dipindahkan ke ${labels[next]}.`);
+    setNotice(`Materi berhasil dipindahkan ke status ${labels[targetTransition]}.`);
     await load();
   }
 
   const actions: Array<{ status: MicrolearningStatus; label: string }> = [];
   if (selected?.status === "draft" && canWrite)
-    actions.push({ status: "in_review", label: "Ajukan peninjauan" });
+    actions.push({ status: "in_review", label: "Ajukan Peninjauan" });
   if (selected?.status === "in_review" && canReview)
     actions.push(
-      { status: "draft", label: "Kembalikan ke draf" },
+      { status: "draft", label: "Kembalikan ke Draf" },
       { status: "approved", label: "Setujui" }
     );
   if (selected?.status === "approved" && canReview)
     actions.push(
-      { status: "draft", label: "Kembalikan ke draf" },
+      { status: "draft", label: "Kembalikan ke Draf" },
       { status: "published", label: "Terbitkan" }
     );
   if (selected?.status === "published" && (canWrite || canReview))
     actions.push({ status: "archived", label: "Arsipkan" });
 
+  const isSessionError =
+    error.toLowerCase().includes("sesi") ||
+    error.toLowerCase().includes("unauthorized") ||
+    error.toLowerCase().includes("token");
+
   return (
-    <div className="admin-page space-y-6">
+    <div className="admin-page space-y-6" data-cuba-page="microlearning">
+      <ContentChangeRequestLink entityType="microlearning" entityId={selected?.id} />
+      {/* Top Breadcrumb & Live Context Bar */}
       <header className="admin-page-header">
         <div>
           <p className="admin-kicker">Materi Pembelajaran Mandiri</p>
           <h1 className="admin-page-title">Pembelajaran Singkat</h1>
           <p className="admin-page-copy">
-            Kelola materi 3–15 menit. Progresnya ringan dan tidak menjadi completion Moodle.
+            Kelola modul belajar ringkas 3–15 menit. Dirancang untuk pemahaman kilat dan pemenuhan kompetensi terarah.
           </p>
         </div>
-        {canWrite && (
-          <button
-            type="button"
-            className="admin-button flex items-center gap-2"
-            onClick={startCreate}
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/dashboard/workflow"
+            className="admin-button-secondary text-xs"
           >
-            <AdminIcon name="file" className="h-4 w-4" />
-            Materi baru
-          </button>
-        )}
+            Alur Peninjauan
+          </Link>
+          {canWrite && (
+            <button
+              type="button"
+              className="admin-button flex items-center gap-2 text-xs font-bold"
+              onClick={startCreate}
+            >
+              <AdminIcon name="plus" className="h-4 w-4" />
+              Materi Baru
+            </button>
+          )}
+        </div>
       </header>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm font-bold text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
-        >
-          {error}
+      {/* Overview Statistics Cards */}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="admin-card p-4">
+          <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+            Total Materi
+          </p>
+          <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
+            {metrics.total}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Tersimpan di katalog
+          </p>
         </div>
-      )}
+        <div className="admin-card p-4">
+          <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+            Terbit (Aktif)
+          </p>
+          <p className="mt-1 text-2xl font-black text-emerald-600 dark:text-emerald-400">
+            {metrics.published}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Dapat diakses publik
+          </p>
+        </div>
+        <div className="admin-card p-4">
+          <p className="text-[11px] font-bold text-yellow-600 dark:text-yellow-400 uppercase tracking-wider">
+            Peninjauan
+          </p>
+          <p className="mt-1 text-2xl font-black text-yellow-600 dark:text-yellow-400">
+            {metrics.inReview}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Menunggu persetujuan
+          </p>
+        </div>
+        <div className="admin-card p-4">
+          <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+            Draf
+          </p>
+          <p className="mt-1 text-2xl font-black text-slate-700 dark:text-slate-300">
+            {metrics.draftCount}
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Sedang disusun editor
+          </p>
+        </div>
+        <div className="admin-card p-4 col-span-2 sm:col-span-1">
+          <p className="text-[11px] font-bold text-sky-600 dark:text-sky-400 uppercase tracking-wider">
+            Total Waktu Belajar
+          </p>
+          <p className="mt-1 text-2xl font-black text-sky-600 dark:text-sky-400">
+            {metrics.totalMinutes} <span className="text-xs font-bold text-slate-500">Mnt</span>
+          </p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            Akumulasi durasi
+          </p>
+        </div>
+      </div>
 
+      {/* Global Success / Notice Alert */}
       {notice && (
         <div
           role="status"
-          className="rounded-xl border border-sky-300 bg-sky-50 p-4 text-sm font-bold text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300"
+          className="rounded-xl border border-sky-300 bg-sky-50 p-4 text-sm font-bold text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300 flex items-center justify-between"
         >
-          {notice}
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice("")}
+            className="text-xs text-sky-700 hover:text-sky-900 font-bold ml-4"
+          >
+            Tutup
+          </button>
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[23rem_minmax(0,1fr)]">
-        {/* Left: Materials Directory */}
-        {/* Left: Materials Directory via AdminDataTable */}
-        <div className="self-start">
+      {/* Tab Navigation Controls */}
+      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("catalog")}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all ${
+            activeTab === "catalog"
+              ? "bg-sky-600 text-white shadow-sm shadow-sky-600/20"
+              : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:bg-slate-800"
+          }`}
+        >
+          <AdminIcon name="list" className="h-4 w-4" />
+          Katalog Pembelajaran Singkat
+          <span
+            className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+              activeTab === "catalog"
+                ? "bg-white/20 text-white"
+                : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+            }`}
+          >
+            {items.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (!selected && !creating) {
+              startCreate();
+            } else {
+              setActiveTab("workspace");
+            }
+          }}
+          className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all ${
+            activeTab === "workspace"
+              ? "bg-sky-600 text-white shadow-sm shadow-sky-600/20"
+              : "bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800 dark:hover:bg-slate-800"
+          }`}
+        >
+          <AdminIcon name="file" className="h-4 w-4" />
+          {selected ? `Editor: ${selected.title.slice(0, 24)}...` : "Workspace / Form Materi"}
+        </button>
+      </div>
+
+      {/* TAB 1: KATALOG PEMBELAJARAN SINGKAT (AdminDataTable) */}
+      {activeTab === "catalog" && (
+        <div className="space-y-4">
           <AdminDataTable
-            title="Daftar Materi"
-            description="Materi pembelajaran singkat mandiri terdaftar."
+            title="Daftar Pembelajaran Singkat"
+            description="Katalog materi mikro terbit, draf, dan dalam peninjauan."
             itemCount={sortedItems.length}
-            headers={[
-              { label: "Judul & Durasi", key: "title", sortable: true },
-              { label: "Status", key: "status", sortable: true, align: "right" },
-            ]}
-            sortKey={sortKey}
-            sortDirection={sortDirection}
-            onSortChange={handleSortChange}
+            headers={tableHeaders}
             searchQuery={query}
             onSearchChange={(q) => {
               setQuery(q);
               setPage(1);
             }}
-            searchPlaceholder="Cari judul materi…"
+            searchPlaceholder="Cari judul materi, ringkasan, atau slug…"
             statusFilter={status}
-            statusOptions={[
-              { value: "all", label: "Semua status" },
-              { value: "draft", label: "Draf" },
-              { value: "in_review", label: "Peninjauan" },
-              { value: "approved", label: "Disetujui" },
-              { value: "published", label: "Terbit" },
-              { value: "archived", label: "Diarsipkan" },
-            ]}
+            statusOptions={statusOptions}
             onStatusFilterChange={(s) => {
               setStatus(s);
               setPage(1);
             }}
+            sortScope="page"
+            sortKey={sortKey}
+            sortDirection={sortDirection}
+            onSortChange={handleSortChange}
             loading={loading}
-            emptyState="Belum ada materi pada filter ini."
+            emptyState="Tidak ada materi pembelajaran singkat yang sesuai kriteria."
             page={page}
             pageSize={pageSize}
-            total={sortedItems.length}
+            total={serverTotal}
             onPageChange={setPage}
-            onPageSizeChange={(sz) => {
-              setPageSize(sz);
+            onPageSizeChange={(size) => {
+              setPageSize(size);
               setPage(1);
             }}
             actions={
-              <select
-                value={format}
-                onChange={(event) => {
-                  setFormat(event.target.value);
-                  setPage(1);
-                }}
-                className="admin-input !h-9 !py-1 text-xs font-semibold rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                aria-label="Filter Format"
-              >
-                <option value="">Semua format</option>
-                {Object.entries(formatLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <CubaSelect2
+                  value={format}
+                  onChange={(val) => {
+                    setFormat(val);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: "", label: "Semua Format" },
+                    ...formatOptions,
+                  ]}
+                  placeholder="Filter Format"
+                  className="w-48"
+                  triggerClassName="!h-9 text-xs"
+                />
+              </div>
             }
           >
             {pagedItems.map((item) => (
               <tr
                 key={item.id}
-                onClick={() => choose(item)}
-                className={`cursor-pointer transition ${
-                  selected?.id === item.id
-                    ? "bg-sky-50/70 dark:bg-sky-950/40"
-                    : "hover:bg-slate-50/50 dark:hover:bg-slate-800/40"
-                }`}
+                className="group border-b border-slate-100 transition hover:bg-slate-50/70 dark:border-slate-800/80 dark:hover:bg-slate-800/40"
               >
+                {/* Media Icon */}
+                <td className="py-3 px-4 text-center">
+                  <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    {item.format === "video" ? (
+                      <AdminIcon name="media" className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                    ) : item.format === "article" ? (
+                      <AdminIcon name="file" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <span className="text-xs font-black text-yellow-600 dark:text-yellow-400">⚡</span>
+                    )}
+                  </div>
+                </td>
+
+                {/* Judul & Slug */}
                 <td className="py-3 px-4">
-                  <strong className="block truncate text-xs font-bold text-slate-900 dark:text-white">
+                  <button
+                    type="button"
+                    onClick={() => choose(item)}
+                    className="text-left font-bold text-slate-900 group-hover:text-sky-600 dark:text-white dark:group-hover:text-sky-400 transition-colors"
+                  >
                     {item.title}
-                  </strong>
-                  <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
-                    {formatLabels[item.format]} · {item.duration_minutes} menit
+                  </button>
+                  <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-md">
+                    /{item.slug}
+                  </p>
+                </td>
+
+                {/* Format */}
+                <td className="py-3 px-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {formatLabels[item.format] || item.format}
+                </td>
+
+                {/* Durasi */}
+                <td className="py-3 px-4 text-center">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    {item.duration_minutes} mnt
                   </span>
                 </td>
-                <td className="py-3 px-4 text-right whitespace-nowrap">
+
+                {/* Status */}
+                <td className="py-3 px-4 text-center">
                   <span
-                    className={`cuba-badge text-[10px] ${
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
                       microStatusBadgeClasses[item.status] || "cuba-badge-neutral"
                     }`}
                   >
-                    {labels[item.status]}
+                    {labels[item.status] || item.status}
                   </span>
+                </td>
+
+                {/* Versi */}
+                <td className="py-3 px-4 text-center text-xs font-mono text-slate-500 dark:text-slate-400">
+                  v{item.version}
+                </td>
+
+                {/* Aksi */}
+                <td className="py-3 px-4 text-right">
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => choose(item)}
+                      className="admin-button-secondary !py-1 !px-2.5 text-xs font-bold"
+                    >
+                      Buka
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
           </AdminDataTable>
         </div>
+      )}
 
-        {/* Right: Workspace & Editor */}
-        <main className="space-y-6">
-          {!selected && !creating ? (
-            <div className="admin-empty rounded-2xl border border-dashed border-slate-300 p-12 text-center dark:border-slate-800 bg-white dark:bg-slate-900">
-              <span className="admin-stat-icon mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-400">
-                <AdminIcon name="knowledge" className="h-6 w-6" />
-              </span>
-              <h2 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
-                Pilih materi untuk ditinjau
+      {/* TAB 2: WORKSPACE / FORM EDITOR */}
+      {activeTab === "workspace" && (
+        <form onSubmit={submit} className="space-y-6">
+          {/* Section 1: Informasi Pokok */}
+          <div className="admin-card p-6 space-y-4">
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  1. Informasi Pokok Materi
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Judul, ringkasan kontekstual, dan tautan permanen (slug).
+                </p>
+              </div>
+              {selected && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500">Status:</span>
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      microStatusBadgeClasses[selected.status] || "cuba-badge-neutral"
+                    }`}
+                  >
+                    {labels[selected.status] || selected.status}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-1 md:col-span-2">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Judul Materi <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.title}
+                  disabled={!editable}
+                  onChange={(e) => {
+                    const title = e.target.value;
+                    set("title", title);
+                    if (creating) {
+                      set("slug", slugify(title));
+                    }
+                  }}
+                  placeholder="Contoh: Mengamankan API dengan JWT & Token Refresh"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1 md:col-span-2">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Slug URL <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={draft.slug}
+                  disabled={!editable}
+                  onChange={(e) => set("slug", slugify(e.target.value))}
+                  placeholder="mengamankan-api-jwt"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1 md:col-span-2">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Ringkasan Singkat <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={draft.summary}
+                  disabled={!editable}
+                  onChange={(e) => set("summary", e.target.value)}
+                  placeholder="Penjelasan ringkas 1-2 kalimat tentang apa yang akan dipelajari..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1 md:col-span-2">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Konten Lengkap (Markdown / Teks Pembelajaran) <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={8}
+                  value={draft.body}
+                  disabled={!editable}
+                  onChange={(e) => set("body", e.target.value)}
+                  placeholder="Tuliskan materi pembelajaran mandiri, panduan langkah, atau catatan penting..."
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2: Format & Media Pendukung */}
+          <div className="admin-card p-6 space-y-4">
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                2. Format Materi & Media Pendukung
               </h2>
-              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                Pilih materi dari panel sebelah kiri atau klik tombol Materi Baru di kanan atas untuk mulai menulis.
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pilih format media pembelajaran, perkiraan waktu baca/tonton, dan cover aset.
               </p>
             </div>
-          ) : (
-            <form onSubmit={submit} className="space-y-6">
-              {/* Form Card 1: Informasi Utama */}
-              <div className="admin-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 space-y-6 shadow-sm">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-5">
-                  <div>
-                    <p className="admin-kicker text-xs font-black uppercase text-sky-600 dark:text-sky-400">
-                      {selected ? "Detail Materi" : "Materi Baru"}
-                    </p>
-                    <h2 className="text-xl font-black text-slate-900 dark:text-white mt-1">
-                      {selected?.title || "Susun microlearning"}
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Materi pembelajaran fokus dengan durasi 3–15 menit.
-                    </p>
-                  </div>
-                  {selected && (
-                    <span
-                      className={`cuba-badge self-start sm:self-center ${
-                        microStatusBadgeClasses[selected.status] ||
-                        "cuba-badge-neutral"
-                      }`}
-                    >
-                      {labels[selected.status]}
-                    </span>
-                  )}
-                </div>
 
-                <fieldset disabled={!editable || busy} className="space-y-6">
-                  <div className="grid gap-6 md:grid-cols-2">
-                    <div>
-                      <label htmlFor="micro-title" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                        Judul Materi *
-                      </label>
-                      <input
-                        id="micro-title"
-                        required
-                        minLength={3}
-                        maxLength={200}
-                        className="admin-input mt-2"
-                        value={draft.title}
-                        onChange={(event) => {
-                          set("title", event.target.value);
-                          if (!selected) set("slug", slugify(event.target.value));
-                        }}
-                        placeholder="Contoh: Dasar Pemrosesan Pipeline Streaming"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="micro-slug" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                        Slug URL *
-                      </label>
-                      <input
-                        id="micro-slug"
-                        required
-                        pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                        maxLength={160}
-                        className="admin-input mt-2"
-                        value={draft.slug}
-                        onChange={(event) => set("slug", event.target.value)}
-                        placeholder="dasar-pemrosesan-pipeline-streaming"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="micro-summary" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                      Ringkasan Singkat *
-                    </label>
-                    <textarea
-                      id="micro-summary"
-                      required
-                      minLength={10}
-                      maxLength={500}
-                      rows={3}
-                      className="admin-input mt-2"
-                      value={draft.summary}
-                      onChange={(event) => set("summary", event.target.value)}
-                      placeholder="Jelaskan ringkasan materi secara singkat dan padat..."
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="micro-body" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                      Isi editorial *
-                    </label>
-                    <textarea
-                      id="micro-body"
-                      required
-                      minLength={20}
-                      maxLength={20000}
-                      rows={8}
-                      className="admin-input mt-2 font-mono text-xs"
-                      value={draft.body}
-                      onChange={(event) => set("body", event.target.value)}
-                      placeholder="Tuliskan naskah atau panduan pembelajaran singkat di sini..."
-                    />
-                  </div>
-
-                  {/* Format & Durasi */}
-                  <div className="grid gap-6 md:grid-cols-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <div>
-                      <label htmlFor="micro-format" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                        Format Materi *
-                      </label>
-                      <select
-                        id="micro-format"
-                        className="admin-input mt-2"
-                        value={draft.format}
-                        onChange={(event) =>
-                          set("format", event.target.value as Draft["format"])
-                        }
-                      >
-                        {Object.entries(formatLabels).map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="micro-duration" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                        Estimasi Durasi (3–15 menit) *
-                      </label>
-                      <input
-                        id="micro-duration"
-                        type="number"
-                        min={3}
-                        max={15}
-                        required
-                        className="admin-input mt-2"
-                        value={draft.duration_minutes}
-                        onChange={(event) =>
-                          set("duration_minutes", Number(event.target.value))
-                        }
-                      />
-                    </div>
-                  </div>
-
-                  {draft.format === "video" && (
-                    <div className="rounded-xl border border-sky-200 bg-sky-50/40 dark:border-sky-900/40 dark:bg-sky-950/20 p-4">
-                      <label htmlFor="micro-video" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                        URL video HTTPS *
-                      </label>
-                      <input
-                        id="micro-video"
-                        type="url"
-                        required
-                        pattern="https://.*"
-                        maxLength={2048}
-                        className="admin-input mt-2"
-                        value={draft.video_url}
-                        onChange={(event) => set("video_url", event.target.value)}
-                        placeholder="https://..."
-                      />
-                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        Video memakai sumber HTTPS terkurasi. Policy upload Media tetap gambar/PDF.
-                      </p>
-                    </div>
-                  )}
-                </fieldset>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-1">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Format Materi
+                </label>
+                <CubaSelect2
+                  value={draft.format}
+                  disabled={!editable}
+                  onChange={(val) => set("format", val as any)}
+                  options={formatOptions}
+                  placeholder="Pilih format..."
+                />
               </div>
 
-              {/* Form Card 2: Cover dari Pustaka Media */}
-              <div className="admin-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 space-y-4 shadow-sm">
-                <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    Cover dari Pustaka Media
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Hanya aset gambar aktif dari policy endpoint.
-                  </p>
+              <div className="space-y-1">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Estimasi Durasi (Menit)
+                </label>
+                <input
+                  type="number"
+                  min={3}
+                  max={15}
+                  value={draft.duration_minutes}
+                  disabled={!editable}
+                  onChange={(e) => set("duration_minutes", parseInt(e.target.value, 10) || 3)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              {draft.format === "video" && (
+                <div className="space-y-1 md:col-span-2">
+                  <label className="block font-bold text-slate-700 dark:text-slate-300">
+                    URL Video HTTPS (YouTube, Vimeo, atau berkas MP4/WebM)
+                  </label>
+                  <input
+                    type="url"
+                    value={draft.video_url}
+                    disabled={!editable}
+                    onChange={(e) => set("video_url", e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
                 </div>
-                <fieldset disabled={!editable || busy} className="space-y-4 pt-1">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <MediaPicker imageOnly buttonLabel="Pilih cover" onSelect={(media) => set("featured_media_id", media.id)} />
-                    {draft.featured_media_id ? (
-                      <div className="flex items-center gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5">
-                        <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
-                          Aset #{draft.featured_media_id.slice(0, 8)}…
-                        </span>
+              )}
+
+              <div className="space-y-2 md:col-span-2">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Aset Media Utama / Cover (Opsional)
+                </label>
+                <div className="flex items-center gap-3">
+                  {editable && (
+                    <MediaPicker
+                      imageOnly
+                      buttonLabel="Pilih Media dari Pustaka"
+                      onSelect={(m) => set("featured_media_id", m.id)}
+                    />
+                  )}
+                  {draft.featured_media_id && (
+                    <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300 font-mono">
+                      <span>ID Media: {draft.featured_media_id}</span>
+                      {editable && (
                         <button
                           type="button"
-                          className="text-xs font-bold text-rose-600 hover:text-rose-700 dark:text-rose-400"
                           onClick={() => set("featured_media_id", "")}
+                          className="text-rose-600 hover:text-rose-800 font-bold ml-1"
                         >
-                          Hapus cover
+                          ✕
                         </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </fieldset>
-              </div>
-
-              {/* Form Card 3: Materi terkait */}
-              <div className="admin-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 space-y-4 shadow-sm">
-                <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    Materi terkait
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Maksimal delapan materi; hanya materi terbit tampil di Portal.
-                  </p>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <fieldset disabled={!editable || busy} className="space-y-3 pt-1">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {relatedOptions.map((item) => (
-                      <label
-                        key={item.id}
-                        className={`flex items-start gap-3 rounded-xl border p-3.5 transition cursor-pointer ${
-                          draft.related_ids.includes(item.id)
-                            ? "border-sky-500 bg-sky-50/50 dark:bg-sky-950/20"
-                            : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          className="cuba-checkbox mt-0.5 rounded text-sky-600"
-                          checked={draft.related_ids.includes(item.id)}
-                          disabled={
-                            !draft.related_ids.includes(item.id) &&
-                            draft.related_ids.length >= 8
-                          }
-                          onChange={(event) =>
-                            set(
-                              "related_ids",
-                              event.target.checked
-                                ? [...draft.related_ids, item.id]
-                                : draft.related_ids.filter((id) => id !== item.id)
-                            )
-                          }
-                        />
-                        <div className="min-w-0 flex-1">
-                          <strong className="block truncate text-xs font-bold text-slate-900 dark:text-white">
-                            {item.title}
-                          </strong>
-                          <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
-                            {labels[item.status]}
-                          </span>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Relasi & Materi Terkait */}
+          {relatedOptions.length > 0 && (
+            <div className="admin-card p-6 space-y-4">
+              <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  3. Rekomendasi Materi Terkait
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Tautkan materi lain yang relevan untuk memperdalam pemahaman peserta.
+                </p>
               </div>
 
-              {/* Form Card 4: SEO publik */}
-              <div className="admin-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-7 space-y-4 shadow-sm">
-                <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                    SEO publik
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                    Konfigurasi metadata untuk pengindeksan mesin pencari.
-                  </p>
-                </div>
-                <fieldset disabled={!editable || busy} className="space-y-4 pt-1">
-                  <div>
-                    <label htmlFor="micro-seo-title" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                      Judul SEO
-                    </label>
-                    <input
-                      id="micro-seo-title"
-                      maxLength={70}
-                      className="admin-input mt-2"
-                      value={draft.seo_title}
-                      onChange={(event) => set("seo_title", event.target.value)}
-                      placeholder={draft.title || "Mengikuti judul materi"}
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="micro-seo-description" className="admin-label font-bold text-slate-800 dark:text-slate-200">
-                      Deskripsi SEO
-                    </label>
-                    <textarea
-                      id="micro-seo-description"
-                      maxLength={160}
-                      rows={3}
-                      className="admin-input mt-2"
-                      value={draft.seo_description}
-                      onChange={(event) => set("seo_description", event.target.value)}
-                      placeholder="Ringkasan untuk ditampilkan pada hasil pencarian..."
-                    />
-                  </div>
-                  <label className="flex items-center gap-2.5 text-sm font-bold text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
-                    <input
-                      type="checkbox"
-                      className="cuba-checkbox rounded text-sky-600"
-                      checked={draft.indexable}
-                      onChange={(event) => set("indexable", event.target.checked)}
-                    />
-                    Izinkan indeks pencarian dan mesin pencari
-                  </label>
-                </fieldset>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <div className="flex flex-wrap gap-2">
-                  {actions.map((action) => (
-                    <button
-                      key={action.status}
-                      type="button"
-                      className="admin-button-secondary"
-                      disabled={busy}
-                      onClick={() => transition(action.status)}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+                {relatedOptions.map((item) => {
+                  const isChecked = draft.related_ids.includes(item.id);
+                  return (
+                    <label
+                      key={item.id}
+                      className={`flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer transition ${
+                        isChecked
+                          ? "border-sky-500 bg-sky-50/50 dark:bg-sky-950/30"
+                          : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                      }`}
                     >
-                      {action.label}
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        disabled={!editable}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          set(
+                            "related_ids",
+                            checked
+                              ? [...draft.related_ids, item.id]
+                              : draft.related_ids.filter((id) => id !== item.id)
+                          );
+                        }}
+                        className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {formatLabels[item.format]} · {item.duration_minutes} mnt
+                        </p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Section 4: Pengaturan SEO & Indeks */}
+          <div className="admin-card p-6 space-y-4">
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                4. Pengaturan SEO & Keterlihatan Publik
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Optimasi penelusuran mesin pencari dan keterlihatan di katalog portal.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-1">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Judul SEO (Meta Title)
+                </label>
+                <input
+                  type="text"
+                  value={draft.seo_title}
+                  disabled={!editable}
+                  onChange={(e) => set("seo_title", e.target.value)}
+                  placeholder={draft.title || "Meta Title untuk mesin pencari"}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block font-bold text-slate-700 dark:text-slate-300">
+                  Deskripsi SEO (Meta Description)
+                </label>
+                <input
+                  type="text"
+                  value={draft.seo_description}
+                  disabled={!editable}
+                  onChange={(e) => set("seo_description", e.target.value)}
+                  placeholder={draft.summary || "Deskripsi singkat di hasil pencarian"}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="md:col-span-2 pt-2">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.indexable}
+                    disabled={!editable}
+                    onChange={(e) => set("indexable", e.target.checked)}
+                    className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+                    Izinkan mesin pencari mengindeks halaman materi ini (index, follow)
+                  </span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Form Error Banner with Auto-scroll */}
+          <div ref={errorRef}>
+            {error && (
+              <div
+                id="form-error-alert"
+                role="alert"
+                className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-xs font-bold text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 flex items-center justify-between"
+              >
+                <span>{error}</span>
+                {isSessionError && (
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="rounded-lg bg-rose-600 px-3 py-1 text-white hover:bg-rose-700 font-bold text-xs shadow-sm ml-4 shrink-0"
+                  >
+                    Muat Ulang Halaman & Masuk Ulang
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Form Footer Actions Bar */}
+          <div className="admin-card p-4 flex flex-col sm:flex-row items-center justify-between gap-4 sticky bottom-4 z-10 shadow-lg border-sky-100 dark:border-sky-950/60">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={cancelWorkspace}
+                className="admin-button-secondary text-xs"
+              >
+                Kembali ke Katalog
+              </button>
+
+              {selected && actions.length > 0 && (
+                <div className="flex items-center gap-1.5 border-l border-slate-200 dark:border-slate-800 pl-3">
+                  {actions.map((act) => (
+                    <button
+                      key={act.status}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setTargetTransition(act.status);
+                        setTransitionModalOpen(true);
+                      }}
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition"
+                    >
+                      {act.label}
                     </button>
                   ))}
                 </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    className="admin-button-secondary"
-                    onClick={() => {
-                      setSelected(null);
-                      setCreating(false);
-                    }}
-                  >
-                    Tutup
-                  </button>
-                  {editable ? (
-                    <button className="admin-button" disabled={busy}>
-                      {busy ? "Menyimpan…" : "Simpan draf"}
-                    </button>
-                  ) : (
-                    <p className="text-xs text-slate-500">
-                      Hanya draf yang dapat diedit.
-                    </p>
-                  )}
-                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              {editable && (
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="admin-button flex items-center gap-2 text-xs font-bold !py-2.5 !px-5"
+                >
+                  <AdminIcon name="check" className="h-4 w-4" />
+                  {busy ? "Menyimpan..." : selected ? "Perbarui Materi" : "Simpan Draf Materi"}
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Modal Dialog for Status Transitions */}
+      {mounted && transitionModalOpen && targetTransition && (
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4 overflow-y-auto"
+            onClick={() => {
+              if (!busy) setTransitionModalOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 text-slate-900 dark:text-white"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="text-base font-extrabold">
+                Konfirmasi Perubahan Status
+              </h3>
+              <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Apakah Anda yakin ingin memindahkan materi pembelajaran{" "}
+                <span className="font-bold text-slate-900 dark:text-white">
+                  &ldquo;{selected?.title}&rdquo;
+                </span>{" "}
+                ke status <span className="font-bold text-sky-600 dark:text-sky-400">{labels[targetTransition]}</span>?
+              </p>
+
+              <div className="mt-6 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setTransitionModalOpen(false)}
+                  className="admin-button-secondary text-xs"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleConfirmTransition}
+                  className="admin-button text-xs font-bold"
+                >
+                  {busy ? "Memproses..." : "Ya, Lanjutkan"}
+                </button>
               </div>
-            </form>
-          )}
-        </main>
-      </div>
+            </div>
+          </div>,
+          document.body
+        )
+      )}
     </div>
   );
 }

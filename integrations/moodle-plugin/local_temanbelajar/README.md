@@ -8,6 +8,15 @@ This is the `local_temanbelajar` plugin. It provides a dedicated external servic
 - Moodle Web Services enabled (REST protocol).
 
 ## Features
+- Certificate journey (v0.4.6): issued certificates include public verification policy;
+  restricted read-only verification honours Moodle verifyany and never trusts demo codes.
+  Private certificates remain downloadable by their owner through native Moodle PDF delivery.
+- Learner progress uses explicit learner module visibility, not the integration caller's
+  module visibility; formal completion remains authoritative in Moodle.
+- Restricted `local_temanbelajar_get_user_courses` (v0.4.4): active learner
+  enrolments, activity progress, last access and formal completion through
+  Moodle APIs, guarded by existing `local/temanbelajar:readanalytics`. Null
+  progress remains unknown; 100% activities never creates formal completion.
 - Dedicated External Service definition.
 - Least-privilege visible-course catalogue that skips hidden categories,
   hidden courses, and invalid course contexts without granting broad Moodle
@@ -65,3 +74,27 @@ For a preserved local volume, run the canonical Docker wrapper action
 recovery account during a prohibited OAuth2 match, the observer restores its
 local-only email before terminating the privileged session so the next login
 can create or resolve a separate ordinary Moodle user.
+
+### v0.4.7 — authoritative academic evidence
+
+Build2026101901 adds `completed_at` and `grades_visible` to the existing learner
+course read model. `local_temanbelajar_get_user_course_grades` uses the native
+user grade report with explicit learner visibility, guarded by the existing
+`readanalytics` capability. It does not grant capabilities, modify grades or
+change identity/SSO. Hidden or delayed grades are omitted.
+
+The optional `formal_certificate_modules` configuration is a list of explicitly
+configured customcert module IDs. It gates own-certificate issuance on Moodle
+formal course completion while preserving management preview. Certificate
+activities must remain outside their own course completion criteria. Existing
+issued PDFs and certificate privacy remain owned by mod_customcert.
+
+### v0.4.8 — certificate continuation
+
+Issued certificate download URLs point to `certificate.php?id=<issueid>`. The
+endpoint retains a fixed local return destination through the existing login
+bridge. After normal authentication it checks issue ownership and redirects to
+native mod_customcert PDF delivery. It accepts no user ID, arbitrary redirect,
+token or authority override; even administrators can open only their own issue
+through this endpoint. Missing and foreign issues return the same error. It
+does not issue new certificates or change completion/identity configuration.

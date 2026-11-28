@@ -5,8 +5,10 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AdminIcon } from "@/components/admin-icon";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import MediaUploadPanel from "./MediaUploadPanel";
 import type { MediaAsset, MediaPolicy, MediaSelection } from "./types";
+import { handleTabKeyboard } from "@/lib/tab-keyboard";
 
 const emptySubscribe = () => () => {};
 
@@ -123,11 +125,11 @@ export default function MediaPicker({ onSelect, buttonLabel = "Pilih media", ima
                 <AdminIcon name="close" className="h-5 w-5" />
               </button>
             </header>
-            <div className="border-b border-slate-200 dark:border-slate-800 px-5 pt-3 sm:px-6" role="tablist" aria-label="Sumber media">
-              <button type="button" role="tab" aria-selected={tab === "library"} className={`admin-accent-control border-b-2 px-4 py-3 text-sm font-black ${tab === "library" ? "" : "!border-transparent !text-slate-500"}`} onClick={() => setTab("library")}>Pustaka Media</button>
-              <button type="button" role="tab" aria-selected={tab === "upload"} className={`admin-accent-control border-b-2 px-4 py-3 text-sm font-black ${tab === "upload" ? "" : "!border-transparent !text-slate-500"}`} onClick={() => setTab("upload")}>Unggah Baru</button>
+            <div className="border-b border-slate-200 dark:border-slate-800 px-5 pt-3 sm:px-6" role="tablist" aria-label="Sumber media" onKeyDown={handleTabKeyboard}>
+              <button type="button" role="tab" id={`${titleId}-library`} aria-controls={`${titleId}-panel`} tabIndex={tab === "library" ? 0 : -1} aria-selected={tab === "library"} className={`admin-accent-control border-b-2 px-4 py-3 text-sm font-black ${tab === "library" ? "" : "!border-transparent !text-slate-500"}`} onClick={() => setTab("library")}>Pustaka Media</button>
+              <button type="button" role="tab" id={`${titleId}-upload`} aria-controls={`${titleId}-panel`} tabIndex={tab === "upload" ? 0 : -1} aria-selected={tab === "upload"} className={`admin-accent-control border-b-2 px-4 py-3 text-sm font-black ${tab === "upload" ? "" : "!border-transparent !text-slate-500"}`} onClick={() => setTab("upload")}>Unggah Baru</button>
             </div>
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6" role="tabpanel" id={`${titleId}-panel`} aria-labelledby={`${titleId}-${tab}`} tabIndex={0}>
               {error && <div className="admin-alert-error mb-4" role="alert">{error}</div>}
               {tab === "upload" ? (
                 <MediaUploadPanel compact policy={policy} requireInsertionAlt onUploaded={uploadComplete} />
@@ -141,12 +143,22 @@ export default function MediaPicker({ onSelect, buttonLabel = "Pilih media", ima
                     {!restrictedKind && (
                       <div>
                         <label htmlFor={`${titleId}-kind`} className="sr-only">Jenis media</label>
-                        <select id={`${titleId}-kind`} className="admin-input" value={kind} onChange={(event) => { setKind(event.target.value); setPage(1); }}>
-                          <option value="all">Semua jenis</option>
-                          <option value="image">Gambar</option>
-                          <option value="video">Video</option>
-                          <option value="document">Dokumen PDF</option>
-                        </select>
+                        <CubaSelect2
+                          id={`${titleId}-kind`}
+                          value={kind}
+                          onChange={(val) => {
+                            setKind(val);
+                            setPage(1);
+                          }}
+                          options={[
+                            { value: "all", label: "Semua jenis" },
+                            { value: "image", label: "Gambar" },
+                            { value: "video", label: "Video" },
+                            { value: "document", label: "Dokumen PDF" },
+                          ]}
+                          placeholder="Pilih jenis"
+                          clearable={false}
+                        />
                       </div>
                     )}
                   </div>

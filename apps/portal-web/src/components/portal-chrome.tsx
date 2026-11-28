@@ -203,7 +203,7 @@ export function PortalChrome({ authenticated, configuration, children }: { authe
           <nav id="navigation" className="navigation-menu hidden items-center justify-center gap-1 lg:flex" aria-label="Navigasi utama">
             <Link href="/" aria-current={active("/") ? "page" : undefined} className={`portal-nav-link ${active("/") ? "is-active" : ""}`}><span>Beranda</span></Link>
             {effectiveNavigationGroups.map((group) => (
-              <details key={group.label} className="portal-nav-group">
+              <details key={group.label} name="portal-desktop-navigation" className="portal-nav-group">
                 <summary className={`portal-nav-link ${isGroupActive(group) ? "is-active" : ""}`}>
                   <span>{group.label}</span><PortalIcon name="chevron-down" className="h-4 w-4" />
                 </summary>
@@ -238,7 +238,7 @@ export function PortalChrome({ authenticated, configuration, children }: { authe
               <nav className="grid gap-1 sm:grid-cols-2" aria-label="Navigasi seluler">
                 <Link href="/" aria-current={active("/") ? "page" : undefined} className={`portal-mobile-link ${active("/") ? "is-active" : ""}`}><span>Beranda</span></Link>
                 {effectiveNavigationGroups.map((group) => (
-                  <details key={group.label} className="portal-mobile-group sm:col-span-2">
+                  <details key={group.label} name="portal-mobile-navigation" className="portal-mobile-group sm:col-span-2">
                     <summary className={`portal-mobile-link ${isGroupActive(group) ? "is-active" : ""}`}><span>{group.label}</span><PortalIcon name="chevron-down" className="h-4 w-4" /></summary>
                     <NavigationGroupItems group={group} mobile />
                   </details>

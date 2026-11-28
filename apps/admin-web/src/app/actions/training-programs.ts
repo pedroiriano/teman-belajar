@@ -10,7 +10,7 @@ const API_BASE = process.env.PORTAL_API_INTERNAL_URL;
 
 export type TrainingCourseOption = { id: number; short_name: string; full_name: string; summary: string; category: string; visible: boolean };
 export type TrainingCourseInput = { moodle_course_id: number; required: boolean };
-export type TrainingCohortInput = { id?: string; label: string; starts_at: string | null; ends_at: string | null; enrollment_opens_at: string | null; enrollment_closes_at: string | null; status: "scheduled" | "cancelled" | "completed" };
+export type TrainingCohortInput = { activity_label?: string; id?: string; label: string; starts_at: string | null; ends_at: string | null; enrollment_opens_at: string | null; enrollment_closes_at: string | null; status: "scheduled" | "cancelled" | "completed"; capacity?: number; confirmed_count?: number };
 export type TrainingProgramInput = {
   slug: string;
   title: string;
@@ -48,10 +48,10 @@ async function problem(response: Response, fallback: string) {
   return payload?.detail || fallback;
 }
 
-export async function getTrainingWorkspaceAction(filter: { q?: string; status?: string; page?: number } = {}) {
+export async function getTrainingWorkspaceAction(filter: { q?: string; status?: string; page?: number; pageSize?: number } = {}) {
   const { session, token } = await identity();
   if (!session || !token || !API_BASE) return { success: false as const, error: "Workspace program belum tersedia", programs: [], courses: [], roles: [] };
-  const query = new URLSearchParams({ q: (filter.q || "").slice(0, 100), status: filter.status || "all", page: String(Math.max(1, filter.page || 1)), page_size: "50" });
+  const query = new URLSearchParams({ q: (filter.q || "").slice(0, 100), status: filter.status || "all", page: String(Math.max(1, filter.page || 1)), page_size: String([10,20,50].includes(filter.pageSize ?? 10) ? filter.pageSize ?? 10 : 10) });
   try {
     const headers = { Authorization: `Bearer ${token}` };
     const [programResponse, courseResponse] = await Promise.all([
@@ -98,7 +98,7 @@ async function mutate(path: string, method: string, body: unknown) {
   const response = await fetch(`${API_BASE}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body, (key, value) => key === "activity_label" ? undefined : value),
     cache: "no-store",
   });
   if (!response.ok) {
@@ -119,6 +119,7 @@ async function mutate(path: string, method: string, body: unknown) {
   const data = (await response.json()) as TrainingProgram;
   revalidatePath("/dashboard/training-programs");
   revalidatePath("/training-programs");
+  revalidatePath("/dashboard/schedule");
   return { success: true as const, data };
 }
 
@@ -144,46 +145,19 @@ export async function getTrainingProgramOptionsAction(): Promise<{
   success: boolean;
   programs: TrainingProgramOptionItem[];
 }> {
-  const API_BASE = process.env.PORTAL_API_INTERNAL_URL || "http://api:8080";
+  const base = process.env.PORTAL_API_INTERNAL_URL || "http://api:8080";
   try {
-    const publicRes = await fetch(`${API_BASE}/api/v1/training-programs?page_size=100`, {
-      cache: "no-store",
+    const response = await fetch(`${base}/api/v1/training-programs?page_size=100`, {
+      cache: "no-store", signal: AbortSignal.timeout(10000),
     });
-    if (publicRes.ok) {
-      const data = await publicRes.json();
-      const programs: TrainingProgramOptionItem[] = ((data.data || []) as any[]).map((p) => ({
-        slug: p.slug,
-        title: p.title,
-        cohorts: Array.isArray(p.cohorts)
-          ? p.cohorts.map((c: any) => ({ id: c.id, label: c.label }))
-          : [],
-      }));
-      if (programs.length > 0) {
-        return { success: true, programs };
-      }
-    }
-
-    const { session, token } = await identity();
-    if (session && token) {
-      const adminRes = await fetch(`${API_BASE}/api/v1/admin/training-programs?status=all&page_size=100`, {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-      });
-      if (adminRes.ok) {
-        const data = await adminRes.json();
-        const programs: TrainingProgramOptionItem[] = ((data.data || []) as any[]).map((p) => ({
-          slug: p.slug,
-          title: p.title,
-          cohorts: Array.isArray(p.cohorts)
-            ? p.cohorts.map((c: any) => ({ id: c.id, label: c.label }))
-            : [],
-        }));
-        return { success: true, programs };
-      }
-    }
-  } catch (error) {
-    console.error("[getTrainingProgramOptionsAction] Failed to fetch program options:", error);
+    if (!response.ok) return { success: false, programs: [] };
+    const data = await response.json() as { data?: Array<{ slug: string; title: string; cohorts?: Array<{id: string; label: string; status: string; ends_at?: string | null}> }> };
+    return { success: true, programs: (data.data || []).map(program => ({
+      slug: program.slug, title: program.title,
+      cohorts: (program.cohorts || []).filter(cohort => cohort.status === "scheduled" &&
+        (!cohort.ends_at || Date.parse(cohort.ends_at) > Date.now())).map(cohort => ({id: cohort.id, label: cohort.label})),
+    })) };
+  } catch {
+    return { success: false, programs: [] };
   }
-
-  return { success: false, programs: [] };
 }

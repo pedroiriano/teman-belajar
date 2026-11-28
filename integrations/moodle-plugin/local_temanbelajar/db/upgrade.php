@@ -173,6 +173,26 @@ function xmldb_local_temanbelajar_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026091503, 'local', 'temanbelajar');
     }
 
+    if ($oldversion < 2026101300) {
+        // Register the read-only learning progress contract; no schema or role change.
+        upgrade_plugin_savepoint(true, 2026101300, 'local', 'temanbelajar');
+    }
+
+    if ($oldversion < 2026101700) {
+        // Register read-only certificate verification; no schema or role changes.
+        upgrade_plugin_savepoint(true, 2026101700, 'local', 'temanbelajar');
+    }
+
+    if ($oldversion < 2026101900) {
+        // Additive transcript read fields and configured certificate eligibility callback.
+        // No role, identity, grade or participant schema change.
+        upgrade_plugin_savepoint(true, 2026101900, 'local', 'temanbelajar');
+    }
+
+    if ($oldversion < 2026101901) {
+        // Register read-only learner-view grade report; no role/capability grants.
+        upgrade_plugin_savepoint(true, 2026101901, 'local', 'temanbelajar');
+    }
     return true;
 }
 

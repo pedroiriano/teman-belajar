@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const source = fs.readFileSync(new URL('../src/components/learning/transcript-table.tsx', import.meta.url), 'utf8');
+const testModule = { exports: {} };
+const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+vm.runInNewContext(js, { exports: testModule.exports, module: testModule, require: () => ({}), Date, Set, Number });
+const { transcriptValue, transcriptCsv } = testModule.exports;
+const course = { course_id: 1, course_name: 'UAT', completed: true, progress: 25, progress_available: true, final_grade: '0.0' };
+assert.equal(transcriptValue(course, 'progress'), 25, 'formal completion must not overwrite activity progress');
+assert.equal(transcriptValue({...course, progress: 91.6666666667}, 'progress'), 92, 'screen and print use the same readable rounding');
+assert.equal(transcriptValue(course, 'final_grade'), 0, 'a real zero grade must remain visible');
+assert.equal(transcriptValue(course, 'completed_at'), 'Belum tersedia');
+assert.equal(transcriptValue({...course, progress_available: false}, 'progress'), '—');
+assert.match(transcriptCsv([course]), /Belum tersedia/);
+assert.ok(source.includes('course.verification_url'), 'private certificates must not get a public verification link');
+const page = fs.readFileSync(new URL('../src/app/profile/transcript/page.tsx', import.meta.url), 'utf8');
+assert.ok(page.includes('transcript.warnings') && !page.includes('100% (Lulus)'), 'print must preserve warnings and formal/activity distinction');
+console.log('PASS transcript screen/CSV/print evidence semantics');

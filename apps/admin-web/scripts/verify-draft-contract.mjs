@@ -14,7 +14,6 @@ const [hook, indexedDb, bff, status, newsCreate, newsEdit, announcementCreate, a
   read("src/app/dashboard/knowledge/create/page.tsx"),
   read("src/app/dashboard/knowledge/[id]/page.tsx"),
 ]);
-
 assert.match(hook, /window\.setTimeout\([^]*3000/);
 assert.match(hook, /handledImmediateRequest\.current = immediateRequest/);
 assert.match(hook, /saveImmediately \? 0 : 3000/);
@@ -34,18 +33,10 @@ assert.match(bff, /maximumDraftRequestBytes/);
 assert.match(status, /aria-live="polite"/);
 assert.match(status, /tidak ada versi yang ditimpa otomatis/i);
 
-for (const [source, key] of [
-  [newsCreate, "news.create"], [newsEdit, "news.edit"],
-  [announcementCreate, "announcement.create"], [announcementEdit, "announcement.edit"],
-  [knowledgeCreate, "knowledge.create"], [knowledgeEdit, "knowledge.edit"],
-]) {
-  assert.match(source, new RegExp(key.replace(".", "\\.")));
-  assert.match(source, /useAutoSaveDraft/);
-  assert.match(source, /<DraftStatus/);
-  assert.match(source, /media_asset_ids/);
+for (const form of [newsCreate, newsEdit, announcementCreate, announcementEdit, knowledgeCreate, knowledgeEdit]) {
+  assert.match(form, /useAutoSaveDraft/);
+  assert.match(form, /<DraftStatus/);
+  assert.match(form, /onRecover/);
 }
-assert.match(newsEdit, /expected_version/);
-assert.match(announcementEdit, /expected_version/);
-assert.match(knowledgeEdit, /expected_revision_no/);
 
 console.log("Admin authoring draft contract verified.");

@@ -30,6 +30,8 @@ export type CourseReviewFilter = {
   q?: string;
   page?: number;
   page_size?: number;
+  sort?: string;
+  direction?: "asc" | "desc";
 };
 
 export type CourseReviewListResponse = {
@@ -73,11 +75,14 @@ export async function getCourseReviewsAction(filter: CourseReviewFilter = {}) {
   if (filter.status && filter.status !== "all") query.set("status", filter.status);
   if (filter.rating) query.set("rating", String(filter.rating));
   if (filter.q) query.set("q", filter.q);
+  if (filter.sort) query.set("sort", filter.sort);
+  if (filter.direction) query.set("direction", filter.direction);
 
   try {
     const res = await fetch(`${API_BASE}/api/v1/admin/training-programs/reviews?${query}`, {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!res.ok) {
@@ -95,6 +100,7 @@ export async function getCourseReviewsAction(filter: CourseReviewFilter = {}) {
       success: true as const,
       reviews: data.reviews || [],
       pagination: data.pagination,
+      portalUrl: process.env.PORTAL_WEB_URL?.replace(/\/$/, "") || "",
       roles: session.roles || [],
     };
   } catch (error) {
@@ -132,6 +138,7 @@ export async function moderateReviewStatusAction(
       },
       body: JSON.stringify({ status }),
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!res.ok) {

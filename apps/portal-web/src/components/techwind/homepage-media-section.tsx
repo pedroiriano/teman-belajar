@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { handleTabKeyboard } from "@/lib/tab-keyboard";
 import Link from "next/link";
+import { PortalIcon } from "@/components/portal-icon";
 import { TechwindPortfolioCard } from "./index";
 
 export interface HomepageMediaItem {
@@ -30,6 +32,7 @@ export function HomepageMediaSection({
   sectionProps = {},
 }: HomepageMediaSectionProps) {
   const [activeTab, setActiveTab] = useState<MediaTabKey>("all");
+  const tabId = useId();
 
   const filteredItems = useMemo(() => {
     if (activeTab === "all") {
@@ -62,7 +65,7 @@ export function HomepageMediaSection({
 
         {/* Interactive In-Place Pills Tab */}
         <div className="flex justify-center mb-6">
-          <ul className="mb-0 list-none flex items-center gap-4" role="tablist" aria-label="Kategori Media">
+          <ul className="mb-0 list-none flex items-center gap-4" role="tablist" aria-label="Kategori Media" onKeyDown={handleTabKeyboard}>
             {tabs.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
@@ -78,6 +81,9 @@ export function HomepageMediaSection({
                   <button
                     type="button"
                     role="tab"
+                    id={`${tabId}-${tab.key}`}
+                    aria-controls={`${tabId}-panel`}
+                    tabIndex={isActive ? 0 : -1}
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.key)}
                     className="cursor-pointer focus:outline-none bg-transparent border-0 p-0 font-inherit"
@@ -90,6 +96,7 @@ export function HomepageMediaSection({
           </ul>
         </div>
 
+        <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${activeTab}`} tabIndex={0}>
         {/* Media Grid */}
         {filteredItems.length > 0 ? (
           <div className="grid lg:grid-cols-5 md:grid-cols-3 grid-cols-2 gap-4 mt-6">
@@ -112,6 +119,7 @@ export function HomepageMediaSection({
           </div>
         )}
 
+        </div>
         {/* Link to Full Catalog */}
         <div className="mt-8 text-center">
           <Link
@@ -119,7 +127,7 @@ export function HomepageMediaSection({
             href={seeAllHref}
           >
             <span>Selengkapnya</span>
-            <i className="ri-arrow-right-line align-middle text-lg" aria-hidden="true" />
+            <PortalIcon name="chevron-right" className="h-4 w-4" />
           </Link>
         </div>
       </div>

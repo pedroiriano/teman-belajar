@@ -5,9 +5,11 @@ const actions = readFileSync(new URL("../src/app/actions/faq.ts", import.meta.ur
 const shell = readFileSync(new URL("../src/components/admin-shell.tsx", import.meta.url), "utf8");
 const drafts = readFileSync(new URL("../../../services/portal-api/internal/domain/draft/registry.go", import.meta.url), "utf8");
 
-for (const token of ["useAutoSaveDraft", "MediaPicker", "meta_description", "indexable", "in_review", "approved", "published", "aria-"]) {
+for (const token of ["MediaPicker", "meta_description", "indexable", "in_review", "approved", "published", "aria-"]) {
   if (!page.includes(token)) throw new Error(`FAQ Admin contract missing ${token}`);
 }
+for (const token of ["useAutoSaveDraft", "DraftStatus", "onRecover"])
+  if (!page.includes(token)) throw new Error(`FAQ draft recovery contract missing ${token}`);
 for (const token of ["/api/v1/admin/faqs/categories", "/api/v1/admin/faqs/items", "/transition", "attachMediaUsages", "detachMediaUsage"]) {
   if (!actions.includes(token)) throw new Error(`FAQ action contract missing ${token}`);
 }

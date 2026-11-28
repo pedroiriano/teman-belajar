@@ -3,6 +3,8 @@ import "server-only";
 import { getBackendAccessToken } from "@/lib/server-auth";
 
 export interface PublicWebinarItem {
+  activity_state?: string;
+  activity_label?: string;
   id: number;
   title: string;
   summary: string;
@@ -15,6 +17,7 @@ export interface PublicWebinarItem {
   registered_count: number;
   status: "upcoming" | "live" | "completed" | "cancelled";
   registered: boolean;
+  attendance_state?: string;
   cancellation_allowed: boolean;
   join_url?: string;
   recording_url?: string;
@@ -72,6 +75,8 @@ export async function listPublicWebinars(options?: {
       const json = await res.json();
       const raw = Array.isArray(json.data) ? json.data : (Array.isArray(json.items) ? json.items : []);
       const items: PublicWebinarItem[] = raw.map((s: any) => ({
+        activity_state: s.activity_state,
+        activity_label: s.activity_label,
         id: s.id,
         title: s.title,
         summary: s.summary || s.description || "",
@@ -84,6 +89,7 @@ export async function listPublicWebinars(options?: {
         registered_count: s.registered_count || 0,
         status: s.status || "upcoming",
         registered: Boolean(s.registered),
+        attendance_state: s.attendance_state,
         cancellation_allowed: Boolean(s.cancellation_allowed),
         join_url: s.join_url,
         recording_url: s.recording_url,
@@ -129,6 +135,8 @@ export async function getPublicWebinarDetail(id: number): Promise<PublicWebinarI
     if (res.ok) {
       const s = await res.json();
       return {
+        activity_state: s.activity_state,
+        activity_label: s.activity_label,
         id: s.id,
         title: s.title,
         summary: s.summary || s.description || "",
@@ -141,6 +149,7 @@ export async function getPublicWebinarDetail(id: number): Promise<PublicWebinarI
         registered_count: s.registered_count || 0,
         status: s.status || "upcoming",
         registered: Boolean(s.registered),
+        attendance_state: s.attendance_state,
         cancellation_allowed: Boolean(s.cancellation_allowed),
         join_url: s.join_url,
         recording_url: s.recording_url,

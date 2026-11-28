@@ -40,7 +40,7 @@ export async function getReviewQueueItemsAction(
 
   const params = new URLSearchParams();
   if (moduleFilter && moduleFilter !== "all") params.set("module", moduleFilter);
-  if (statusFilter && statusFilter !== "all") params.set("status", statusFilter);
+  params.set("status", statusFilter && statusFilter !== "all" ? statusFilter : "review_queue");
   params.set("limit", "250");
 
   const apiBase = process.env.PORTAL_API_INTERNAL_URL || "http://api:8080";
@@ -51,6 +51,7 @@ export async function getReviewQueueItemsAction(
         "Content-Type": "application/json",
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(12000),
     });
 
     if (!response.ok) {

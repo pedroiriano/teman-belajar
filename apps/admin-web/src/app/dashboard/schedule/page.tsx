@@ -4,17 +4,24 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { getScheduleEventsAction } from "@/app/actions/schedule";
 import { CubaScheduleCalendar } from "@/components/schedule/cuba-schedule-calendar";
+import { AdminDataError } from "@/components/admin-data-error";
+import { jakartaDate } from "@/lib/schedule-presentation";
 
 export const dynamic = "force-dynamic";
 
-export default async function SchedulePage() {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await getServerSession(authOptions);
   if (!session) {
     redirect("/api/auth/signin?callbackUrl=/dashboard/schedule");
   }
 
-  const result = await getScheduleEventsAction("2026-09");
+  const params = await searchParams;
+  const today = jakartaDate();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month || "") && Number(params.month?.slice(0, 4)) >= 1900 && Number(params.month?.slice(0, 4)) <= 2100 ? params.month! : today.slice(0, 7);
+  const result = await getScheduleEventsAction(month);
+  if (!result.success) return <AdminDataError error={result.error} status={result.status} />;
   const events = result.success ? result.data : [];
+  const focusedEvent = events.find(event => event.id === params.schedule_id);
   const conflictCount = result.success ? result.conflictCount : 0;
 
   return (
@@ -44,8 +51,12 @@ export default async function SchedulePage() {
 
       {/* Cuba Interactive Schedule Calendar */}
       <CubaScheduleCalendar
+        key={`${month}:${focusedEvent?.id || "calendar"}`}
+        focusedScheduleId={focusedEvent?.id}
         initialEvents={events}
         initialConflictCount={conflictCount}
+        initialDate={focusedEvent?.targetDate || (month === today.slice(0, 7) ? today : `${month}-01`)}
+        publicBaseUrl={process.env.PORTAL_PUBLIC_BASE_URL || "http://localhost:3100"}
       />
     </div>
   );

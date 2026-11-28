@@ -20,6 +20,14 @@ export interface PermissionModule {
 }
 
 export const PLATFORM_MODULES: PermissionModule[] = [
+  {id:"reports",name:"Pusat Pelaporan",category:"Ruang Kerja",description:"Laporan platform",supportedActions:["read"]},
+  {id:"dashboard",name:"Ringkasan",category:"Konten & Editorial",description:"Ringkasan data",supportedActions:["read"]},
+  {id:"faqs",name:"FAQ",category:"Konten & Editorial",description:"Pengelolaan FAQ",supportedActions:["read","create","edit","review","publish","delete"]},
+  {id:"webinars",name:"Webinar & Live",category:"Konten & Editorial",description:"Pengelolaan Webinar & Live",supportedActions:["read","create","edit","review","publish","delete"]},
+  {id:"media",name:"Pustaka Media",category:"Konten & Editorial",description:"Pengelolaan Pustaka Media",supportedActions:["read","create","edit","review","publish","delete"]},
+  {id:"banners",name:"Banner",category:"Konten & Editorial",description:"Pengelolaan Banner",supportedActions:["read","create","edit","review","publish","delete"]},
+  {id:"taxonomy",name:"Kategori & Tag",category:"Konten & Editorial",description:"Pengelolaan Kategori & Tag",supportedActions:["read","create","edit","review","publish","delete"]},
+  {id:"knowledge-hierarchy",name:"Hierarki Pengetahuan",category:"Konten & Editorial",description:"Pengelolaan Hierarki Pengetahuan",supportedActions:["read","create","edit","review","publish","delete"]},
   // 1. Konten & Editorial
   {
     id: "knowledge",
@@ -93,7 +101,7 @@ export const PLATFORM_MODULES: PermissionModule[] = [
     name: "Jadwal Publikasi",
     category: "Ruang Kerja",
     description: "Kalender rilis terjadwal dan pencegahan konflik slot",
-    supportedActions: ["read", "create", "edit", "delete"],
+    supportedActions: ["read", "create", "edit", "publish", "delete"],
   },
   {
     id: "statistics",

@@ -1,4 +1,5 @@
 import type { HTMLAttributes } from "react";
+import { TechwindReferenceIcon } from "./reference-icon";
 
 export interface ImpactStatItem {
   id: string;
@@ -16,38 +17,8 @@ export function ImpactCounterSection({
   stats,
   ...props
 }: ImpactCounterSectionProps) {
-  const defaultStats: ImpactStatItem[] = [
-    {
-      id: "courses",
-      value: "50+",
-      label: "Program & Modul",
-      description: "Pelatihan formal LMS, microlearning, dan jalur belajar terstruktur.",
-      iconName: "ri-book-open-line",
-    },
-    {
-      id: "learners",
-      value: "1.250+",
-      label: "Pembelajar Aktif",
-      description: "Aparatur dan profesional yang terhubung dalam ekosistem belajar.",
-      iconName: "ri-user-smile-line",
-    },
-    {
-      id: "hours",
-      value: "350+",
-      label: "Jam Pembelajaran",
-      description: "Materi video praktis, bacaan mendalam, dan sesi interaktif.",
-      iconName: "ri-time-line",
-    },
-    {
-      id: "satisfaction",
-      value: "98.5%",
-      label: "Tingkat Kepuasan",
-      description: "Evaluasi positif dari pembelajar terhadap relevansi materi.",
-      iconName: "ri-star-smile-line",
-    },
-  ];
-
-  const displayStats = stats && stats.length > 0 ? stats : defaultStats;
+  const displayStats = stats ?? [];
+  if (!displayStats.length) return null;
 
   return (
     <section
@@ -64,7 +35,7 @@ export function ImpactCounterSection({
               className="text-center p-6 rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800/80 hover:shadow-md transition-all duration-300 group"
             >
               <div className="size-14 bg-primary/10 text-primary rounded-xl flex items-center justify-center text-2xl mx-auto mb-4 group-hover:scale-110 transition-transform">
-                <i className={`${item.iconName} leading-none`} />
+                <TechwindReferenceIcon name={item.iconName} className="h-8 w-8" />
               </div>
 
               <div className="font-extrabold text-3xl lg:text-4xl text-slate-900 dark:text-white tracking-tight">

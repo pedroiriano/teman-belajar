@@ -59,3 +59,22 @@ export function useCubaDisclosureRuntime() {
     return () => document.removeEventListener("click", onDocumentClick);
   }, []);
 }
+
+/** Focus-only modal adapter; the owning feature retains Escape and scroll locking. */
+export function useCubaDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const items = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? []).filter(element => element.getClientRects().length > 0);
+    const frame = window.requestAnimationFrame(() => (items()[0] ?? dialogRef.current)?.focus());
+    const trap = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || event.defaultPrevented) return;
+      const focusable = items();
+      if (!focusable.length) { event.preventDefault(); dialogRef.current?.focus(); return; }
+      if (!dialogRef.current?.contains(document.activeElement) || (!event.shiftKey && document.activeElement === focusable.at(-1))) { event.preventDefault(); focusable[0].focus(); }
+      else if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable.at(-1)?.focus(); }
+    };
+    document.addEventListener("keydown", trap);
+    return () => { window.cancelAnimationFrame(frame); document.removeEventListener("keydown", trap); opener?.focus(); };
+  }, [open, dialogRef]);
+}

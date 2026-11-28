@@ -1,5 +1,12 @@
 import type { MediaSelection, MediaUsageInput } from "./types";
 
+/** Preview uses the existing authenticated BFF; persisted Markdown stays public. */
+export function mediaPreviewURL(value: string) {
+  const url = value.trim();
+  if (!/^(https?:\/\/|\/(?!\/)|#)/i.test(url)) return "#";
+  return url.replace(/^\/api\/v1\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/content$/i, "/api/bff/media/$1/content");
+}
+
 function escapeMarkdownLabel(value: string) {
   return value.replaceAll("\\", "\\\\").replaceAll("[", "\\[").replaceAll("]", "\\]");
 }

@@ -3,7 +3,7 @@ import "server-only";
 import { getBackendAccessToken } from "@/lib/server-auth";
 
 export type TrainingCourseRef = { moodle_course_id: number; sort_order: number; required: boolean };
-export type TrainingCohort = { id: string; label: string; starts_at?: string; ends_at?: string; enrollment_opens_at?: string; enrollment_closes_at?: string; status: "scheduled" | "cancelled" | "completed"; sort_order: number };
+export type TrainingCohort = { activity_state?: string; activity_label?: string; id: string; label: string; starts_at?: string; ends_at?: string; enrollment_opens_at?: string; enrollment_closes_at?: string; status: "scheduled" | "cancelled" | "completed"; sort_order: number; capacity?: number; confirmed_count?: number };
 export type TrainingProgram = {
   id: string;
   slug: string;
@@ -64,7 +64,7 @@ export async function listTrainingPrograms(query: string, page: number): Promise
   if (!base) return { data: [], pagination: { page: 1, page_size: 9, total: 0, total_pages: 0 }, error: true };
   const params = new URLSearchParams({ q: query.slice(0, 100), page: String(page), page_size: "9" });
   try {
-    const response = await fetch(`${base}/api/v1/training-programs?${params}`, { next: { revalidate: 60 } });
+    const response = await fetch(`${base}/api/v1/training-programs?${params}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error("training list unavailable");
     return response.json() as Promise<TrainingList>;
   } catch {
@@ -147,7 +147,7 @@ export async function getRelatedTrainingPrograms(currentSlug: string, limit = 3)
 }
 
 export type CohortEnrollmentState = {
-  status: "open" | "upcoming" | "closed" | "completed" | "cancelled";
+  status: "open" | "upcoming" | "closed" | "completed" | "cancelled" | "full";
   label: string;
   badgeClass: string;
   canEnroll: boolean;
@@ -166,6 +166,21 @@ export function getCohortEnrollmentState(cohort: TrainingCohort, now = new Date(
     return {
       status: "completed",
       label: "Selesai",
+      badgeClass: "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
+      canEnroll: false,
+    };
+  }
+
+  // Quota enforcement: check if confirmed count reached capacity
+  if (
+    cohort.capacity &&
+    cohort.capacity > 0 &&
+    typeof cohort.confirmed_count === "number" &&
+    cohort.confirmed_count >= cohort.capacity
+  ) {
+    return {
+      status: "full",
+      label: "Kuota Penuh",
       badgeClass: "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
       canEnroll: false,
     };
@@ -231,6 +246,15 @@ export function getProgramEnrollmentSummary(cohorts?: TrainingCohort[], now = ne
       hasOpenCohort: true,
       label: openCohort.label === "Terjadwal" ? "Jadwal Aktif" : "Pendaftaran Dibuka",
       className: "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900",
+    };
+  }
+
+  const allFull = states.length > 0 && states.every(s => s.status === "full");
+  if (allFull) {
+    return {
+      hasOpenCohort: false,
+      label: "Kuota Penuh",
+      className: "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
     };
   }
 

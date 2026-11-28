@@ -50,6 +50,9 @@ export const sortOptions = [
 
 type Props = {
   initialItems: CatalogItem[];
+  sourcePage?: number;
+  sourcePages?: number;
+  sourceTotal?: number;
   initialFormat?: string;
   initialCategory?: string;
   initialTag?: string;
@@ -60,6 +63,9 @@ type Props = {
 
 export function CatalogExplorer({
   initialItems,
+  sourcePage = 1,
+  sourcePages = 1,
+  sourceTotal = initialItems.length,
   initialFormat = "",
   initialCategory = "",
   initialTag = "",
@@ -78,6 +84,7 @@ export function CatalogExplorer({
     (format: string, level: string, category: string, tag: string, sort: string, q: string) => {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams();
+      if (sourcePage > 1) params.set("page", String(sourcePage));
       if (q) params.set("q", q);
       if (format) params.set("format", format);
       if (category) params.set("category", category);
@@ -88,7 +95,7 @@ export function CatalogExplorer({
       const newUrl = queryStr ? `/catalog?${queryStr}` : "/catalog";
       window.history.replaceState(null, "", newUrl);
     },
-    []
+    [sourcePage]
   );
 
   const handleFormatChange = useCallback(
@@ -487,6 +494,7 @@ export function CatalogExplorer({
       </div>
 
       {/* Catalog Cards Grid */}
+      <p className="mb-4 text-xs text-slate-500">{initialItems.length} materi dimuat dari {sourceTotal} materi pada sumber katalog. Filter dan pengurutan berlaku pada halaman sumber ini.</p>
       {sortedItems.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {sortedItems.map((item) => (
@@ -605,6 +613,15 @@ export function CatalogExplorer({
           onAction={handleResetAll}
         />
       )}
+      <nav className="mt-6 flex flex-wrap items-center justify-between gap-3" aria-label="Paginasi sumber katalog">
+        <span className="text-sm text-slate-500">Halaman sumber {sourcePage} dari {sourcePages}</span>
+        <div className="flex gap-2">{[sourcePage - 1, sourcePage + 1].map((target,index)=>{
+          const params=new URLSearchParams({page:String(target)});
+          if(query) params.set("q",query); if(selectedFormat) params.set("format",selectedFormat); if(selectedLevel) params.set("level",selectedLevel); if(selectedCategory) params.set("category",selectedCategory); if(selectedTag) params.set("tag",selectedTag); if(selectedSort!=="latest") params.set("sort",selectedSort);
+          const label=index===0?"Sebelumnya":"Berikutnya";
+          return target<1||target>sourcePages ? <span key={index} className="portal-button-secondary opacity-50" aria-disabled="true">{label}</span> : <Link key={index} href={`/catalog?${params}`} className="portal-button-secondary">{label}</Link>;
+        })}</div>
+      </nav>
     </>
   );
 }

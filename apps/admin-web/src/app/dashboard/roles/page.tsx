@@ -1,7 +1,8 @@
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
-import { rbacPolicyStore } from "@/lib/rbac/policy-store";
+import { getRolePoliciesAction } from "@/app/actions/rbac";
+import { AdminDataError } from "@/components/admin-data-error";
 import { CubaRbacManager } from "@/components/rbac/cuba-rbac-manager";
 
 export default async function RolesManagementPage() {
@@ -13,7 +14,8 @@ export default async function RolesManagementPage() {
     redirect("/dashboard");
   }
 
-  const rolePolicies = rbacPolicyStore.getRolePolicies();
+  let rolePolicies;
+  try{rolePolicies=await getRolePoliciesAction();}catch(error){return <AdminDataError error={error instanceof Error?error.message:"Kebijakan tidak tersedia"}/>;}
 
   return (
     <div className="admin-page space-y-8">
@@ -23,7 +25,7 @@ export default async function RolesManagementPage() {
           <p className="admin-kicker">OTORISASI GRANULAR</p>
           <h1 className="admin-page-title">Peran & Izin Akses</h1>
           <p className="admin-page-copy">
-            Kelola peran sistem dan peran kustom, tetapkan matriks hak akses granular per modul, dan simulasikan kebijakan keamanan.
+            Kelola kebijakan persisten peran SSO yang sudah ada. Kebijakan membatasi akses server; pemberian izin tetap mengikuti kewenangan domain. Template kustom tidak otomatis membuat atau menetapkan peran SSO.
           </p>
         </div>
       </header>

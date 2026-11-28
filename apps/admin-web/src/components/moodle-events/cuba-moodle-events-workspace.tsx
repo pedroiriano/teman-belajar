@@ -1,5 +1,6 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
 import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
 
@@ -15,6 +16,7 @@ import {
   requeueMoodleEventAction,
 } from "@/app/actions/moodle-events";
 import { AdminDataTable } from "@/components/admin-data-table";
+import { CubaSelect2 } from "@/components/cuba-select2";
 
 interface CubaMoodleEventsWorkspaceProps {
   initialSummary: MoodleEventSummary;
@@ -137,16 +139,9 @@ export function CubaMoodleEventsWorkspace({
   const isSomeSelected =
     allCurrentKeys.some((id) => selectedIds.has(id)) && !isAllSelected;
 
-  const handleToggleSelectAll = (checked: boolean) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        allCurrentKeys.forEach((id) => next.add(id));
-      } else {
-        allCurrentKeys.forEach((id) => next.delete(id));
-      }
-      return next;
-    });
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? allCurrentKeys;
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: string) => {
@@ -340,22 +335,22 @@ export function CubaMoodleEventsWorkspace({
         ]}
         onStatusFilterChange={(s) => handleFilterChange(s, eventTypeFilter)}
         actions={
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 sr-only">Tipe Peristiwa</label>
-            <select
+          <div className="w-60 text-xs">
+            <CubaSelect2
+              id="moodle-event-type-filter"
               value={eventTypeFilter}
-              onChange={(e) => handleFilterChange(statusFilter, e.target.value)}
-              className="admin-input !h-9 !w-auto !py-1 text-xs"
-              aria-label="Filter tipe peristiwa"
-            >
-              <option value="all">Semua Tipe</option>
-              <option value="learning.user_enrolled">learning.user_enrolled</option>
-              <option value="learning.course_completed">learning.course_completed</option>
-              <option value="learning.activity_completed">learning.activity_completed</option>
-              <option value="learning.badge_awarded">learning.badge_awarded</option>
-              <option value="learning.certificate_issued">learning.certificate_issued</option>
-              <option value="learning.course_updated">learning.course_updated</option>
-            </select>
+              onChange={(val) => handleFilterChange(statusFilter, val)}
+              options={[
+                { value: "all", label: "Semua Tipe" },
+                { value: "learning.user_enrolled", label: "learning.user_enrolled" },
+                { value: "learning.course_completed", label: "learning.course_completed" },
+                { value: "learning.activity_completed", label: "learning.activity_completed" },
+                { value: "learning.badge_awarded", label: "learning.badge_awarded" },
+                { value: "learning.certificate_issued", label: "learning.certificate_issued" },
+                { value: "learning.course_updated", label: "learning.course_updated" },
+              ]}
+              clearable={false}
+            />
           </div>
         }
         selectable={true}

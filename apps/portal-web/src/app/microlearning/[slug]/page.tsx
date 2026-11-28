@@ -1,3 +1,4 @@
+import {MicrolearningPlayer} from "@/components/microlearning/microlearning-player";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -33,7 +34,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   } catch { return { title: "Pembelajaran Singkat" }; }
 }
 
-export default async function MicrolearningDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function MicrolearningDetailPage({ params,searchParams }: { params: Promise<{ slug: string }>;searchParams?:Promise<{from_path?:string}> }) {
   const { slug } = await params;
   if (!isMicrolearningSlug(slug)) notFound();
   let item;
@@ -43,6 +44,7 @@ export default async function MicrolearningDetailPage({ params }: { params: Prom
     getMicrolearningLearnerState(item.id),
     getMicrolearningRatingSummary(item.id),
   ]);
+  const query=await searchParams;const fromPath=query?.from_path&&isMicrolearningSlug(query.from_path)?query.from_path:undefined;
   const canonical = absolutePublicUrl(`/microlearning/${item.slug}`);
   const playableVideo = item.format === "video" && isAllowedMicrolearningVideoUrl(item.video_url) ? item.video_url : undefined;
 
@@ -78,7 +80,7 @@ export default async function MicrolearningDetailPage({ params }: { params: Prom
         breadcrumbs={breadcrumbs}
       />
     <section className="portal-container grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <ContentCard id="microlearning-content" tabIndex={-1} className="p-6 sm:p-8"><p className="portal-eyebrow">Materi pembelajaran</p>{item.format === "video" && playableVideo ? <video controls preload="metadata" src={playableVideo} className="mt-5 aspect-video w-full rounded-2xl bg-slate-950" aria-label={`Video ${item.title}`}>Browser Anda tidak mendukung pemutar video. <a href={playableVideo}>Buka video</a>.</video> : item.format === "video" ? <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm leading-6 text-slate-600"><strong className="text-slate-900">Media video belum tersedia.</strong><p className="mt-1">Materi teks tetap dapat dibaca dari halaman ini.</p></div> : null}<div className="mt-7 whitespace-pre-line text-base leading-8 text-slate-700">{item.body}</div></ContentCard>
+      <ContentCard id="microlearning-content" tabIndex={-1} className="p-6 sm:p-8"><p className="portal-eyebrow">Materi pembelajaran</p>{item.format === "video" && playableVideo ? <MicrolearningPlayer itemId={item.id} url={playableVideo} title={item.title} initialPosition={learner.progress?.position_seconds||0} maxPosition={item.duration_minutes*60}/> : item.format==="video"?<p role="status" className="portal-copy mt-5">Media video belum tersedia. Materi teks tetap dapat dibaca.</p>:null}<div className="mt-7 whitespace-pre-line text-base leading-8 text-slate-700 dark:text-slate-300">{item.body}</div></ContentCard>
       <div className="self-start lg:sticky lg:top-24">
         <DetailSidebar
           factsTitle="Informasi Materi"
@@ -103,6 +105,8 @@ export default async function MicrolearningDetailPage({ params }: { params: Prom
                 durationMinutes={item.duration_minutes}
                 initialProgress={learner.progress}
                 initialBookmarked={learner.bookmarked}
+                progressAvailable={learner.progress!==null}
+                bookmarkAvailable={"bookmarkAvailable" in learner?!!learner.bookmarkAvailable:false}
               />
             ) : (
               <div>
@@ -112,6 +116,7 @@ export default async function MicrolearningDetailPage({ params }: { params: Prom
               </div>
             )}
 
+            {fromPath&&<Link href={`/learning-paths/${fromPath}`} className="portal-button-secondary mt-4 w-full text-center">Kembali ke Jalur Belajar</Link>}
             <MicrolearningRating
               itemId={item.id}
               authenticated={learner.authenticated}

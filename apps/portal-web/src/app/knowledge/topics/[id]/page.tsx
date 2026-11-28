@@ -9,8 +9,8 @@ async function getNode(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const apiBase = process.env.PORTAL_API_INTERNAL_URL; if (!apiBase) throw new Error("Missing PORTAL_API_INTERNAL_URL");
   const [treeResponse, articleResponse] = await Promise.all([
-    fetch(`${apiBase}/api/v1/knowledge/tree`, { next: { revalidate: 300 } }),
-    fetch(`${apiBase}/api/v1/knowledge?node=${encodeURIComponent(id)}&page_size=100`, { next: { revalidate: 300 } }),
+    fetch(`${apiBase}/api/v1/knowledge/tree`, { cache: "no-store", signal: AbortSignal.timeout(8_000) }),
+    fetch(`${apiBase}/api/v1/knowledge?node=${encodeURIComponent(id)}&page_size=100`, { cache: "no-store", signal: AbortSignal.timeout(8_000) }),
   ]);
   if (!treeResponse.ok || !articleResponse.ok) return null;
   const tree = await treeResponse.json() as PublicKnowledgeTreeResponse; const match = findKnowledgeNode(tree.data || [], id); if (!match) return null;

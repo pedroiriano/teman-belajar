@@ -26,6 +26,8 @@ function mapSessionToAdminItem(s: any): AdminWebinarItem {
   }
 
   return {
+    activity_state: s.activity_state,
+    activity_label: s.activity_label,
     id: s.id,
     title: s.title,
     description: s.summary || s.description || "",

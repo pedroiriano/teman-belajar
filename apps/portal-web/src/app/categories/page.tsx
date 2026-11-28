@@ -1,6 +1,6 @@
 ﻿import type { Metadata } from "next";
 import Link from "next/link";
-import { EmptyState, PageHero } from "@/components/techwind";
+import { EmptyState, PageHero, Pagination } from "@/components/techwind";
 import { PortalIcon } from "@/components/portal-icon";
 import type { TaxonomyTerm } from "@/lib/discovery/types";
 
@@ -27,8 +27,11 @@ async function getCategories(): Promise<TermWithUsage[]> {
   }
 }
 
-export default async function CategoriesIndexPage() {
+export default async function CategoriesIndexPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const categories = await getCategories();
+  const params = await searchParams;
+  const totalPages = Math.max(1, Math.ceil(categories.length / 12));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params.page)) || 1));
 
   return (
     <div>
@@ -55,8 +58,8 @@ export default async function CategoriesIndexPage() {
             description="Kategori pembelajaran akan segera hadir setelah materi terkait dipublikasikan."
           />
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {categories.map((cat) => (
+          <div><div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.slice((page - 1) * 12, page * 12).map((cat) => (
               <Link
                 key={cat.id || cat.slug}
                 href={`/categories/${cat.slug}`}
@@ -85,7 +88,7 @@ export default async function CategoriesIndexPage() {
                 </div>
               </Link>
             ))}
-          </div>
+          </div><Pagination path="/categories" pagination={{ page, page_size: 12, total: categories.length, total_pages: totalPages }} /></div>
         )}
       </section>
     </div>

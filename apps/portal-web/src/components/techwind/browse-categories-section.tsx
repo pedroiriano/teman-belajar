@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TechwindReferenceIcon } from "./reference-icon";
 import type { HTMLAttributes } from "react";
 
 export interface CategoryItem {
@@ -9,59 +10,15 @@ export interface CategoryItem {
   iconName: string;
 }
 
-const defaultCategories: CategoryItem[] = [
-  {
-    id: "tech",
-    title: "Teknologi & Pemrograman",
-    lessonCount: "18 Pelajaran",
-    href: "/catalog?category=teknologi",
-    iconName: "ri-code-s-slash-line",
-  },
-  {
-    id: "data",
-    title: "Sains Data & AI",
-    lessonCount: "14 Pelajaran",
-    href: "/catalog?category=data",
-    iconName: "ri-pie-chart-line",
-  },
-  {
-    id: "security",
-    title: "Keamanan Siber",
-    lessonCount: "10 Pelajaran",
-    href: "/catalog?category=keamanan",
-    iconName: "ri-shield-check-line",
-  },
-  {
-    id: "leadership",
-    title: "Kepemimpinan Strategis",
-    lessonCount: "16 Pelajaran",
-    href: "/catalog?category=kepemimpinan",
-    iconName: "ri-award-line",
-  },
-  {
-    id: "marketing",
-    title: "Komunikasi & Pemasaran",
-    lessonCount: "12 Pelajaran",
-    href: "/catalog?category=komunikasi",
-    iconName: "ri-megaphone-line",
-  },
-  {
-    id: "collaboration",
-    title: "Kolaborasi & Produktivitas",
-    lessonCount: "15 Pelajaran",
-    href: "/catalog?category=kolaborasi",
-    iconName: "ri-team-line",
-  },
-];
-
 interface BrowseCategoriesSectionProps extends HTMLAttributes<HTMLElement> {
   categories?: CategoryItem[];
 }
 
 export function BrowseCategoriesSection({
-  categories = defaultCategories,
+  categories = [],
   ...props
 }: BrowseCategoriesSectionProps) {
+  if (!categories.length) return null;
   return (
     <section
       {...props}
@@ -110,7 +67,7 @@ export function BrowseCategoriesSection({
               className="px-3 py-8 rounded-xl shadow-sm dark:shadow-gray-800 group text-center bg-white dark:bg-slate-900 hover:bg-primary/5 dark:hover:bg-primary/5 hover:-translate-y-1.5 duration-500 border border-slate-100 dark:border-slate-800 transition-all flex flex-col items-center justify-center"
             >
               <div className="size-18 bg-primary/5 group-hover:bg-primary text-primary group-hover:text-white rounded-full text-2xl flex items-center justify-center shadow-xs dark:shadow-gray-800 duration-500 mx-auto transition-colors">
-                <i className={`${cat.iconName} leading-none`} />
+                <TechwindReferenceIcon name={cat.iconName} className="h-8 w-8" />
               </div>
 
               <div className="content mt-5 w-full px-2">

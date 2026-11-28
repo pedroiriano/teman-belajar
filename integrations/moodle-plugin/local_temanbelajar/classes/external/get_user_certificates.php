@@ -49,6 +49,7 @@ final class get_user_certificates extends external_api {
             'userid' => $userid,
         ]);
         self::validate_context(context_system::instance());
+        require_capability('local/temanbelajar:readanalytics', context_system::instance());
 
         $uid = $params['userid'];
         if ($uid <= 0) {
@@ -63,7 +64,7 @@ final class get_user_certificates extends external_api {
 
         $sql = "SELECT ci.id, ci.code, ci.timecreated, ci.customcertid,
                        c.id AS courseid, c.fullname AS coursename, c.shortname AS courseshortname,
-                       cc.name AS certificatename
+                       cc.name AS certificatename, cc.verifyany
                   FROM {customcert_issues} ci
                   JOIN {customcert} cc ON cc.id = ci.customcertid
                   JOIN {course} c ON c.id = cc.course
@@ -74,13 +75,13 @@ final class get_user_certificates extends external_api {
         $results = [];
 
         foreach ($records as $rec) {
+            $cm = get_coursemodule_from_instance('customcert', $rec->customcertid, $rec->courseid, false, MUST_EXIST);
             $verifyurl = new moodle_url('/mod/customcert/verify_certificate.php', [
+                'contextid' => \context_module::instance($cm->id)->id,
                 'code' => $rec->code,
             ]);
-            $downloadurl = new moodle_url('/mod/customcert/my_certificates.php', [
-                'userid' => $uid,
-                'certificateid' => $rec->customcertid,
-                'downloadcert' => 1,
+            $downloadurl = new moodle_url('/local/temanbelajar/certificate.php', [
+                'id' => (int)$rec->id,
             ]);
 
             $results[] = [
@@ -94,6 +95,7 @@ final class get_user_certificates extends external_api {
                 'timecreated' => (int) $rec->timecreated,
                 'downloadurl' => $downloadurl->out(false),
                 'verifyurl' => $verifyurl->out(false),
+                'publicverification' => (bool)$rec->verifyany,
             ];
         }
 
@@ -118,6 +120,7 @@ final class get_user_certificates extends external_api {
                 'timecreated' => new external_value(PARAM_INT, 'Timestamp when certificate was issued'),
                 'downloadurl' => new external_value(PARAM_URL, 'URL to download certificate PDF'),
                 'verifyurl' => new external_value(PARAM_URL, 'URL to verify certificate authenticity'),
+                'publicverification' => new external_value(PARAM_BOOL, 'Issuing activity allows public verification'),
             ])
         );
     }

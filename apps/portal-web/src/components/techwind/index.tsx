@@ -925,8 +925,8 @@ export function Tabs({ items, label = "Tab navigasi" }: { items: Array<{ href: s
   return <nav className="flex gap-2 overflow-x-auto pb-2" aria-label={label}>{items.map((item) => <Link key={item.href} href={item.href} scroll={false} aria-current={item.current ? "page" : undefined} className={item.current ? "portal-filter-active" : "portal-filter"}>{item.label}</Link>)}</nav>;
 }
 
-export function Accordion({ title, children, defaultOpen = false }: { title: string; children: ReactNode; defaultOpen?: boolean }) {
-  return <details className="portal-faq" open={defaultOpen}><summary>{title}</summary><div>{children}</div></details>;
+export function Accordion({ title, children, defaultOpen = false, group = "portal-content-accordion" }: { title: string; children: ReactNode; defaultOpen?: boolean; group?: string }) {
+  return <details name={group} className="portal-faq" open={defaultOpen}><summary>{title}</summary><div>{children}</div></details>;
 }
 
 export function Progress({ value, label, showValue = true }: { value: number; label: string; showValue?: boolean }) {
@@ -1076,7 +1076,7 @@ export function Pagination({
   label?: string;
   className?: string;
 }) {
-  if (!pagination || pagination.total_pages <= 1) return null;
+  if (!pagination || pagination.total <= 0) return null;
   const previous = Math.max(1, pagination.page - 1);
   const next = Math.min(pagination.total_pages, pagination.page + 1);
   const href = getHref ?? ((page: number) => {
@@ -1090,6 +1090,8 @@ export function Pagination({
     <div className={cx("grid md:grid-cols-12 grid-cols-1 mt-10", className)}>
       <div className="md:col-span-12 text-center">
         <nav aria-label={label}>
+          <p className="mb-3 text-sm text-slate-500" role="status">Menampilkan {(pagination.page - 1) * pagination.page_size + 1}–{Math.min(pagination.page * pagination.page_size, pagination.total)} dari {pagination.total} data · {pagination.page_size} per halaman</p>
+          {pagination.total_pages > 1 && (
           <ul className="inline-flex items-center -space-x-px text-sm">
             <li>
               <Link
@@ -1158,6 +1160,7 @@ export function Pagination({
               </Link>
             </li>
           </ul>
+          )}
         </nav>
       </div>
     </div>
@@ -1175,12 +1178,12 @@ export function TechwindCourseCard({
   category,
   title,
   summary,
-  instructorName = "Tim Pengajar",
-  instructorAvatar = "/techwind-hero/client/01.jpg",
-  materialCount = 12,
-  duration = "6 jam",
-  views = "1.2k",
-  badge = "Gratis",
+  instructorName,
+  instructorAvatar,
+  materialCount,
+  duration,
+  views,
+  badge,
   progress,
   completed,
 }: {
@@ -1221,19 +1224,19 @@ export function TechwindCourseCard({
             </span>
           </div>
         ) : null}
-        <div className="absolute inset-x-0 bottom-0 opacity-0 group-hover:opacity-100 duration-500 ease-in-out">
+        {instructorName ? <div className="absolute inset-x-0 bottom-0 opacity-0 group-hover:opacity-100 duration-500 ease-in-out">
           <div className="pb-4 px-4 flex items-center">
-            <img
-              alt={instructorName}
+            {instructorAvatar ? <img
+              alt=""
               className="size-10 rounded-full shadow-md dark:shadow-gray-800 object-cover"
               src={instructorAvatar}
-            />
+            /> : null}
             <div className="ms-3">
               <span className="font-semibold text-white block text-sm">{instructorName}</span>
               <span className="text-white/70 text-xs">Instruktur</span>
             </div>
           </div>
-        </div>
+        </div> : null}
       </div>
       <div className="content p-6 relative">
         <span className="font-medium block text-primary text-xs uppercase tracking-wider">{category}</span>
@@ -1263,25 +1266,25 @@ export function TechwindCourseCard({
           </div>
         )}
         <ul className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center list-none text-slate-500 dark:text-slate-400 text-xs font-medium">
-          <li className="flex items-center me-4">
+          {materialCount !== undefined ? <li className="flex items-center me-4">
             <svg className="size-4 leading-none me-1.5 text-slate-900 dark:text-white inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
             </svg>
             <span>{materialCount} Materi</span>
-          </li>
-          <li className="flex items-center me-4">
+          </li> : null}
+          {duration ? <li className="flex items-center me-4">
             <svg className="size-4 leading-none me-1.5 text-slate-900 dark:text-white inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
             <span>{duration}</span>
-          </li>
-          <li className="flex items-center">
+          </li> : null}
+          {views ? <li className="flex items-center">
             <svg className="size-4 leading-none me-1.5 text-slate-900 dark:text-white inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
             </svg>
             <span>{views}</span>
-          </li>
+          </li> : null}
         </ul>
         {badge ? (
           <div className="absolute -top-7 right-6 z-10 opacity-0 group-hover:opacity-100 duration-500 ease-in-out">

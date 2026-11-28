@@ -1,10 +1,16 @@
 "use client";
 
+import { useAdminLiveData } from "@/hooks/use-admin-live-data";
+
+import { ContentChangeRequestLink } from "@/components/content-change-request-link";
+
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminDataTable, type ColumnHeader } from "@/components/admin-data-table";
+import { CubaSelect2 } from "@/components/cuba-select2";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 
 const emptySubscribe = () => () => {};
 import {
@@ -170,11 +176,14 @@ function draftFrom(item: TrainingProgram): Draft {
     cohorts: (item.cohorts || []).map((cohort) => ({
       id: cohort.id,
       label: cohort.label,
+      activity_label: cohort.activity_label,
       starts_at: cohort.starts_at || null,
       ends_at: cohort.ends_at || null,
       enrollment_opens_at: cohort.enrollment_opens_at || null,
       enrollment_closes_at: cohort.enrollment_closes_at || null,
       status: cohort.status,
+      capacity: cohort.capacity || 50,
+      confirmed_count: cohort.confirmed_count || 0,
     })),
   };
 }
@@ -196,6 +205,7 @@ export default function TrainingProgramsAdminPage() {
   // Table sorting & pagination
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [serverTotal, setServerTotal] = useState(0);
   const [sortKey, setSortKey] = useState<string>("title");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
@@ -266,7 +276,7 @@ export default function TrainingProgramsAdminPage() {
   );
 
   const load = useCallback(async () => {
-    const result = await getTrainingWorkspaceAction({ q: query, status });
+    const result = await getTrainingWorkspaceAction({ q: query, status, page, pageSize });
     setLoading(false);
     if (!result.success) {
       setError(result.error);
@@ -276,14 +286,18 @@ export default function TrainingProgramsAdminPage() {
       return;
     }
     setPrograms(result.programs);
+    setServerTotal(result.pagination?.total ?? result.programs.length);
+      setPage(current => Math.min(current, Math.max(1, result.pagination?.total_pages ?? 1)));
     setOptions(result.courses);
     setRoles(result.roles);
     setError("");
-  }, [query, status]);
+  }, [query, status, page, pageSize]);
+
+  useAdminLiveData(load);
 
   useEffect(() => {
     let active = true;
-    void getTrainingWorkspaceAction({ q: query, status }).then((result) => {
+    void getTrainingWorkspaceAction({ q: query, status, page, pageSize }).then((result) => {
       if (!active) return;
       setLoading(false);
       if (!result.success) {
@@ -294,6 +308,8 @@ export default function TrainingProgramsAdminPage() {
         return;
       }
       setPrograms(result.programs);
+    setServerTotal(result.pagination?.total ?? result.programs.length);
+      setPage(current => Math.min(current, Math.max(1, result.pagination?.total_pages ?? 1)));
       setOptions(result.courses);
       setRoles(result.roles);
       setError("");
@@ -301,9 +317,31 @@ export default function TrainingProgramsAdminPage() {
     return () => {
       active = false;
     };
-  }, [query, status]);
+  }, [query, status, page, pageSize]);
+
+  const isDirty = useMemo(() => {
+    if (!creating && !selected) return false;
+    if (busy) return false;
+    if (creating) {
+      return Boolean(draft.title.trim() || draft.summary.trim() || draft.description.trim());
+    }
+    if (selected) {
+      return (
+        draft.title !== selected.title ||
+        draft.summary !== selected.summary ||
+        draft.description !== selected.description ||
+        draft.category !== (selected.category || "") ||
+        draft.audience !== (selected.audience || "") ||
+        draft.eligibility_text !== (selected.eligibility_text || "")
+      );
+    }
+    return false;
+  }, [creating, selected, busy, draft]);
+
+  const { confirmLeave } = useUnsavedChangesGuard({ isDirty });
 
   const choose = (item: TrainingProgram) => {
+    if (isDirty && !confirmLeave()) return;
     setSelected(item);
     let initial = draftFrom(item);
     if (typeof window !== "undefined") {
@@ -342,6 +380,7 @@ export default function TrainingProgramsAdminPage() {
   }, [selected, draft.cohorts]);
 
   const startCreate = () => {
+    if (isDirty && !confirmLeave()) return;
     setSelected(null);
     setDraft(emptyDraft);
     setCreating(true);
@@ -378,9 +417,8 @@ export default function TrainingProgramsAdminPage() {
   }, [programs, sortKey, sortDirection]);
 
   const pagedPrograms = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return sortedPrograms.slice(start, start + pageSize);
-  }, [sortedPrograms, page, pageSize]);
+    return sortedPrograms;
+  }, [sortedPrograms]);
 
   const scrollToForm = () => {
     setTimeout(() => {
@@ -402,6 +440,7 @@ export default function TrainingProgramsAdminPage() {
   };
 
   const closeForm = () => {
+    if (isDirty && !confirmLeave()) return;
     setSelected(null);
     setCreating(false);
     setDraft(emptyDraft);
@@ -652,6 +691,7 @@ export default function TrainingProgramsAdminPage() {
 
   return (
     <div className="admin-page space-y-6">
+      <ContentChangeRequestLink entityType="training_program" entityId={selected?.id} />
       <header className="admin-page-header">
         <div>
           <p className="admin-kicker">Komposisi Program &amp; Kursus</p>
@@ -720,12 +760,13 @@ export default function TrainingProgramsAdminPage() {
               setStatus(val);
               setPage(1);
             }}
+            sortScope="page"
             sortKey={sortKey}
             sortDirection={sortDirection}
             onSortChange={handleSortChange}
             page={page}
             pageSize={pageSize}
-            total={sortedPrograms.length}
+            total={serverTotal}
             onPageChange={setPage}
             onPageSizeChange={(newSize) => {
               setPageSize(newSize);
@@ -982,7 +1023,7 @@ export default function TrainingProgramsAdminPage() {
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                         {unlockCoreInfo
-                          ? "Kunci informasi utama telah dibuka. Anda dapat mengubah ID, Judul, Kategori, Prasyarat, dan Komposisi Kursus Moodle."
+                          ? "Kunci informasi utama telah dibuka. Anda dapat menyunting informasi yang diizinkan API. ID program tetap permanen."
                           : "ID, Judul, Kategori, Prasyarat, dan Komposisi Kursus terkunci demi integritas data. Hanya Gelombang/Batch yang dapat ditambah/diubah."}
                       </p>
                     </div>
@@ -1017,7 +1058,7 @@ export default function TrainingProgramsAdminPage() {
                           className="admin-button-secondary !border-sky-500 !text-sky-700 dark:!text-sky-300 hover:!bg-sky-50 dark:hover:!bg-sky-950/50 text-xs font-bold flex items-center gap-1.5"
                         >
                           <AdminIcon name="unlock" className="h-3.5 w-3.5" />
-                          <span>Minta Ubah Informasi Utama</span>
+                          <span>Ubah Informasi Utama Sesuai Akses</span>
                         </button>
                       )}
                     </div>
@@ -1229,31 +1270,28 @@ export default function TrainingProgramsAdminPage() {
                       )}
                     </div>
                     <div className="flex items-center gap-3">
-                      <select
+                      <CubaSelect2
                         id="program-category-select"
-                        className="admin-input flex-1"
+                        className="flex-1"
                         value={draft.category || "Umum"}
-                        onChange={(e) => {
-                          if (e.target.value === "__ADD_NEW__") {
+                        onChange={(val) => {
+                          if (val === "__ADD_NEW__") {
                             handleOpenCategoryModal();
                           } else {
-                            set("category", e.target.value);
+                            set("category", val);
                           }
                         }}
-                      >
-                        <optgroup label="Daftar Kategori Tersedia">
-                          {allCategories.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Tindakan Kustom">
-                          <option value="__ADD_NEW__" className="font-bold text-sky-600">
-                            + Tambah Kategori Baru (Kustom)...
-                          </option>
-                        </optgroup>
-                      </select>
+                        searchable={true}
+                        searchPlaceholder="Cari bidang keahlian..."
+                        options={[
+                          ...allCategories.map((cat) => ({ value: cat, label: cat })),
+                          {
+                            value: "__ADD_NEW__",
+                            label: "+ Tambah Kategori Baru (Kustom)...",
+                            sublabel: "Tindakan Kustom",
+                          },
+                        ]}
+                      />
                       <button
                         type="button"
                         onClick={handleOpenCategoryModal}
@@ -1291,21 +1329,22 @@ export default function TrainingProgramsAdminPage() {
                         Level: {draft.level || "Menengah"}
                       </span>
                     </div>
-                    <select
+                    <CubaSelect2
                       id="program-level"
-                      className="admin-input w-full"
                       value={draft.level || "Menengah"}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         set(
                           "level",
-                          e.target.value as "Pemula" | "Menengah" | "Mahir"
+                          val as "Pemula" | "Menengah" | "Mahir"
                         )
                       }
-                    >
-                      <option value="Pemula">Pemula (Dasar / Fundamental) — Tanpa prasyarat teknis khusus</option>
-                      <option value="Menengah">Menengah (Intermediate) — Membutuhkan pemahaman dasar atau pengalaman praktis</option>
-                      <option value="Mahir">Mahir (Advanced / Spesialis) — Pembahasan mendalam, arsitektur, dan studi kasus lanjutan</option>
-                    </select>
+                      searchable={false}
+                      options={[
+                        { value: "Pemula", label: "Pemula (Dasar / Fundamental)", sublabel: "Tanpa prasyarat teknis khusus" },
+                        { value: "Menengah", label: "Menengah (Intermediate)", sublabel: "Membutuhkan pemahaman dasar atau pengalaman praktis" },
+                        { value: "Mahir", label: "Mahir (Advanced / Spesialis)", sublabel: "Pembahasan mendalam, arsitektur, dan studi kasus lanjutan" },
+                      ]}
+                    />
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Menentukan lencana tingkat kesulitan dan pencocokan filter pembelajar di Web Publik.
                     </p>
@@ -1557,26 +1596,31 @@ export default function TrainingProgramsAdminPage() {
                         >
                           Tambah dari Katalog Moodle
                         </label>
-                        <select
+                        <CubaSelect2
                           id="course-picker"
-                          className="admin-input mt-1.5"
                           value=""
-                          onChange={(event) => {
+                          onChange={(val) => {
+                            if (!val) return;
                             const option = options.find(
-                              (item) => item.id === Number(event.target.value)
+                              (item) => item.id === Number(val)
                             );
                             if (option) addCourse(option);
                           }}
-                        >
-                          <option value="">Pilih course Moodle untuk ditambahkan…</option>
-                          {options
-                            .filter((item) => !selectedCourseIds.has(item.id))
-                            .map((option) => (
-                              <option key={option.id} value={option.id}>
-                                {option.full_name} ({option.short_name})
-                              </option>
-                            ))}
-                        </select>
+                          placeholder="Pilih course Moodle untuk ditambahkan…"
+                          searchable={true}
+                          searchPlaceholder="Cari nama atau kode course Moodle..."
+                          className="mt-1.5"
+                          options={[
+                            { value: "", label: "Pilih course Moodle untuk ditambahkan…" },
+                            ...options
+                              .filter((item) => !selectedCourseIds.has(item.id))
+                              .map((option) => ({
+                                value: String(option.id),
+                                label: `${option.full_name} (${option.short_name})`,
+                                sublabel: `ID: ${option.id} · Kategori: ${option.category || "Umum"}`,
+                              })),
+                          ]}
+                        />
                       </div>
                     )}
                   </fieldset>
@@ -1598,33 +1642,46 @@ export default function TrainingProgramsAdminPage() {
                         <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 px-2 py-0.5 text-[11px] font-bold">
                           Multi-Batch Aktif
                         </span>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 text-[11px] font-bold">
+                          📅 Sinkron Otomatis ke Jadwal Publikasi
+                        </span>
                       </div>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Satu objek program pelatihan ini mendukung multi gelombang (batch). Tambah dan kelola banyak gelombang belajar beserta periode pendaftaran dan pelaksanaan (WIB).
+                        Satu objek program pelatihan ini mendukung multi gelombang (batch). Setiap gelombang dengan tanggal mulai akan otomatis masuk ke Kalender Jadwal Publikasi Platform.
                       </p>
                     </div>
-                    {cohortEditable && (
-                      <button
-                        type="button"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href="/dashboard/schedule?module=Pelatihan"
                         className="admin-button-secondary text-xs font-bold flex items-center gap-1.5"
-                        onClick={() =>
-                          set("cohorts", [
-                            ...draft.cohorts,
-                            {
-                              label: `Gelombang ${draft.cohorts.length + 1}`,
-                              starts_at: null,
-                              ends_at: null,
-                              enrollment_opens_at: null,
-                              enrollment_closes_at: null,
-                              status: "scheduled",
-                            },
-                          ])
-                        }
+                        title="Lihat jadwal seluruh pelatihan di Kalender Platform"
                       >
-                        <AdminIcon name="plus" className="h-3.5 w-3.5" />
-                        <span>+ Tambah Gelombang / Batch</span>
-                      </button>
-                    )}
+                        <AdminIcon name="calendar" className="h-3.5 w-3.5" />
+                        <span>Kalender Jadwal ↗</span>
+                      </Link>
+                      {cohortEditable && (
+                        <button
+                          type="button"
+                          className="admin-button text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                          onClick={() =>
+                            set("cohorts", [
+                              ...draft.cohorts,
+                              {
+                                label: `Gelombang ${draft.cohorts.length + 1}`,
+                                starts_at: null,
+                                ends_at: null,
+                                enrollment_opens_at: null,
+                                enrollment_closes_at: null,
+                                status: "scheduled",
+                              },
+                            ])
+                          }
+                        >
+                          <AdminIcon name="plus" className="h-3.5 w-3.5" />
+                          <span>+ Tambah Gelombang / Batch</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <fieldset disabled={!cohortEditable || busy} className="space-y-4">
@@ -1690,18 +1747,21 @@ export default function TrainingProgramsAdminPage() {
                               >
                                 Status
                               </label>
-                              <select
+                              <p className="text-xs text-[var(--admin-muted)]">Periode kegiatan tersimpan: {cohort.activity_label || "Simpan jadwal untuk memperbarui label"}. Tidak menunjukkan kelulusan Moodle.</p>
+                              <CubaSelect2
                                 id={`cohort-status-${index}`}
-                                className="admin-input mt-1"
+                                className="mt-1"
                                 value={cohort.status}
-                                onChange={(event) =>
-                                  updateCohort(index, "status", event.target.value)
+                                onChange={(val) =>
+                                  updateCohort(index, "status", val as any)
                                 }
-                              >
-                                <option value="scheduled">Terjadwal</option>
-                                <option value="completed">Selesai</option>
-                                <option value="cancelled">Dibatalkan</option>
-                              </select>
+                                searchable={false}
+                                options={[
+                                  { value: "scheduled", label: "Terjadwal" },
+                                  { value: "completed", label: "Selesai" },
+                                  { value: "cancelled", label: "Dibatalkan" },
+                                ]}
+                              />
                             </div>
                             {(
                               [

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AdminIcon } from "@/components/admin-icon";
 import { AdminDataTable, type ColumnHeader } from "@/components/admin-data-table";
+import { CubaSelect2 } from "@/components/cuba-select2";
 import {
   getCourseReviewsAction,
   moderateReviewStatusAction,
@@ -35,64 +36,54 @@ export default function CourseReviewsAdminPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [total, setTotal] = useState(0);
+  const [portalUrl, setPortalUrl] = useState("");
+  const [roles, setRoles] = useState<string[]>([]);
+  const [sortKey, setSortKey] = useState("created_at");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const canModerate = roles.some(role => ["Portal Administrator", "Content Editor", "Reviewer"].includes(role));
+
   // Filter states
   const [programFilter, setProgramFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [ratingFilter, setRatingFilter] = useState<number | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const refreshData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    const [reviewsRes, workspaceRes] = await Promise.all([
-      getCourseReviewsAction({
-        program_slug: programFilter === "all" ? undefined : programFilter,
-        status: statusFilter,
-        rating: ratingFilter === "all" ? undefined : ratingFilter,
-        q: searchQuery,
-      }),
-      getTrainingWorkspaceAction(),
-    ]);
-
-    if (!reviewsRes.success) {
-      setError(reviewsRes.error || "Gagal memuat ulasan pelatihan.");
-    } else {
-      setReviews(reviewsRes.reviews);
-    }
-
-    if (workspaceRes.success) {
-      setPrograms(workspaceRes.programs);
-    }
-    setLoading(false);
-  }, [programFilter, statusFilter, ratingFilter, searchQuery]);
-
+  const filter = useMemo(() => ({
+    program_slug: programFilter === "all" ? undefined : programFilter,
+    status: statusFilter, rating: ratingFilter === "all" ? undefined : ratingFilter,
+    q: searchQuery, page, page_size: pageSize, sort: sortKey, direction: sortDirection,
+  }), [programFilter, statusFilter, ratingFilter, searchQuery, page, pageSize, sortKey, sortDirection]);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const refreshData = useCallback(() => setRefreshVersion(value => value + 1), []);
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      getCourseReviewsAction({
-        program_slug: programFilter === "all" ? undefined : programFilter,
-        status: statusFilter,
-        rating: ratingFilter === "all" ? undefined : ratingFilter,
-        q: searchQuery,
-      }),
-      getTrainingWorkspaceAction(),
-    ]).then(([reviewsRes, workspaceRes]) => {
-      if (!active) return;
-      setLoading(false);
-      if (!reviewsRes.success) {
-        setError(reviewsRes.error || "Gagal memuat ulasan pelatihan.");
-      } else {
-        setReviews(reviewsRes.reviews);
-      }
-      if (workspaceRes.success) {
-        setPrograms(workspaceRes.programs);
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [programFilter, statusFilter, ratingFilter, searchQuery]);
+    const timer = setTimeout(() => {
+      setLoading(true); setError("");
+      void getCourseReviewsAction(filter).then(result => {
+        if (!active) return;
+        setLoading(false); setRoles(result.roles);
+        if (!result.success) { setError(result.error || "Gagal memuat ulasan."); setReviews([]); setTotal(0); return; }
+        setReviews(result.reviews); setTotal(result.pagination.total); setPortalUrl(result.portalUrl);
+        const lastPage = Math.max(1, result.pagination.total_pages);
+        if (page > lastPage) setPage(lastPage);
+      }).catch(() => { if (active) { setLoading(false); setError("Gagal memuat ulasan. Coba perbarui data."); } });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [filter, page, refreshVersion]);
+  useEffect(() => {
+    let active = true;
+    void getTrainingWorkspaceAction().then(result => { if (active && result.success) setPrograms(result.programs); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === "visible") refreshData(); };
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => { window.removeEventListener("focus", refresh); window.clearInterval(timer); };
+  }, [refreshData]);
 
   async function handleModerate(id: string, status: "published" | "hidden" | "flagged") {
     setBusyId(id);
@@ -104,18 +95,10 @@ export default function CourseReviewsAdminPage() {
     } else {
       const label = statusBadges[status]?.label || status;
       setNotice(`Status ulasan berhasil diubah menjadi: ${label}.`);
-      setReviews((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, status, updated_at: new Date().toISOString() } : r))
-      );
+      refreshData();
     }
     setBusyId(null);
   }
-
-  // Pagination & Sorting states
-  const [sortKey, setSortKey] = useState<string>("created_at");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
 
   // Summary metrics
   const stats = useMemo(() => {
@@ -131,6 +114,7 @@ export default function CourseReviewsAdminPage() {
   }, [reviews]);
 
   const handleSortChange = (key: string) => {
+    setPage(1);
     if (sortKey === key) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -139,28 +123,6 @@ export default function CourseReviewsAdminPage() {
     }
   };
 
-  const sortedReviews = useMemo(() => {
-    return [...reviews].sort((a, b) => {
-      let comparison = 0;
-      if (sortKey === "author_name") {
-        comparison = (a.author_name || "").localeCompare(b.author_name || "", "id");
-      } else if (sortKey === "program_slug") {
-        comparison = (a.program_slug || "").localeCompare(b.program_slug || "");
-      } else if (sortKey === "rating") {
-        comparison = a.rating - b.rating;
-      } else if (sortKey === "created_at") {
-        comparison = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      } else if (sortKey === "status") {
-        comparison = (a.status || "").localeCompare(b.status || "");
-      }
-      return sortDirection === "asc" ? comparison : -comparison;
-    });
-  }, [reviews, sortKey, sortDirection]);
-
-  const pagedReviews = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return sortedReviews.slice(start, start + pageSize);
-  }, [sortedReviews, page, pageSize]);
 
   return (
     <div className="admin-page space-y-6" data-cuba-page="course-reviews">
@@ -222,8 +184,8 @@ export default function CourseReviewsAdminPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="admin-card p-4 space-y-1">
           <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Ulasan</p>
-          <div className="text-2xl font-black text-slate-900 dark:text-white">{stats.total}</div>
-          <p className="text-[11px] text-slate-400">Seluruh ulasan terdata</p>
+          <div className="text-2xl font-black text-slate-900 dark:text-white">{loading ? "…" : total}</div>
+          <p className="text-[11px] text-slate-400">Jumlah sesuai filter server</p>
         </div>
         <div className="admin-card p-4 space-y-1">
           <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Rating Rata-rata</p>
@@ -231,17 +193,17 @@ export default function CourseReviewsAdminPage() {
             <span>★</span>
             <span>{stats.avg}</span>
           </div>
-          <p className="text-[11px] text-slate-400">Skor keseluruhan</p>
+          <p className="text-[11px] text-slate-400">Rata-rata pada halaman ini</p>
         </div>
         <div className="admin-card p-4 space-y-1">
           <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Perlu Peninjauan</p>
           <div className="text-2xl font-black text-yellow-600 dark:text-yellow-400">{stats.flagged}</div>
-          <p className="text-[11px] text-slate-400">Ulasan ditandai</p>
+          <p className="text-[11px] text-slate-400">Ditandai pada halaman ini</p>
         </div>
         <div className="admin-card p-4 space-y-1">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Status Terbit</p>
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Terbit pada Halaman Ini</p>
           <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{stats.published}</div>
-          <p className="text-[11px] text-slate-400">{stats.hidden} disembunyikan</p>
+          <p className="text-[11px] text-slate-400">{stats.hidden} disembunyikan pada halaman ini</p>
         </div>
       </div>
 
@@ -249,13 +211,15 @@ export default function CourseReviewsAdminPage() {
       <AdminDataTable
         title="Daftar Ulasan & Rating"
         description="Kelola dan moderasi feedback pembelajar seluruh program pelatihan secara terpadu."
-        itemCount={sortedReviews.length}
+        itemCount={total}
         headers={tableHeaders}
         loading={loading}
         emptyState="Belum ada ulasan yang sesuai dengan filter atau kata kunci."
         sortKey={sortKey}
         sortDirection={sortDirection}
         onSortChange={handleSortChange}
+        sortScope="dataset"
+        searchScope="dataset"
         searchQuery={searchQuery}
         onSearchChange={(q) => {
           setSearchQuery(q);
@@ -275,7 +239,7 @@ export default function CourseReviewsAdminPage() {
         }}
         page={page}
         pageSize={pageSize}
-        total={sortedReviews.length}
+        total={total}
         onPageChange={setPage}
         onPageSizeChange={(sz) => {
           setPageSize(sz);
@@ -283,42 +247,49 @@ export default function CourseReviewsAdminPage() {
         }}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={programFilter}
-              onChange={(e) => {
-                setProgramFilter(e.target.value);
-                setPage(1);
-              }}
-              className="admin-input !h-9 !py-1 text-xs font-semibold rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-              aria-label="Filter Program"
-            >
-              <option value="all">Semua Program</option>
-              {programs.map((p) => (
-                <option key={p.id} value={p.slug}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-            <select
-              value={ratingFilter}
-              onChange={(e) => {
-                setRatingFilter(e.target.value === "all" ? "all" : Number(e.target.value));
-                setPage(1);
-              }}
-              className="admin-input !h-9 !py-1 text-xs font-semibold rounded-xl border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
-              aria-label="Filter Rating"
-            >
-              <option value="all">Semua Rating (1-5)</option>
-              <option value="5">5 Bintang (★★★★★)</option>
-              <option value="4">4 Bintang (★★★★☆)</option>
-              <option value="3">3 Bintang (★★★☆☆)</option>
-              <option value="2">2 Bintang (★★☆☆☆)</option>
-              <option value="1">1 Bintang (★☆☆☆☆)</option>
-            </select>
+            <div className="w-56">
+              <CubaSelect2
+                id="review-program-filter"
+                value={programFilter}
+                onChange={(val) => {
+                  setProgramFilter(val);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "all", label: "Semua Program" },
+                  ...programs.map((p) => ({
+                    value: p.slug,
+                    label: p.title,
+                  })),
+                ]}
+                placeholder="Filter Program"
+                clearable={false}
+              />
+            </div>
+            <div className="w-44">
+              <CubaSelect2
+                id="review-rating-filter"
+                value={String(ratingFilter)}
+                onChange={(val) => {
+                  setRatingFilter(val === "all" ? "all" : Number(val));
+                  setPage(1);
+                }}
+                options={[
+                  { value: "all", label: "Semua Rating (1-5)" },
+                  { value: "5", label: "5 Bintang (★★★★★)" },
+                  { value: "4", label: "4 Bintang (★★★★☆)" },
+                  { value: "3", label: "3 Bintang (★★★☆☆)" },
+                  { value: "2", label: "2 Bintang (★★☆☆☆)" },
+                  { value: "1", label: "1 Bintang (★☆☆☆☆)" },
+                ]}
+                placeholder="Filter Rating"
+                clearable={false}
+              />
+            </div>
           </div>
         }
       >
-        {pagedReviews.map((item) => {
+        {reviews.map((item) => {
           const badge = statusBadges[item.status] || {
             label: item.status,
             className: "cuba-badge-neutral",
@@ -336,13 +307,13 @@ export default function CourseReviewsAdminPage() {
                 {item.author_name}
               </td>
               <td className="py-3.5 px-4 font-medium text-slate-600 dark:text-slate-300">
-                <Link
-                  href={`/training-programs/${item.program_slug}`}
-                  target="_blank"
+                {portalUrl ? <Link
+                  href={`${portalUrl}/training-programs/${encodeURIComponent(item.program_slug)}`}
+                  target="_blank" rel="noopener noreferrer"
                   className="hover:underline hover:text-sky-600 dark:hover:text-sky-400 font-mono text-xs"
                 >
                   {item.program_slug}
-                </Link>
+                </Link> : <span>{item.program_slug}</span>}
               </td>
               <td className="py-3.5 px-4 text-center whitespace-nowrap">
                 <span className="font-black text-yellow-500 text-xs">
@@ -373,7 +344,7 @@ export default function CourseReviewsAdminPage() {
                     <button
                       type="button"
                       onClick={() => handleModerate(item.id, "published")}
-                      disabled={isBusy}
+                      disabled={isBusy || !canModerate || loading}
                       className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 transition disabled:opacity-50"
                     >
                       Terbitkan
@@ -383,7 +354,7 @@ export default function CourseReviewsAdminPage() {
                     <button
                       type="button"
                       onClick={() => handleModerate(item.id, "flagged")}
-                      disabled={isBusy}
+                      disabled={isBusy || !canModerate || loading}
                       className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-yellow-50 text-yellow-700 hover:bg-yellow-100 dark:bg-yellow-950/40 dark:text-yellow-300 border border-yellow-200 dark:border-yellow-800 transition disabled:opacity-50"
                     >
                       Tandai
@@ -393,7 +364,7 @@ export default function CourseReviewsAdminPage() {
                     <button
                       type="button"
                       onClick={() => handleModerate(item.id, "hidden")}
-                      disabled={isBusy}
+                      disabled={isBusy || !canModerate || loading}
                       className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700 transition disabled:opacity-50"
                     >
                       Sembunyikan

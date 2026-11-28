@@ -17,8 +17,30 @@ export type LearningPathOption={kind:LearningPathKind;source_ref:string;label:st
 
 async function identity(){const[session,token]=await Promise.all([getServerSession(authOptions),getServerAccessToken()]);return{session:session as typeof session&{roles?:string[]},token}}
 async function detail(response:Response,fallback:string){const payload=await response.json().catch(()=>null);return payload?.detail||fallback}
-export async function getLearningPathWorkspaceAction(filter:{q?:string;status?:string}={}){const{session,token}=await identity();if(!session||!token||!API_BASE)return{success:false as const,error:"Workspace Jalur Belajar belum tersedia",paths:[],options:[],roles:[],provenance:{}};const headers={Authorization:`Bearer ${token}`};const query=new URLSearchParams({q:(filter.q||"").slice(0,100),status:filter.status||"all",page_size:"100"});try{const[pathsResponse,optionsResponse]=await Promise.all([fetch(`${API_BASE}/api/v1/admin/learning-paths?${query}`,{headers,cache:"no-store"}),fetch(`${API_BASE}/api/v1/admin/learning-paths/options`,{headers,cache:"no-store"})]);if(!pathsResponse.ok||!optionsResponse.ok)return{success:false as const,error:await detail(pathsResponse,"Workspace Jalur Belajar belum dapat dimuat"),paths:[],options:[],roles:session.roles||[],provenance:{}};const[paths,options]=await Promise.all([pathsResponse.json(),optionsResponse.json()]);return{success:true as const,paths:(paths.data||[]) as LearningPath[],options:(options.data||[]) as LearningPathOption[],roles:session.roles||[],provenance:options.provenance||{}}}catch{return{success:false as const,error:"Workspace Jalur Belajar belum dapat dijangkau",paths:[],options:[],roles:session.roles||[],provenance:{}}}}
+export async function getLearningPathWorkspaceAction(filter:{q?:string;status?:string;page?:number;pageSize?:number}={}) {
+  const {session,token}=await identity();
+  if(!session||!token||!API_BASE)return{success:false as const,error:"Workspace Jalur Belajar belum tersedia",paths:[],roles:[]};
+  const query=new URLSearchParams({q:(filter.q||"").slice(0,100),status:filter.status||"all",page:String(Math.max(1,filter.page||1)),page_size:String([10,20,50].includes(filter.pageSize??10)?filter.pageSize??10:10)});
+  try {
+    const response=await fetch(`${API_BASE}/api/v1/admin/learning-paths?${query}`,{headers:{Authorization:`Bearer ${token}`},cache:"no-store",signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return{success:false as const,error:await detail(response,"Workspace Jalur Belajar belum dapat dimuat"),paths:[],roles:session.roles||[]};
+    const paths=await response.json();
+    return{success:true as const,pagination:paths.pagination as {page:number;page_size:number;total:number;total_pages:number},paths:(paths.data||[]) as LearningPath[],roles:session.roles||[]};
+  }catch{return{success:false as const,error:"Workspace Jalur Belajar belum dapat dijangkau",paths:[],roles:session.roles||[]}}
+}
+export async function getLearningPathOptionsAction(filter:{kind:string;q:string;page:number}) {
+  const {session,token}=await identity();
+  if(!session||!token||!API_BASE)return{success:false as const,error:"Sesi atau layanan sumber belum tersedia"};
+  const query=new URLSearchParams({kind:filter.kind,q:filter.q,page:String(filter.page),page_size:"20"});
+  try {
+    const response=await fetch(`${API_BASE}/api/v1/admin/learning-paths/options?${query}`,{headers:{Authorization:`Bearer ${token}`},cache:"no-store",signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return{success:false as const,error:await detail(response,"Sumber belum dapat dimuat")};
+    const payload=await response.json();
+    return{success:true as const,data:(payload.data||[]) as LearningPathOption[],pagination:payload.pagination as {total:number;total_pages:number},provenance:payload.provenance as Record<string,string>};
+  }catch{return{success:false as const,error:"Layanan sumber belum dapat dijangkau. Coba lagi."}}
+}
 async function mutate(path:string,method:string,body:unknown){const{session,token}=await identity();if(!session||!token||!API_BASE)return{success:false as const,error:"Sesi tidak sah"};try{const response=await fetch(`${API_BASE}${path}`,{method,headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(8000)});if(!response.ok)return{success:false as const,error:await detail(response,"Jalur belum dapat disimpan"),conflict:response.status===409};const data=await response.json() as LearningPath;revalidatePath("/dashboard/learning-paths");revalidatePath("/learning-paths");revalidatePath(`/learning-paths/${data.slug}`);return{success:true as const,data}}catch{return{success:false as const,error:"Layanan Jalur Belajar belum dapat dijangkau"}}}
+export async function getLearningPathDetailAction(id:string){const{token}=await identity();if(!token||!API_BASE)return{success:false as const,error:"Sesi tidak sah"};try{const response=await fetch(`${API_BASE}/api/v1/admin/learning-paths/${encodeURIComponent(id)}`,{headers:{Authorization:`Bearer ${token}`},cache:"no-store",signal:AbortSignal.timeout(8000)});if(!response.ok)return{success:false as const,error:await detail(response,"Rincian sumber belum dapat dimuat")};return{success:true as const,data:await response.json() as LearningPath}}catch{return{success:false as const,error:"Rincian sumber belum dapat dijangkau"}}}
 export async function createLearningPathAction(input:LearningPathInput){return mutate("/api/v1/admin/learning-paths","POST",input)}
 export async function updateLearningPathAction(id:string,input:LearningPathInput){return mutate(`/api/v1/admin/learning-paths/${id}`,"PATCH",input)}
 export async function transitionLearningPathAction(id:string,status:LearningPathStatus){return mutate(`/api/v1/admin/learning-paths/${id}/transition`,"POST",{status})}

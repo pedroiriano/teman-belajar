@@ -6,7 +6,7 @@
   color-scheme: light;
   --portal-ink: #0f172a;
   --portal-copy: #334155;
-  --portal-muted: #64748b;
+  --portal-muted: #475569;
   --portal-primary: #0f766e;
   --portal-primary-hover: #115e59;
   --portal-primary-soft: #f0fdfa;
@@ -262,6 +262,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .techwind-hero-arrow > span { @apply h-8 w-8; }
 }
 @keyframes techwind-hero-reveal { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+@media print {
+  .portal-transcript, .portal-transcript :is(table, thead, tbody, tr, th, td, .bg-white, .bg-slate-50) { background-color: white !important; color: #0f172a !important; }
+  .portal-transcript :is(.text-slate-900, .text-white, .text-slate-400, .text-slate-500) { color: #0f172a !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .techwind-hero-image, .techwind-hero-content { animation: none; transition: none; }
 }
@@ -286,7 +291,24 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .portal-gallery-tile { @apply flex flex-col justify-end rounded-2xl border border-white/15 bg-white/10 p-5 text-teal-100 backdrop-blur-sm; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
 
 /* Normalize legacy Portal utilities to the Techwind-derived Teman Belajar palette. */
-.portal-root .bg-indigo-600 { background-color: #0f766e !important; }
+.portal-root [hidden]:not([hidden="until-found"]) { display: none !important; }
+.portal-root .bg-indigo-600,
+.portal-root .bg-primary { background-color: #0f766e !important; }
+.portal-root :is(.bg-teal-500, .bg-teal-600) { background-color: #0f766e !important; }
+.portal-root :is(.text-teal-500, .text-teal-600) { color: #0f766e !important; }
+:root[data-theme="dark"] .portal-root :is(.text-teal-500, .text-teal-600) { color: #5eead4 !important; }
+.portal-root .text-slate-400,
+.portal-root .text-slate-500,
+.portal-root .text-gray-400,
+.portal-root .text-gray-500 { color: var(--portal-muted) !important; }
+.portal-root :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { border-color: #64748b; }
+:root[data-theme="dark"] .portal-root :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { border-color: #71839e; }
+.portal-root [role="tab"]:focus-visible,
+.portal-root [role="button"]:focus-visible,
+.portal-root [role="tabpanel"]:focus-visible,
+.portal-root summary:focus-visible { outline: 3px solid var(--portal-primary); outline-offset: 3px; }
+.portal-root :is(.portal-card, .portal-container) { min-width: 0; }
+.portal-root :is(.portal-filter, .portal-filter-active) { white-space: normal; overflow-wrap: anywhere; }
 .portal-root .bg-indigo-500 { background-color: #14b8a6 !important; }
 .portal-root .text-indigo-600, .portal-root .hover\:text-indigo-700:hover { color: #0f766e !important; }
 

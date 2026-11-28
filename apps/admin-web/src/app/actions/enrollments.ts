@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth/next";
+import { kcAdminFetch } from "@/lib/keycloak-admin";
+import type { KeycloakUser } from "@/types/user";
 import { authOptions } from "@/lib/auth";
 import { getServerAccessToken } from "@/lib/server-auth";
 import type {
@@ -9,10 +11,24 @@ import type {
   EnrollmentFilter,
   EnrollmentListResponse,
   EnrollmentMetrics,
+  EnrollmentProgress,
   ManualEnrollInput,
 } from "@/types/enrollment";
 
 const API_BASE = process.env.PORTAL_API_INTERNAL_URL || "http://api:8080";
+
+export async function getEnrollmentProgressAction(id: string): Promise<{ data?: EnrollmentProgress; error?: string }> {
+  const { authorized, token } = await checkAuth();
+  if (!authorized || !token) return { error: "Sesi berakhir atau akses tidak diizinkan." };
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { error: "ID pendaftaran tidak valid." };
+  try {
+    const response = await fetch(`${API_BASE}/api/v1/admin/enrollments/${encodeURIComponent(id)}/progress`, {
+      headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(16000),
+    });
+    if (!response.ok) return { error: response.status === 404 ? "Program atau pendaftaran tidak tersedia." : "Progres Moodle belum dapat dibaca. Coba kembali." };
+    return { data: await response.json() as EnrollmentProgress };
+  } catch { return { error: "Layanan progres Moodle belum dapat dihubungi." }; }
+}
 
 async function checkAuth(): Promise<{
   session: Awaited<ReturnType<typeof getServerSession>>;
@@ -62,6 +78,7 @@ export async function getEnrollmentsAction(filter: EnrollmentFilter = {}): Promi
   const { authorized, token } = await checkAuth();
   if (!authorized || !token) {
     return {
+      error: "Daftar pendaftaran belum dapat dimuat. Muat ulang atau periksa sesi dan koneksi layanan.",
       enrollments: [],
       pagination: { page: 1, page_size: 10, total: 0, total_pages: 0 },
       metrics: { total: 0, pending: 0, confirmed: 0, rejected: 0 },
@@ -85,6 +102,7 @@ export async function getEnrollmentsAction(filter: EnrollmentFilter = {}): Promi
 
     if (!res.ok) {
       return {
+        error: "Daftar pendaftaran belum dapat dimuat. Muat ulang atau periksa sesi dan koneksi layanan.",
         enrollments: [],
         pagination: { page: 1, page_size: 10, total: 0, total_pages: 0 },
         metrics: { total: 0, pending: 0, confirmed: 0, rejected: 0 },
@@ -107,6 +125,7 @@ export async function getEnrollmentsAction(filter: EnrollmentFilter = {}): Promi
   } catch (error) {
     console.error("[getEnrollmentsAction] failed to fetch enrollments:", error);
     return {
+      error: "Daftar pendaftaran belum dapat dimuat. Muat ulang atau periksa sesi dan koneksi layanan.",
       enrollments: [],
       pagination: { page: 1, page_size: 10, total: 0, total_pages: 0 },
       metrics: { total: 0, pending: 0, confirmed: 0, rejected: 0 },
@@ -213,11 +232,19 @@ export async function manualEnrollAction(input: ManualEnrollInput) {
     };
   }
 
-  if (!input.user_name || !input.user_email || !input.program_slug) {
+  if (!input.user_name?.trim() || !input.user_email?.trim() || !input.program_slug?.trim() || !input.cohort_id) {
     return { success: false, error: "Nama, email, dan program pelatihan wajib diisi." };
   }
 
   try {
+    const email = input.user_email.trim().toLowerCase();
+    const response = await kcAdminFetch(`/users?${new URLSearchParams({ email, exact: "true", max: "2" })}`);
+    if (!response.ok) return { success: false, error: "Direktori akun belum dapat dibaca. Pendaftaran belum dikirim." };
+    const users: KeycloakUser[] = await response.json();
+    const matches = users.filter(user => user.email?.trim().toLowerCase() === email);
+    if (matches.length !== 1 || !matches[0].enabled || !matches[0].id) {
+      return { success: false, error: "Email harus cocok dengan tepat satu akun peserta aktif yang sudah tersedia." };
+    }
     const res = await fetch(`${API_BASE}/api/v1/admin/enrollments/manual`, {
       method: "POST",
       headers: {
@@ -225,12 +252,13 @@ export async function manualEnrollAction(input: ManualEnrollInput) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        user_subject: input.user_email.trim().toLowerCase(),
+        user_subject: matches[0].id,
         user_name: input.user_name.trim(),
         user_email: input.user_email.trim().toLowerCase(),
         program_slug: input.program_slug.trim(),
         cohort_id: input.cohort_id || undefined,
         notes: input.notes?.trim() || undefined,
+        override_reason: input.override_reason?.trim() || undefined,
       }),
       cache: "no-store",
     });
@@ -240,6 +268,7 @@ export async function manualEnrollAction(input: ManualEnrollInput) {
       return {
         success: false,
         error: (errData as { detail?: string }).detail || "Gagal mendaftarkan peserta secara manual.",
+        retryRequired: res.status === 503,
       };
     }
 
@@ -261,17 +290,23 @@ export async function bulkConfirmEnrollmentsAction(ids: string[], notes?: string
     return { success: false, error: "Tidak memiliki hak akses untuk mengonfirmasi pendaftaran massal." };
   }
 
+  const targets = [...new Set(ids)];
+  if (targets.length === 0 || targets.length > 100) return { success: false, count: 0, failedIds: targets, error: "Pilih 1–100 pendaftaran per operasi." };
   let count = 0;
-  for (const id of ids) {
+  const failedIds: string[] = [];
+  for (const id of targets) {
     const res = await confirmEnrollmentAction(id, notes);
     if (res.success) {
       count++;
+    } else {
+      failedIds.push(id);
     }
   }
 
   revalidatePath("/dashboard/enrollments");
   revalidatePath("/dashboard/training-programs");
-  return { success: true, count };
+  return { success: failedIds.length === 0, count, failedIds,
+    error: failedIds.length ? `${count} berhasil, ${failedIds.length} gagal. Periksa status dan ulangi hanya data yang gagal.` : undefined };
 }
 
 export async function bulkRejectEnrollmentsAction(ids: string[], reason: string) {
@@ -280,15 +315,21 @@ export async function bulkRejectEnrollmentsAction(ids: string[], reason: string)
     return { success: false, error: "Tidak memiliki hak akses untuk menolak pendaftaran massal." };
   }
 
+  const targets = [...new Set(ids)];
+  if (targets.length === 0 || targets.length > 100) return { success: false, count: 0, failedIds: targets, error: "Pilih 1–100 pendaftaran per operasi." };
   let count = 0;
-  for (const id of ids) {
+  const failedIds: string[] = [];
+  for (const id of targets) {
     const res = await rejectEnrollmentAction(id, reason);
     if (res.success) {
       count++;
+    } else {
+      failedIds.push(id);
     }
   }
 
   revalidatePath("/dashboard/enrollments");
   revalidatePath("/dashboard/training-programs");
-  return { success: true, count };
+  return { success: failedIds.length === 0, count, failedIds,
+    error: failedIds.length ? `${count} berhasil, ${failedIds.length} gagal. Periksa status dan ulangi hanya data yang gagal.` : undefined };
 }

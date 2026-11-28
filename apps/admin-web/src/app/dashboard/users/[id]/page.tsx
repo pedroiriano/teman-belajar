@@ -1,23 +1,25 @@
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import {AccountLifecyclePanel} from "@/components/account-lifecycle-panel";
+import {accountSecurityRequest} from "@/lib/account-security-api";
+import { requireAccountAdministrator, isAccountAdministrator, accountUserId } from "@/lib/account-management";
 import { redirect } from "next/navigation";
 import { kcAdminFetch } from "@/lib/keycloak-admin";
-import { toggleUserAction, updateUserProfileAction, updateUserRolesAction } from "@/app/actions/users";
+import { toggleUserAction, updateUserProfileAction, updateUserRolesAction, requirePasswordChangeAction } from "@/app/actions/users";
 import Link from "next/link";
 import { KeycloakUser, KeycloakRole, PRODUCT_ROLES } from "@/types/user";
 import { AdminIcon } from "@/components/admin-icon";
 
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
+  const session = await requireAccountAdministrator();
   const roles = session?.roles || [];
-  const hasAccess = roles.some((role: string) => ["Portal Administrator", "Content Editor", "Reviewer"].includes(role));
-  const isPortalAdmin = roles.includes("Portal Administrator");
+  const hasAccess = roles.some((role: string) => ["Portal Administrator", "Super Administrator"].includes(role));
+  const isPortalAdmin = isAccountAdministrator(roles);
 
   if (!hasAccess) {
     redirect("/dashboard");
   }
 
-  const { id } = await params;
+  const { id:rawId } = await params;
+  const id=accountUserId(rawId);
   
   // Fetch user details
   const userRes = await kcAdminFetch(`/users/${id}`);
@@ -28,6 +30,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
 
   // Fetch current user roles
   const currentRolesRes = await kcAdminFetch(`/users/${id}/role-mappings/realm`);
+  if (!currentRolesRes.ok) throw new Error("Peran akun belum dapat dimuat.");
   const currentRoles: KeycloakRole[] = await currentRolesRes.json();
   const currentRoleNames = currentRoles.map(r => r.name);
 
@@ -35,6 +38,8 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
   const toggleUser = toggleUserAction.bind(null, id, !user.enabled);
   const updateProfile = updateUserProfileAction.bind(null, id);
   const updateRoles = updateUserRolesAction.bind(null, id);
+  const requirePasswordChange=requirePasswordChangeAction.bind(null,id);
+  const securityState=await accountSecurityRequest(id);
 
   return (
     <div className="admin-page">
@@ -55,6 +60,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
             <form action={toggleUser}>
               <button 
                 type="submit"
+                disabled={user.enabled && session.actorId?.toLowerCase() === id}
                 className="admin-button-secondary inline-flex items-center gap-2"
               >
                 <AdminIcon name={user.enabled ? "x" : "check"} className="h-4 w-4" />
@@ -64,6 +70,8 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           )}
         </div>
 
+        {isPortalAdmin&&<section className="admin-card mb-6 space-y-3 p-5"><h2 className="font-bold">Keamanan Kata Sandi</h2><p className="admin-page-copy">Minta pengguna membuat kata sandi baru saat masuk berikutnya melalui SSO. Kata sandi lama tidak dibaca atau ditampilkan.</p>{user.requiredActions?.includes("UPDATE_PASSWORD") && <p role="status" className="admin-page-copy">Permintaan tersimpan: pengguna wajib mengganti kata sandi saat login berikutnya.</p>}<form action={requirePasswordChange}><button type="submit" className="admin-button-secondary" disabled={user.requiredActions?.includes("UPDATE_PASSWORD")}>Wajibkan Ubah Kata Sandi Saat Login Berikutnya</button></form></section>}
+        <AccountLifecyclePanel id={id} state={securityState} isOwnAccount={session.actorId?.toLowerCase()===id}/>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="md:col-span-1">
             <div className="admin-card p-6">
@@ -136,6 +144,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
               </div>
               <form action={updateRoles}>
                 <div className="admin-form-body">
+                  {!!securityState.leases.length&&<p className="admin-page-copy mb-3">Batalkan akses sementara terlebih dahulu sebelum mengubah pemetaan peran permanen.</p>}
                   <p className="text-sm text-slate-500 mb-4">Centang role yang ingin diberikan kepada pengguna ini.</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {availableRoles.map(role => (
@@ -147,7 +156,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
                           value={role.name}
                           type="checkbox"
                           defaultChecked={currentRoleNames.includes(role.name)}
-                          disabled={!isPortalAdmin}
+                          disabled={!isPortalAdmin||!!securityState.leases.length}
                           className="admin-checkbox"
                         />
                       </div>

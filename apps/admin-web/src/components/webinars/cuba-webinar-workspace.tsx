@@ -1,7 +1,14 @@
 "use client";
 
+import { updatePageSelection } from "@/lib/admin-table-model";
+import { ContentChangeRequestLink } from "@/components/content-change-request-link";
+
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
+import { AdminIcon } from "@/components/admin-icon";
+import { CubaSelect2 } from "@/components/cuba-select2";
+import { useCubaToast } from "@/components/cuba-toast";
 
 const emptySubscribe = () => () => {};
 import type {
@@ -18,6 +25,8 @@ import {
   updateAttendanceAction,
 } from "@/app/actions/webinars";
 import { AdminDataTable } from "@/components/admin-data-table";
+import { useTableSort } from "@/hooks/use-table-sort";
+import { CubaBulkAttendanceModal } from "@/components/webinars/cuba-bulk-attendance-modal";
 
 interface CubaWebinarWorkspaceProps {
   initialWebinars: AdminWebinarItem[];
@@ -26,14 +35,26 @@ interface CubaWebinarWorkspaceProps {
 const isSessionExpired = (msg: string) =>
   /sesi|token|unauthorized|401|403|login|kedaluwarsa|konflik/i.test(msg);
 
+const WEBINAR_DRAFT_KEY = "tb_admin_draft_webinar";
+
+function timeStatus(item: AdminWebinarItem) {
+  return item.activity_state === "ended" ? "completed" : item.activity_state === "live" ? "in_progress" : item.activity_state || item.status;
+}
+
 export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspaceProps) {
+  const toast = useCubaToast();
   const [webinars, setWebinars] = useState<AdminWebinarItem[]>(initialWebinars);
   const [filter, setFilter] = useState<string>("all");
   const [speakerFilter, setSpeakerFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setWebinars(initialWebinars));
+    return () => cancelAnimationFrame(frame);
+  }, [initialWebinars]);
   const [selectedWebinar, setSelectedWebinar] = useState<AdminWebinarDetailItem | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailTab, setDetailTab] = useState<"info" | "attendance" | "edit">("info");
+  const [isBulkAttendanceModalOpen, setIsBulkAttendanceModalOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -51,15 +72,26 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
     capacity: number;
     join_url: string;
     provider: string;
-  }>({
-    title: "",
-    description: "",
-    speaker: "",
-    starts_at: "",
-    ends_at: "",
-    capacity: 100,
-    join_url: "",
-    provider: "zoom",
+  }>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = sessionStorage.getItem(WEBINAR_DRAFT_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object") return parsed;
+        }
+      } catch {}
+    }
+    return {
+      title: "",
+      description: "",
+      speaker: "",
+      starts_at: "",
+      ends_at: "",
+      capacity: 100,
+      join_url: "",
+      provider: "zoom",
+    };
   });
 
   // Edit State
@@ -123,6 +155,50 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
     };
   }, [isCreateModalOpen, selectedWebinar, deleteConfirmId, isSubmitting, isUpdating, isDeleting]);
 
+  // Autosave draft webinar to sessionStorage
+  useEffect(() => {
+    if (!mounted) return;
+    try {
+      if (createForm.title || createForm.speaker || createForm.join_url) {
+        sessionStorage.setItem(WEBINAR_DRAFT_KEY, JSON.stringify(createForm));
+      }
+    } catch {}
+  }, [mounted, createForm]);
+
+  const handleJoinUrlChange = (url: string) => {
+    let autoProvider = createForm.provider;
+    if (/zoom\.us/i.test(url)) autoProvider = "zoom";
+    else if (/meet\.google\.com/i.test(url)) autoProvider = "gmeet";
+    else if (/teams\.microsoft\.com/i.test(url)) autoProvider = "teams";
+    else if (/webex\.com/i.test(url) || /jitsi|bigbluebutton/i.test(url)) autoProvider = "bigbluebutton";
+    setCreateForm((prev) => ({ ...prev, join_url: url, provider: autoProvider }));
+  };
+
+  const handleExportAttendanceCsv = () => {
+    if (!selectedWebinar || !selectedWebinar.attendees || selectedWebinar.attendees.length === 0) {
+      toast.warning("Presensi Kosong", "Belum ada peserta terdaftar dalam sesi ini.");
+      return;
+    }
+    const headers = ["Nama Peserta", "Email", "Status Presensi", "Terdaftar Pada"];
+    const rows = selectedWebinar.attendees.map((a) => [
+      `"${(a.name || "Peserta").replace(/"/g, '""')}"`,
+      `"${(a.email || "").replace(/"/g, '""')}"`,
+      `"${a.attendance_state === "present" || a.attendance_state === "attended" ? "Hadir" : a.attendance_state === "absent" ? "Tidak Hadir" : "Terdaftar"}"`,
+      `"${a.registered_at || ""}"`,
+    ]);
+    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `presensi-webinar-${selectedWebinar.id}-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success("Presensi Berhasil Diunduh", `Daftar ${selectedWebinar.attendees.length} peserta telah diekspor.`);
+  };
+
   const speakerOptions = useMemo(() => {
     const list = Array.from(new Set(webinars.map((w) => w.speaker).filter(Boolean)));
     return list.sort((a, b) => a.localeCompare(b, "id"));
@@ -130,7 +206,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
 
   const filteredWebinars = useMemo(() => {
     return webinars.filter((w) => {
-      const matchesFilter = filter === "all" || w.status === filter;
+      const matchesFilter = filter === "all" || timeStatus(w) === filter;
       const matchesSpeaker = speakerFilter === "all" || w.speaker === speakerFilter;
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
@@ -142,10 +218,12 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
     });
   }, [webinars, filter, speakerFilter, searchQuery]);
 
+  const { sortedRows: sortedWebinars, ...sorting } = useTableSort(filteredWebinars, "starts_at", () => setPage(1));
+  const safePage = Math.min(page, Math.max(1, Math.ceil(sortedWebinars.length / pageSize)));
   const filteredAndPaged = useMemo(() => {
-    const startIndex = (page - 1) * pageSize;
-    return filteredWebinars.slice(startIndex, startIndex + pageSize);
-  }, [filteredWebinars, page, pageSize]);
+    const startIndex = (safePage - 1) * pageSize;
+    return sortedWebinars.slice(startIndex, startIndex + pageSize);
+  }, [sortedWebinars, safePage, pageSize]);
 
   const isAllSelected = useMemo(() => {
     if (filteredAndPaged.length === 0) return false;
@@ -158,14 +236,9 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
     return count > 0 && count < filteredAndPaged.length;
   }, [filteredAndPaged, selectedIds]);
 
-  const handleToggleSelectAll = () => {
-    const next = new Set(selectedIds);
-    if (isAllSelected) {
-      filteredAndPaged.forEach((w) => next.delete(String(w.id)));
-    } else {
-      filteredAndPaged.forEach((w) => next.add(String(w.id)));
-    }
-    setSelectedIds(next);
+  const handleToggleSelectAll = (checked: boolean, visibleIds?: string[]) => {
+    const ids = visibleIds ?? filteredAndPaged.map(item => String(item.id));
+    setSelectedIds(previous => updatePageSelection(previous, ids, checked));
   };
 
   const handleToggleRow = (id: string) => {
@@ -225,12 +298,16 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
       const res = await createAdminWebinarAction(input);
       if (!res.success || !res.data) {
         setCreateError(res.error || "Gagal menjadwalkan sesi webinar");
+        toast.error("Gagal Menjadwalkan Sesi", res.error || "Terjadi kendala saat menjadwalkan webinar.");
         setTimeout(() => {
           document.getElementById("form-error-alert")?.scrollIntoView({ behavior: "smooth", block: "center" });
         }, 50);
         return;
       }
       setWebinars((prev) => [res.data!, ...prev]);
+      try {
+        sessionStorage.removeItem(WEBINAR_DRAFT_KEY);
+      } catch {}
       setIsCreateModalOpen(false);
       setCreateForm({
         title: "",
@@ -242,8 +319,10 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
         join_url: "",
         provider: "zoom",
       });
+      toast.success("Webinar Berhasil Dijadwalkan", `Sesi "${input.title}" telah dipublikasikan dan siap dihadiri peserta.`);
     } catch (err: any) {
       setCreateError(err.message || "Terjadi kesalahan sistem saat menjadwalkan");
+      toast.error("Kesalahan Sistem", err.message || "Gagal memproses sesi webinar.");
       setTimeout(() => {
         document.getElementById("form-error-alert")?.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 50);
@@ -273,13 +352,16 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
       const res = await updateAdminWebinarAction(selectedWebinar.id, input);
       if (!res.success || !res.data) {
         setEditError(res.error || "Gagal memperbarui sesi webinar");
+        toast.error("Gagal Memperbarui", res.error || "Perubahan webinar tidak dapat disimpan.");
         return;
       }
       setWebinars((prev) => prev.map((w) => (w.id === selectedWebinar.id ? res.data! : w)));
       setSelectedWebinar({ ...selectedWebinar, ...res.data! });
       setDetailTab("info");
+      toast.success("Webinar Berhasil Diperbarui", `Informasi sesi "${input.title}" telah berhasil disimpan.`);
     } catch (err: any) {
       setEditError(err.message || "Terjadi kesalahan saat menyimpan perubahan");
+      toast.error("Kesalahan Sistem", err.message || "Gagal menyimpan perubahan.");
     } finally {
       setIsUpdating(false);
     }
@@ -295,9 +377,12 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
         if (selectedWebinar?.id === id) {
           setSelectedWebinar(null);
         }
+        toast.success("Webinar Berhasil Dihapus", "Sesi webinar dan data terkait telah dihapus secara permanen.");
+      } else {
+        toast.error("Gagal Menghapus", res.error || "Webinar tidak dapat dihapus.");
       }
-    } catch {
-      // Handled
+    } catch (err: any) {
+      toast.error("Kesalahan Sistem", err.message || "Gagal menghapus webinar.");
     } finally {
       setIsDeleting(false);
     }
@@ -315,18 +400,35 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
             a.user_id === attendeeUserId ? { ...a, attendance_state: newStatus === "attended" ? "present" : "registered" } : a
           ),
         });
+        toast.success("Presensi Diperbarui", `Status kehadiran peserta berhasil diubah menjadi ${newStatus === "attended" ? "Hadir" : "Belum Hadir"}.`);
+      } else {
+        toast.error("Presensi Gagal", res.error || "Tidak dapat mengubah status kehadiran.");
       }
-    } catch {
-      // Handled
+    } catch (err: any) {
+      toast.error("Kesalahan Sistem", err.message || "Gagal memperbarui presensi.");
     }
+  };
+
+  const handleBulkAttendanceSuccess = (updatedUserIds: string[]) => {
+    if (!selectedWebinar) return;
+    const updatedSet = new Set(updatedUserIds);
+    setSelectedWebinar({
+      ...selectedWebinar,
+      attendees: (selectedWebinar.attendees || []).map((a) =>
+        updatedSet.has(a.user_id || a.id || "")
+          ? { ...a, attendance_state: "present" }
+          : a
+      ),
+    });
   };
 
   const totalCapacity = webinars.reduce((sum, w) => sum + w.capacity, 0);
   const totalEnrolled = webinars.reduce((sum, w) => sum + w.enrolled_count, 0);
-  const upcomingCount = webinars.filter((w) => w.status === "upcoming").length;
+  const upcomingCount = webinars.filter((w) => timeStatus(w) === "upcoming").length;
 
   return (
     <div className="space-y-6" data-cuba-component="webinar-workspace">
+      <ContentChangeRequestLink entityType="webinar" entityId={selectedWebinar?.id} />
       {/* Top Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="admin-card p-5">
@@ -361,48 +463,60 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
             <label htmlFor="webinar-speaker-filter" className="text-xs font-semibold text-slate-600 dark:text-slate-400">
               Narasumber:
             </label>
-            <select
+            <CubaSelect2
               id="webinar-speaker-filter"
               value={speakerFilter}
-              onChange={(e) => {
-                setSpeakerFilter(e.target.value);
+              onChange={(val) => {
+                setSpeakerFilter(val);
                 setPage(1);
               }}
-              className="cuba-input h-9 rounded-lg border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="all">Semua Narasumber</option>
-              {speakerOptions.map((spk) => (
-                <option key={spk} value={spk}>
-                  {spk}
-                </option>
-              ))}
-            </select>
+              searchable={speakerOptions.length > 5}
+              searchPlaceholder="Cari narasumber..."
+              className="w-56"
+              triggerClassName="!py-1.5 !text-xs rounded-lg"
+              options={[
+                { value: "all", label: "Semua Narasumber" },
+                ...speakerOptions.map((spk) => ({ value: spk, label: spk })),
+              ]}
+            />
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setCreateError(null);
-            setIsCreateModalOpen(true);
-          }}
-          className="admin-button-primary text-xs"
-        >
-          + Jadwalkan Webinar Baru
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard/schedule?module=Webinar"
+            className="admin-button-secondary text-xs inline-flex items-center gap-1.5"
+            title="Lihat seluruh jadwal platform di Kalender Terpadu"
+          >
+            <AdminIcon name="calendar" className="h-3.5 w-3.5" />
+            Lihat di Kalender Platform ↗
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setIsCreateModalOpen(true);
+            }}
+            className="admin-button text-xs font-bold inline-flex items-center gap-2 shadow-sm"
+          >
+            <AdminIcon name="plus" className="h-4 w-4" />
+            Jadwalkan Webinar Baru
+          </button>
+        </div>
       </div>
 
       {/* Main Admin Data Table */}
       <AdminDataTable
         title="Daftar Sesi Webinar"
+        {...sorting}
         description="Kelola jadwal, kapasitas peserta, narasumber, dan status siaran webinar platform."
         itemCount={filteredAndPaged.length}
         headers={[
-          { label: "Topik Webinar", key: "title" },
-          { label: "Narasumber", key: "speaker" },
-          { label: "Jadwal (WIB)", key: "starts_at" },
-          { label: "Peserta", key: "capacity" },
-          { label: "Status", key: "status" },
+          { label: "Topik Webinar", key: "title", sortable: true },
+          { label: "Narasumber", key: "speaker", sortable: true },
+          { label: "Jadwal (WIB)", key: "starts_at", sortable: true },
+          { label: "Peserta", key: "capacity", sortable: true },
+          { label: "Status", key: "status", sortable: true },
           { label: "Aksi", key: "actions", align: "right" },
         ]}
         emptyState="Belum ada sesi webinar pada filter ini."
@@ -428,7 +542,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
         isAllSelected={isAllSelected}
         isSomeSelected={isSomeSelected}
         onToggleSelectAll={handleToggleSelectAll}
-        page={page}
+        page={safePage}
         pageSize={pageSize}
         total={filteredWebinars.length}
         onPageChange={setPage}
@@ -495,22 +609,22 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
               <td className="px-6 py-4 whitespace-nowrap">
                 <span
                   className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                    item.status === "upcoming"
+                    timeStatus(item) === "upcoming"
                       ? "bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800"
-                      : item.status === "in_progress"
+                      : timeStatus(item) === "in_progress"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
-                      : item.status === "cancelled"
+                      : timeStatus(item) === "cancelled"
                       ? "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800"
                       : "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700"
                   }`}
                 >
-                  {item.status === "upcoming"
+                  {item.activity_label || (timeStatus(item) === "upcoming"
                     ? "Akan Datang"
-                    : item.status === "in_progress"
+                    : timeStatus(item) === "in_progress"
                     ? "Live"
-                    : item.status === "cancelled"
+                    : timeStatus(item) === "cancelled"
                     ? "Dibatalkan"
-                    : "Selesai"}
+                    : "Periode Selesai")}
                 </span>
               </td>
               <td className="px-6 py-4 text-right whitespace-nowrap space-x-2">
@@ -535,12 +649,12 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
         })}
       </AdminDataTable>
 
-      {/* Standard Create Modal */}
+      {/* Standard Cuba Create Modal */}
       {isCreateModalOpen && mounted && createPortal(
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
+          className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isSubmitting) setIsCreateModalOpen(false);
           }}
@@ -549,13 +663,14 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
           }}
         >
           <div
-            className="admin-card max-w-lg w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto"
+            className="cuba-card max-h-[90vh] w-full max-w-xl overflow-y-auto p-6 shadow-2xl rounded-2xl border border-slate-200 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Jadwalkan Sesi Webinar Baru</h2>
+                <p className="text-xs font-bold text-sky-600 dark:text-sky-400">Manajemen Webinar</p>
+                <h2 className="text-lg font-black text-slate-900 dark:text-white">Jadwalkan Sesi Webinar Baru</h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Isi formulir sesi tatap muka interaktif LXP Teman Belajar.
                 </p>
@@ -563,15 +678,16 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition"
                 disabled={isSubmitting}
+                aria-label="Tutup modal"
               >
-                ✕
+                <AdminIcon name="x" className="h-5 w-5" />
               </button>
             </div>
 
             {createError && (
-              <div id="form-error-alert" className="rounded-xl border border-rose-200 bg-rose-50/90 p-4 dark:border-rose-900/50 dark:bg-rose-950/40 text-xs text-rose-800 dark:text-rose-300">
+              <div id="form-error-alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50/90 p-4 dark:border-rose-900/50 dark:bg-rose-950/40 text-xs text-rose-800 dark:text-rose-300">
                 <p className="font-bold flex items-center gap-1.5">⚠️ Gagal Menyimpan:</p>
                 <p className="mt-1">{createError}</p>
                 {isSessionExpired(createError) && (
@@ -586,9 +702,9 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
               </div>
             )}
 
-            <form onSubmit={handleCreateWebinar} className="space-y-4">
+            <form onSubmit={handleCreateWebinar} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="admin-label">
                   Topik / Judul Webinar <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -597,12 +713,12 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   value={createForm.title}
                   onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
                   placeholder="Contoh: Best Practices Keamanan Siber Cloud"
-                  className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="admin-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="admin-label">
                   Ringkasan / Deskripsi Sesi
                 </label>
                 <textarea
@@ -610,12 +726,12 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   value={createForm.description}
                   onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
                   placeholder="Penjelasan ringkas materi dan tujuan sesi webinar…"
-                  className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="admin-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="admin-label">
                   Nama Narasumber <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -624,13 +740,13 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   value={createForm.speaker}
                   onChange={(e) => setCreateForm({ ...createForm, speaker: e.target.value })}
                   placeholder="Nama lengkap dan gelar narasumber"
-                  className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="admin-input"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Waktu Mulai (WIB) <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -638,11 +754,11 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                     required
                     value={createForm.starts_at}
                     onChange={(e) => setCreateForm({ ...createForm, starts_at: e.target.value })}
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="admin-input"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Waktu Selesai (WIB) <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -650,30 +766,32 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                     required
                     value={createForm.ends_at}
                     onChange={(e) => setCreateForm({ ...createForm, ends_at: e.target.value })}
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="admin-input"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Platform Telekonferensi <span className="text-rose-500">*</span>
                   </label>
-                  <select
+                  <CubaSelect2
+                    id="create-webinar-provider"
                     value={createForm.provider}
-                    onChange={(e) => setCreateForm({ ...createForm, provider: e.target.value })}
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                  >
-                    <option value="zoom">Zoom (Gratis / Berbayar)</option>
-                    <option value="gmeet">Google Meet</option>
-                    <option value="teams">Microsoft Teams</option>
-                    <option value="bigbluebutton">BigBlueButton / Jitsi</option>
-                    <option value="other">Platform Lainnya / Manual Link</option>
-                  </select>
+                    onChange={(val) => setCreateForm({ ...createForm, provider: val })}
+                    searchable={false}
+                    options={[
+                      { value: "zoom", label: "Zoom (Gratis / Berbayar)" },
+                      { value: "gmeet", label: "Google Meet" },
+                      { value: "teams", label: "Microsoft Teams" },
+                      { value: "bigbluebutton", label: "BigBlueButton / Jitsi" },
+                      { value: "other", label: "Platform Lainnya / Manual Link" },
+                    ]}
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Kapasitas Kursi <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -683,20 +801,20 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                     required
                     value={createForm.capacity}
                     onChange={(e) => setCreateForm({ ...createForm, capacity: Number(e.target.value) })}
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="admin-input"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="admin-label">
                   Tautan Masuk Sesi (Join URL) <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="url"
                   required
                   value={createForm.join_url}
-                  onChange={(e) => setCreateForm({ ...createForm, join_url: e.target.value })}
+                  onChange={(e) => handleJoinUrlChange(e.target.value)}
                   placeholder={
                     createForm.provider === "zoom"
                       ? "https://zoom.us/j/... (atau link personal room)"
@@ -706,9 +824,9 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                       ? "https://teams.microsoft.com/l/meetup-join/..."
                       : "https://..."
                   }
-                  className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 font-mono"
+                  className="admin-input font-mono"
                 />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {createForm.provider === "zoom" && "💡 Panduan: Jika akun Zoom Gratis, atur durasi maks 40 menit & kuota maks 100 kursi. Akun Zoom Pro/Business mendukung 300–1000 kursi."}
                   {createForm.provider === "gmeet" && "💡 Panduan: Salin tautan rapat dari Google Calendar atau aplikasi Google Meet."}
                   {createForm.provider === "teams" && "💡 Panduan: Salin tautan undangan rapat dari Microsoft Teams."}
@@ -717,7 +835,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                 </p>
               </div>
 
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end items-center gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
@@ -728,7 +846,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                 </button>
                 <button
                   type="submit"
-                  className="admin-button-primary text-xs"
+                  className="admin-button text-xs font-bold shadow-sm"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? "Menyimpan…" : "Jadwalkan Webinar"}
@@ -745,7 +863,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md overflow-y-auto animate-in fade-in duration-150"
+          className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
           onClick={(e) => {
             if (e.target === e.currentTarget && !isUpdating) setSelectedWebinar(null);
           }}
@@ -754,26 +872,28 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
           }}
         >
           <div
-            className="admin-card max-w-xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto"
+            className="cuba-card max-h-[90vh] w-full max-w-xl overflow-y-auto p-6 shadow-2xl rounded-2xl border border-slate-200 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
               <div>
-                <span className="text-xs font-bold text-sky-600 dark:text-sky-400">
+                <p className="text-xs font-bold text-sky-600 dark:text-sky-400">
                   Detail Sesi Webinar #{selectedWebinar.id}
-                </span>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white mt-1">{selectedWebinar.title}</h3>
+                </p>
+                <h2 className="text-lg font-black text-slate-900 dark:text-white mt-0.5">{selectedWebinar.title}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedWebinar(null)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition"
                 disabled={isUpdating}
+                aria-label="Tutup modal"
               >
-                ✕
+                <AdminIcon name="x" className="h-5 w-5" />
               </button>
             </div>
+            <ContentChangeRequestLink entityType="webinar" entityId={selectedWebinar.id} />
 
             {/* Modal Tabs */}
             <div className="flex border-b border-slate-200 dark:border-slate-800 text-xs font-bold">
@@ -818,7 +938,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
               <div className="space-y-4">
                 <p className="text-sm text-slate-600 dark:text-slate-300">{selectedWebinar.description}</p>
 
-                <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
                     <p className="text-slate-500 dark:text-slate-400 font-semibold">Narasumber</p>
                     <p className="text-slate-900 dark:text-white font-bold mt-1">{selectedWebinar.speaker}</p>
@@ -885,7 +1005,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   </div>
                 )}
 
-                <div className="flex justify-between items-center pt-2">
+                <div className="flex justify-between items-center pt-4 border-t border-slate-100 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => setDeleteConfirmId(selectedWebinar.id)}
@@ -893,11 +1013,11 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   >
                     Hapus Sesi Ini
                   </button>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setDetailTab("edit")}
-                      className="admin-button-primary text-xs"
+                      className="admin-button text-xs font-bold"
                     >
                       Sunting Sesi
                     </button>
@@ -941,21 +1061,35 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   );
                 })()}
 
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Daftar peserta yang mendaftar ke sesi ini. Anda dapat menandai presensi kehadiran peserta secara manual di bawah ini.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Daftar peserta yang mendaftar ke sesi ini. Anda dapat menandai presensi kehadiran secara manual atau impor massal CSV di bawah ini.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsBulkAttendanceModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-500 shadow-sm transition"
+                    >
+                      <AdminIcon name="upload" className="h-3.5 w-3.5" />
+                      <span>Impor Presensi CSV</span>
+                    </button>
+                    {selectedWebinar.attendees && selectedWebinar.attendees.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleExportAttendanceCsv}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition"
+                      >
+                        <AdminIcon name="download" className="h-3.5 w-3.5" />
+                        <span>Unduh Presensi CSV</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
 
                 {selectedWebinar.attendees && selectedWebinar.attendees.length > 0 ? (
                   <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
-                        <tr>
-                          <th className="px-3 py-2 font-semibold">Nama Peserta</th>
-                          <th className="px-3 py-2 font-semibold">Status Presensi</th>
-                          <th className="px-3 py-2 font-semibold text-right">Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    <AdminDataTable title="Presensi peserta" itemCount={selectedWebinar.attendees.length} headers={[{key: "name", label: "Nama Peserta"}, {key: "status", label: "Status Presensi"}, {key: "actions", label: "Aksi", align: "right"}]}>
                         {selectedWebinar.attendees.map((att, idx) => (
                           <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                             <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-200">
@@ -990,8 +1124,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                             </td>
                           </tr>
                         ))}
-                      </tbody>
-                    </table>
+                    </AdminDataTable>
                   </div>
                 ) : (
                   <p className="text-xs text-slate-500 italic py-4 text-center">Belum ada peserta yang mendaftar ke sesi ini.</p>
@@ -1018,7 +1151,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Topik / Judul Webinar <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -1026,25 +1159,25 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                     required
                     value={editForm.title}
                     onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="admin-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Ringkasan / Deskripsi Sesi
                   </label>
                   <textarea
                     rows={2}
                     value={editForm.description}
                     onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="admin-input"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="admin-label">
                       Narasumber <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1052,29 +1185,31 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                       required
                       value={editForm.speaker}
                       onChange={(e) => setEditForm({ ...editForm, speaker: e.target.value })}
-                      className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="admin-input"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="admin-label">
                       Status Sesi
                     </label>
-                    <select
+                    <CubaSelect2
+                      id="edit-webinar-status"
                       value={editForm.status}
-                      onChange={(e) => setEditForm({ ...editForm, status: e.target.value as any })}
-                      className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      <option value="upcoming">Akan Datang (Upcoming)</option>
-                      <option value="in_progress">Sedang Berlangsung (Live)</option>
-                      <option value="completed">Selesai (Completed)</option>
-                      <option value="cancelled">Dibatalkan (Cancelled)</option>
-                    </select>
+                      onChange={(val) => setEditForm({ ...editForm, status: val as any })}
+                      searchable={false}
+                      options={[
+                        { value: "upcoming", label: "Akan Datang (Upcoming)" },
+                        { value: "in_progress", label: "Sedang Berlangsung (Live)" },
+                        { value: "completed", label: "Selesai (Completed)" },
+                        { value: "cancelled", label: "Dibatalkan (Cancelled)" },
+                      ]}
+                    />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="admin-label">
                       Waktu Mulai
                     </label>
                     <input
@@ -1082,11 +1217,11 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                       required
                       value={editForm.starts_at}
                       onChange={(e) => setEditForm({ ...editForm, starts_at: e.target.value })}
-                      className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="admin-input"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="admin-label">
                       Waktu Selesai
                     </label>
                     <input
@@ -1094,30 +1229,32 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                       required
                       value={editForm.ends_at}
                       onChange={(e) => setEditForm({ ...editForm, ends_at: e.target.value })}
-                      className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="admin-input"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="admin-label">
                       Platform Telekonferensi
                     </label>
-                    <select
+                    <CubaSelect2
+                      id="edit-webinar-provider"
                       value={editForm.provider}
-                      onChange={(e) => setEditForm({ ...editForm, provider: e.target.value })}
-                      className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-                    >
-                      <option value="zoom">Zoom (Gratis / Berbayar)</option>
-                      <option value="gmeet">Google Meet</option>
-                      <option value="teams">Microsoft Teams</option>
-                      <option value="bigbluebutton">BigBlueButton / Jitsi</option>
-                      <option value="other">Platform Lainnya / Manual Link</option>
-                    </select>
+                      onChange={(val) => setEditForm({ ...editForm, provider: val })}
+                      searchable={false}
+                      options={[
+                        { value: "zoom", label: "Zoom (Gratis / Berbayar)" },
+                        { value: "gmeet", label: "Google Meet" },
+                        { value: "teams", label: "Microsoft Teams" },
+                        { value: "bigbluebutton", label: "BigBlueButton / Jitsi" },
+                        { value: "other", label: "Platform Lainnya / Manual Link" },
+                      ]}
+                    />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <label className="admin-label">
                       Kapasitas Kursi
                     </label>
                     <input
@@ -1127,13 +1264,13 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                       required
                       value={editForm.capacity}
                       onChange={(e) => setEditForm({ ...editForm, capacity: Number(e.target.value) })}
-                      className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="admin-input"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Tautan Masuk Sesi (Join URL)
                   </label>
                   <input
@@ -1149,7 +1286,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                         ? "https://teams.microsoft.com/l/meetup-join/..."
                         : "https://..."
                     }
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 font-mono"
+                    className="admin-input font-mono"
                   />
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                     {editForm.provider === "zoom" && "💡 Panduan: Jika akun Zoom Gratis, atur durasi maks 40 menit & kuota maks 100 kursi."}
@@ -1160,7 +1297,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="admin-label">
                     Tautan Rekaman Sesi (Opsional)
                   </label>
                   <input
@@ -1168,7 +1305,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                     value={editForm.recording_url}
                     onChange={(e) => setEditForm({ ...editForm, recording_url: e.target.value })}
                     placeholder="https://storage.../rekaman.mp4"
-                    className="cuba-input w-full rounded-lg border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="admin-input"
                   />
                 </div>
 
@@ -1183,7 +1320,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
                   </button>
                   <button
                     type="submit"
-                    className="admin-button-primary text-xs"
+                    className="admin-button text-xs font-bold shadow-sm"
                     disabled={isUpdating}
                   >
                     {isUpdating ? "Menyimpan Perubahan…" : "Simpan Perubahan"}
@@ -1210,7 +1347,7 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
           }}
         >
           <div
-            className="admin-card max-w-sm w-full p-6 space-y-4 shadow-xl text-center"
+            className="cuba-card max-w-sm w-full p-6 space-y-4 shadow-2xl rounded-2xl text-center border border-slate-200 dark:border-slate-800"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           >
@@ -1244,6 +1381,17 @@ export function CubaWebinarWorkspace({ initialWebinars }: CubaWebinarWorkspacePr
           </div>
         </div>,
         document.body
+      )}
+
+      {selectedWebinar && (
+        <CubaBulkAttendanceModal
+          isOpen={isBulkAttendanceModalOpen}
+          webinarId={selectedWebinar.id}
+          webinarTitle={selectedWebinar.title}
+          attendees={selectedWebinar.attendees || []}
+          onClose={() => setIsBulkAttendanceModalOpen(false)}
+          onSuccess={handleBulkAttendanceSuccess}
+        />
       )}
     </div>
   );

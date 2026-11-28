@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+
+
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { CourseRatingSummary, CourseReview } from "@/lib/training-programs";
 
@@ -10,6 +13,9 @@ type Props = {
   initialReviews: CourseReview[];
   myReview: CourseReview | null;
   authenticated: boolean;
+  isEnrolled?: boolean;
+  initialPagination?: { page: number; page_size: number; total: number; total_pages: number };
+  initialUnavailable?: boolean;
 };
 
 export function CourseReviewsSection({
@@ -18,13 +24,16 @@ export function CourseReviewsSection({
   initialReviews,
   myReview: initialMyReview,
   authenticated,
+  isEnrolled = false,
+  initialPagination,
+  initialUnavailable = false,
 }: Props) {
   const [summary, setSummary] = useState<CourseRatingSummary>(initialSummary);
   const [reviews, setReviews] = useState<CourseReview[]>(initialReviews);
   const [myReview, setMyReview] = useState<CourseReview | null>(initialMyReview);
 
   // Form states
-  const [rating, setRating] = useState<number>(initialMyReview?.rating || 5);
+  const [rating, setRating] = useState<number>(initialMyReview?.rating || 0);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [title, setTitle] = useState<string>(initialMyReview?.title || "");
   const [content, setContent] = useState<string>(initialMyReview?.content || "");
@@ -34,26 +43,45 @@ export function CourseReviewsSection({
   const [success, setSuccess] = useState<string>("");
   const [showForm, setShowForm] = useState<boolean>(!initialMyReview);
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [sort, setSort] = useState("newest");
+  const [ratingFilter, setRatingFilter] = useState("");
+  const [pagination, setPagination] = useState(initialPagination ?? { page: 1, page_size: 10, total: initialSummary.total_reviews, total_pages: 1 });
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState(initialUnavailable ? "Daftar ulasan belum dapat dimuat." : "");
+  const requestVersion = useRef(0);
+
   const starValues = [5, 4, 3, 2, 1];
 
-  async function fetchUpdatedData() {
+  const fetchUpdatedData = useCallback(async () => {
+    const version = ++requestVersion.current;
+    setListLoading(true); setListError("");
     try {
-      const res = await fetch(`/api/training-programs/${encodeURIComponent(slug)}/reviews`, {
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.summary) setSummary(data.summary);
-        if (data.reviews) setReviews(data.reviews);
-      }
+      const query = new URLSearchParams({ page: String(page), page_size: String(pageSize), sort });
+      if (ratingFilter) query.set("rating", ratingFilter);
+      const response = await fetch(`/api/training-programs/${encodeURIComponent(slug)}/reviews?${query}`, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("Daftar ulasan belum dapat dimuat. Silakan coba lagi.");
+      const data = await response.json();
+      if (version !== requestVersion.current) return;
+      setSummary(data.summary); setReviews(data.reviews ?? []); setPagination(data.pagination);
+      if (page > Math.max(1, data.pagination.total_pages)) setPage(Math.max(1, data.pagination.total_pages));
     } catch {
-      // ignore
-    }
-  }
+      if (version === requestVersion.current) setListError("Daftar ulasan belum dapat dimuat. Silakan coba lagi.");
+    } finally { if (version === requestVersion.current) setListLoading(false); }
+  }, [slug, page, pageSize, sort, ratingFilter]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void fetchUpdatedData(); }, 0);
+    return () => { window.clearTimeout(timer); requestVersion.current += 1; };
+  }, [fetchUpdatedData]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!authenticated) return;
+    if (!isEnrolled) {
+      setError("Hanya peserta yang terdaftar resmi dalam pelatihan ini yang dapat memberikan ulasan.");
+      return;
+    }
     if (rating < 1 || rating > 5) {
       setError("Silakan pilih rating antara 1 hingga 5 bintang.");
       return;
@@ -74,6 +102,7 @@ export function CourseReviewsSection({
     try {
       const res = await fetch(`/api/training-programs/${encodeURIComponent(slug)}/reviews`, {
         method: "POST",
+        signal: AbortSignal.timeout(10000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rating,
@@ -91,7 +120,7 @@ export function CourseReviewsSection({
       setMyReview(updated);
       setSuccess("Ulasan dan rating Anda berhasil disimpan!");
       setShowForm(false);
-      await fetchUpdatedData();
+      if (page !== 1) setPage(1); else await fetchUpdatedData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan ulasan.");
     } finally {
@@ -108,17 +137,18 @@ export function CourseReviewsSection({
     try {
       const res = await fetch(`/api/training-programs/${encodeURIComponent(slug)}/reviews`, {
         method: "DELETE",
+        signal: AbortSignal.timeout(10000),
       });
       if (!res.ok && res.status !== 204) {
         throw new Error("Gagal menghapus ulasan.");
       }
       setMyReview(null);
-      setRating(5);
+      setRating(0);
       setTitle("");
       setContent("");
       setShowForm(true);
       setSuccess("Ulasan Anda telah dihapus.");
-      await fetchUpdatedData();
+      if (page !== 1) setPage(1); else await fetchUpdatedData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal menghapus ulasan.");
     } finally {
@@ -193,13 +223,15 @@ export function CourseReviewsSection({
           </div>
         </div>
 
+        {error && <p role="alert" className="mt-5 text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+        {success && <p role="status" className="mt-5 text-sm text-teal-700 dark:text-teal-300">{success}</p>}
         {/* User's Existing Review Banner / Actions */}
         {authenticated && myReview && !showForm ? (
           <div className="mt-8 p-6 rounded-2xl border border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-900/60">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                  Ulasan Anda
+                  Ulasan Anda · {myReview.status === "published" ? "Terbit" : myReview.status === "hidden" ? "Disembunyikan moderator" : "Menunggu peninjauan"}
                 </span>
                 <div className="flex items-center gap-1 text-amber-400 mt-1">
                   {[1, 2, 3, 4, 5].map((star) => (
@@ -218,6 +250,7 @@ export function CourseReviewsSection({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={!isEnrolled || deleting}
                   onClick={() => setShowForm(true)}
                   className="px-4 py-2 text-xs font-semibold rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
                 >
@@ -236,8 +269,25 @@ export function CourseReviewsSection({
           </div>
         ) : null}
 
+        {/* Authenticated but Not Enrolled Notice */}
+        {authenticated && !isEnrolled && !myReview ? (
+          <div className="mt-8 p-6 sm:p-8 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-center">
+            <div className="mx-auto size-12 rounded-full bg-slate-100 dark:bg-slate-700/80 flex items-center justify-center text-slate-500 dark:text-slate-400 mb-3.5">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </div>
+            <h4 className="font-bold text-slate-900 dark:text-white text-base">
+              Ulasan Khusus Peserta Terdaftar
+            </h4>
+            <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 max-w-lg mx-auto leading-relaxed">
+              Fitur ulasan dan rating hanya dapat diisi oleh peserta yang telah terdaftar resmi atau telah menyelesaikan program pelatihan ini untuk memastikan autentisitas pengalaman belajar.
+            </p>
+          </div>
+        ) : null}
+
         {/* Review Form */}
-        {authenticated && showForm ? (
+        {authenticated && isEnrolled && showForm ? (
           <div className="mt-8 p-6 sm:p-8 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -254,25 +304,13 @@ export function CourseReviewsSection({
               ) : null}
             </div>
 
-            {error ? (
-              <div className="mt-4 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-semibold border border-rose-200 dark:border-rose-800">
-                {error}
-              </div>
-            ) : null}
-
-            {success ? (
-              <div className="mt-4 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold border border-emerald-200 dark:border-emerald-800">
-                {success}
-              </div>
-            ) : null}
-
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
               {/* Interactive Star Picker */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-2">
                   Rating Anda
                 </label>
-                <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Rating bintang">
+                <div className="flex items-center gap-1.5" role="group" aria-label="Rating bintang">
                   {[1, 2, 3, 4, 5].map((star) => {
                     const active = (hoverRating || rating) >= star;
                     return (
@@ -282,7 +320,8 @@ export function CourseReviewsSection({
                         onClick={() => setRating(star)}
                         onMouseEnter={() => setHoverRating(star)}
                         onMouseLeave={() => setHoverRating(0)}
-                        className="p-1 text-2xl transition transform hover:scale-110 focus:outline-none"
+                        className="p-1 text-2xl transition transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-teal-500 rounded"
+                        aria-pressed={rating === star}
                         aria-label={`Beri ${star} bintang`}
                       >
                         <span className={active ? "text-amber-400" : "text-slate-300 dark:text-slate-600"}>
@@ -373,11 +412,16 @@ export function CourseReviewsSection({
         <div className="mt-12 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
             <h3 className="font-bold text-slate-900 dark:text-white text-lg">
-              Semua Ulasan ({reviews.length})
+              Ulasan Pembelajar ({pagination.total})
             </h3>
           </div>
 
-          {reviews.length === 0 ? (
+          <div className="flex flex-wrap gap-4 text-sm text-[var(--portal-ink)]">
+            <label>Urutan <select className="portal-input" aria-label="Urutan ulasan" value={sort} onChange={e => { setSort(e.target.value); setPage(1); }}><option value="newest">Terbaru</option><option value="highest">Rating tertinggi</option><option value="lowest">Rating terendah</option></select></label>
+            <label>Rating <select className="portal-input" aria-label="Filter rating ulasan" value={ratingFilter} onChange={e => { setRatingFilter(e.target.value); setPage(1); }}><option value="">Semua rating</option>{[5,4,3,2,1].map(value => <option key={value} value={value}>{value} bintang</option>)}</select></label>
+          </div>
+          {listLoading && <p role="status">Memuat ulasan…</p>}
+          {listError ? <div role="alert"><p>{listError}</p><button type="button" className="portal-button-secondary mt-2" onClick={() => void fetchUpdatedData()}>Coba lagi</button></div> : reviews.length === 0 ? (
             <div className="py-12 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
               <span className="text-3xl">💬</span>
               <h4 className="mt-3 font-bold text-slate-900 dark:text-white text-sm">
@@ -388,7 +432,7 @@ export function CourseReviewsSection({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800" aria-busy={listLoading}>
               {reviews.map((rev) => {
                 const initials = rev.author_name
                   .split(" ")
@@ -454,6 +498,11 @@ export function CourseReviewsSection({
               })}
             </div>
           )}
+          {!listError && <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Paginasi ulasan pelatihan">
+            <p role="status">{pagination.total} ulasan · Halaman {page} dari {Math.max(1, pagination.total_pages)}</p>
+            <label>Data per halaman <select aria-label="Jumlah ulasan per halaman" className="portal-input" value={pageSize} onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}>{[10,20,50].map(size => <option key={size} value={size}>{size}</option>)}</select></label>
+            <div className="flex gap-2"><button type="button" className="portal-button-secondary" disabled={listLoading || page <= 1} onClick={() => setPage(page - 1)}>Sebelumnya</button><button type="button" className="portal-button-secondary" disabled={listLoading || page >= pagination.total_pages} onClick={() => setPage(page + 1)}>Berikutnya</button></div>
+          </nav>}
         </div>
       </div>
     </section>

@@ -9,6 +9,8 @@ const component = read("src/components/schedule/cuba-schedule-calendar.tsx");
 const action = read("src/app/actions/schedule.ts");
 const nav = read("src/lib/navigation.ts");
 const css = read("src/styles/cuba-foundation.css");
+const types = read("src/types/schedule.ts");
+const webinarWorkspace = read("src/components/webinars/cuba-webinar-workspace.tsx");
 
 // 1. Page verification
 assert.match(page, /getScheduleEventsAction/);
@@ -26,11 +28,21 @@ for (const token of [
   "Jadwalkan Publikasi Konten",
   "Semua modul",
   "Asia/Jakarta",
-  "Pilih Draf / Materi Siap Terbit",
+  "Pilih Konten Siap Terbit (Disetujui)",
   "Terbitkan sekarang",
+  "Buka di Manajemen Webinar ↗",
+  'value: "Webinar"',
+  "CubaSelect2",
 ]) {
   assert.ok(component.includes(token), `cuba-schedule-calendar.tsx missing: ${token}`);
 }
+
+// 2b. Unified Webinar integration verification
+assert.match(types, /"Webinar"/, "types/schedule.ts missing Webinar module");
+assert.ok(
+  webinarWorkspace.includes("Lihat di Kalender Platform ↗"),
+  "cuba-webinar-workspace.tsx missing Lihat di Kalender Platform ↗ cross-link"
+);
 
 // 3. Action verification
 assert.match(action, /getScheduleEventsAction/);

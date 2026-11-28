@@ -32,7 +32,7 @@ const domainOptions = [
 
 export function HomepageSearchSection({
   initialItems = [],
-  totalAvailableCount = 52,
+  totalAvailableCount,
 }: {
   initialItems: HomepageSearchItem[];
   totalAvailableCount?: number;
@@ -182,7 +182,7 @@ export function HomepageSearchSection({
         aria-live="polite"
       >
         {displayedItems.length > 0
-          ? `Menampilkan ${displayedItems.length} dari ${totalAvailableCount} konten tersedia`
+          ? `Menampilkan ${displayedItems.length} dari ${totalAvailableCount ?? initialItems.length} konten pada pratinjau. Cari seluruh katalog melalui pencarian global.`
           : "0 konten ditemukan"}
       </p>
 
