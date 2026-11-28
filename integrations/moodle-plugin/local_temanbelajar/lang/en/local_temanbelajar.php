@@ -24,6 +24,7 @@ $string['privacy:metadata:operation'] = 'The immutable mutation ledger used to m
 $string['privacy:metadata:operation:type'] = 'The registration or cancellation operation.';
 $string['privacy:metadata:operation:timecreated'] = 'The time when the operation was accepted.';
 $string['purgewebinarattendance'] = 'Purge expired webinar attendance rows';
+$string['dispatchportalevents'] = 'Dispatch signed Moodle learning events to Teman Belajar Portal API';
 $string['webinarcapacity'] = 'Zoom webinar capacity';
 $string['webinarcapacity_help'] = 'Maximum registered learners per Zoom webinar. Keep 0 until the licensed tenant capacity is confirmed; registration fails closed while it is 0.';
 

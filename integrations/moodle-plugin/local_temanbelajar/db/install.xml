@@ -55,5 +55,29 @@
         <INDEX NAME="user_cmid_time_idx" UNIQUE="false" FIELDS="userid, cmid, timecreated"/>
       </INDEXES>
     </TABLE>
+    <TABLE NAME="local_tb_event_outbox" COMMENT="Durable signed HMAC event outbox from Moodle to Portal API Event Inbox">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="eventid" TYPE="char" LENGTH="128" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="eventtype" TYPE="char" LENGTH="128" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="subjectid" TYPE="char" LENGTH="128" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="payload" TYPE="text" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="pending" SEQUENCE="false"/>
+        <FIELD NAME="attempts" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="nextattemptat" TYPE="int" LENGTH="12" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+        <FIELD NAME="lasterror" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="12" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="12" NOTNULL="true" SEQUENCE="false"/>
+        <FIELD NAME="deliveredat" TYPE="int" LENGTH="12" NOTNULL="false" SEQUENCE="false"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+        <KEY NAME="eventid_unique" TYPE="unique" FIELDS="eventid"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="status_next_idx" UNIQUE="false" FIELDS="status, nextattemptat"/>
+        <INDEX NAME="status_delivered_idx" UNIQUE="false" FIELDS="status, deliveredat"/>
+      </INDEXES>
+    </TABLE>
   </TABLES>
 </XMLDB>

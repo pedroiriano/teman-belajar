@@ -193,6 +193,32 @@ function xmldb_local_temanbelajar_upgrade($oldversion) {
         // Register read-only learner-view grade report; no role/capability grants.
         upgrade_plugin_savepoint(true, 2026101901, 'local', 'temanbelajar');
     }
+
+    if ($oldversion < 2026112800) {
+        $dbman = $DB->get_manager();
+        $outbox = new xmldb_table('local_tb_event_outbox');
+        $outbox->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE);
+        $outbox->add_field('eventid', XMLDB_TYPE_CHAR, '128', null, XMLDB_NOTNULL);
+        $outbox->add_field('eventtype', XMLDB_TYPE_CHAR, '128', null, XMLDB_NOTNULL);
+        $outbox->add_field('subjectid', XMLDB_TYPE_CHAR, '128', null, XMLDB_NOTNULL);
+        $outbox->add_field('payload', XMLDB_TYPE_TEXT, null, null, XMLDB_NOTNULL);
+        $outbox->add_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'pending');
+        $outbox->add_field('attempts', XMLDB_TYPE_INTEGER, '4', null, XMLDB_NOTNULL, null, '0');
+        $outbox->add_field('nextattemptat', XMLDB_TYPE_INTEGER, '12', null, XMLDB_NOTNULL, null, '0');
+        $outbox->add_field('lasterror', XMLDB_TYPE_CHAR, '255', null, null);
+        $outbox->add_field('timecreated', XMLDB_TYPE_INTEGER, '12', null, XMLDB_NOTNULL);
+        $outbox->add_field('timemodified', XMLDB_TYPE_INTEGER, '12', null, XMLDB_NOTNULL);
+        $outbox->add_field('deliveredat', XMLDB_TYPE_INTEGER, '12', null, null);
+        $outbox->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $outbox->add_key('eventid_unique', XMLDB_KEY_UNIQUE, ['eventid']);
+        $outbox->add_index('status_next_idx', XMLDB_INDEX_NOTUNIQUE, ['status', 'nextattemptat']);
+        $outbox->add_index('status_delivered_idx', XMLDB_INDEX_NOTUNIQUE, ['status', 'deliveredat']);
+        if (!$dbman->table_exists($outbox)) {
+            $dbman->create_table($outbox);
+        }
+
+        upgrade_plugin_savepoint(true, 2026112800, 'local', 'temanbelajar');
+    }
     return true;
 }
 
