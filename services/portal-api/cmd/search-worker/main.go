@@ -69,6 +69,7 @@ func main() {
 		searchindex.NewLearningJourneySource(db),
 		searchindex.NewWebinarSource(db),
 		searchindex.NewMediaCollectionSource(db),
+		searchindex.NewCommunitySource(db),
 		searchindex.NewCourseSource(moodleClient),
 	)
 

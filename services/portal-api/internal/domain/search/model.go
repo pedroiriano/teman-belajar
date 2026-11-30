@@ -19,6 +19,7 @@ const (
 	ContentTypeLearningJourney ContentType = "learning_journey"
 	ContentTypeWebinar         ContentType = "webinar"
 	ContentTypeMediaCollection ContentType = "media_collection"
+	ContentTypeCommunity       ContentType = "community"
 )
 
 type Sort string

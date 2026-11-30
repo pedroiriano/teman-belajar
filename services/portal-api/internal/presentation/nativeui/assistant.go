@@ -195,8 +195,12 @@ func (s *site) publicAssistantChatAPI(w http.ResponseWriter, r *http.Request) {
 	var reqBody struct {
 		Question string `json:"question"`
 		Stream   bool   `json:"stream"`
+		History  []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"history,omitempty"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&reqBody); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&reqBody); err != nil {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"detail":"Format pertanyaan tidak valid."}`))
@@ -248,9 +252,9 @@ func (s *site) publicAssistantChatAPI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rc := http.NewResponseController(w)
-	_ = rc.SetWriteDeadline(time.Now().Add(95 * time.Second))
+	_ = rc.SetWriteDeadline(time.Now().Add(115 * time.Second))
 
-	streamClient := &http.Client{Timeout: 85 * time.Second}
+	streamClient := &http.Client{Timeout: 105 * time.Second}
 	upResp, err := streamClient.Do(upReq)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")

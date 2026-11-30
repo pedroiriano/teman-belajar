@@ -56,13 +56,13 @@ func (s *site) manifestWebApp(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(manifest)
 }
 
-const nativeServiceWorkerScript = `const CACHE_NAME = "teman-belajar-native-static-v7";
+const nativeServiceWorkerScript = `const CACHE_NAME = "teman-belajar-native-static-v8";
 const STATIC_ASSETS = [
   "/assets/ui.css?v=20261128f",
   "/assets/visual.css?v=20261128f",
   "/assets/theme.js?v=20261128f",
   "/assets/ui.mjs?v=20261128f",
-  "/assets/assistant.mjs?v=20261128f",
+  "/assets/assistant.mjs?v=20261130b",
   "/assets/antiskip.mjs?v=20261128f",
   "/assets/table.mjs",
   "/assets/choices.mjs",

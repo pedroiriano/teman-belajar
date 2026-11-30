@@ -36,9 +36,15 @@ type Citation struct {
 	Snippet     string `json:"snippet,omitempty"`
 }
 
+type ChatMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
 type ChatRequest struct {
-	Question  string `json:"question"`
-	ClientKey string `json:"-"`
+	Question  string        `json:"question"`
+	History   []ChatMessage `json:"history,omitempty"`
+	ClientKey string        `json:"-"`
 }
 
 type ChatResponse struct {
@@ -600,10 +606,11 @@ func (s *Service) Ask(ctx context.Context, req ChatRequest, onDelta func(string)
 		return nil, ErrValidation
 	}
 
+	hasHistory := len(req.History) > 0
 	epoch := atomic.LoadInt64(&s.cacheEpoch)
 	normHash := sha256.Sum256([]byte(strings.ToLower(strings.Join(strings.Fields(cleanQ), " "))))
 	cacheKey := fmt.Sprintf("tb:ai:ans:e%d:%s:%s", epoch, eff.ChatModel, hex.EncodeToString(normHash[:16]))
-	if s.cache != nil && req.ClientKey != "admin-playground" {
+	if s.cache != nil && req.ClientKey != "admin-playground" && !hasHistory {
 		if rawCached, ok := s.cache.GetString(ctx, cacheKey); ok {
 			var cached ChatResponse
 			if json.Unmarshal([]byte(rawCached), &cached) == nil && cached.Answer != "" {
@@ -617,24 +624,64 @@ func (s *Service) Ask(ctx context.Context, req ChatRequest, onDelta func(string)
 		}
 	}
 
+	retrievalQuery := cleanQ
+	if hasHistory && len([]rune(cleanQ)) < 45 {
+		for i := len(req.History) - 1; i >= 0; i-- {
+			if strings.EqualFold(req.History[i].Role, "user") {
+				prevQ, _ := ScrubPII(strings.TrimSpace(req.History[i].Content))
+				if prevQ != "" {
+					retrievalQuery = truncateRunes(prevQ+" "+cleanQ, 220)
+					break
+				}
+			}
+		}
+	}
+
 	retCtx, retCancel := context.WithTimeout(ctx, 5*time.Second)
-	customHits, factsData, lexHits, vecHits, mh := s.retrieveAll(retCtx, eff, cleanQ)
+	customHits, factsData, lexHits, vecHits, mh := s.retrieveAll(retCtx, eff, retrievalQuery)
 	retCancel()
 
 	citations := buildCitations(customHits, factsData, vecHits, lexHits)
 	contextPrompt := buildGroundedContext(customHits, factsData, vecHits, lexHits)
+
+	var historyPrompt strings.Builder
+	if hasHistory {
+		start := 0
+		if len(req.History) > 6 {
+			start = len(req.History) - 6
+		}
+		for _, m := range req.History[start:] {
+			role := strings.ToLower(strings.TrimSpace(m.Role))
+			if role != "user" && role != "assistant" {
+				continue
+			}
+			cleanMsg, _ := ScrubPII(strings.TrimSpace(m.Content))
+			if cleanMsg == "" {
+				continue
+			}
+			label := "Pengguna"
+			if role == "assistant" {
+				label = "Asisten"
+			}
+			historyPrompt.WriteString(fmt.Sprintf("- %s: %s\n", label, truncateRunes(cleanMsg, 220)))
+		}
+	}
 
 	llmAttempted := false
 	if eff.Enabled && mh.Reachable && mh.ChatModelReady && s.ollama != nil {
 		llmAttempted = true
 		sysPrompt := fmt.Sprintf("Anda adalah %s resmi platform Teman Belajar (KMS, LMS & LXP Pemerintah Digital). "+
 			"Jawablah dalam Bahasa Indonesia yang jelas, ringkas, sopan, dan terstruktur menggunakan poin-poin bila perlu. "+
-			"ATURAN KETAT ANTI-HALUSINASI: Hanya gunakan fakta dari KONTEKS RESMI yang diberikan (kebijakan khusus instansi, syarat, prasyarat, kuota, jadwal gelombang, JP, mentor, dan materi). "+
+			"ATURAN KETAT ANTI-HALUSINASI: Hanya gunakan fakta dari KONTEKS RESMI yang diberikan (kebijakan khusus instansi, syarat, prasyarat, kuota, jadwal gelombang, JP, mentor, dan materi seluruh portal). "+
 			"Jika informasi spesifik tidak ada di konteks, nyatakan dengan jujur bahwa detail tersebut belum tercantum dan arahkan pengguna ke tautan Katalog atau Bantuan.", eff.AssistantName)
 		if eff.SystemInstructions != "" {
 			sysPrompt += "\n\nINSTRUKSI TAMBAHAN PENGELOLA INSTANSI:\n" + eff.SystemInstructions
 		}
-		userPrompt := fmt.Sprintf("KONTEKS RESMI TEMAN BELAJAR:\n%s\n\nPERTANYAAN PENGGUNA:\n%s", contextPrompt, cleanQ)
+		userPrompt := fmt.Sprintf("KONTEKS RESMI TEMAN BELAJAR:\n%s\n\n", contextPrompt)
+		if historyPrompt.Len() > 0 {
+			userPrompt += "RIWAYAT PERCAKAPAN SEBELUMNYA:\n" + historyPrompt.String() + "\n"
+		}
+		userPrompt += "PERTANYAAN PENGGUNA SAAT INI:\n" + cleanQ
 
 		llmCtx, llmCancel := context.WithTimeout(ctx, 75*time.Second)
 		answer, err := s.ollama.ChatStreamWithOptions(llmCtx, eff.ChatModel, sysPrompt, userPrompt, ChatOptions{
@@ -650,7 +697,9 @@ func (s *Service) Ask(ctx context.Context, req ChatRequest, onDelta func(string)
 				PIIRedactions: redactions,
 				Citations:     citations,
 			}
-			s.saveCache(ctx, cacheKey, res, 5*time.Minute)
+			if !hasHistory {
+				s.saveCache(ctx, cacheKey, res, 5*time.Minute)
+			}
 			return res, nil
 		}
 	}
@@ -666,7 +715,7 @@ func (s *Service) Ask(ctx context.Context, req ChatRequest, onDelta func(string)
 		PIIRedactions: redactions,
 		Citations:     citations,
 	}
-	if !llmAttempted {
+	if !llmAttempted && !hasHistory {
 		s.saveCache(ctx, cacheKey, res, 2*time.Minute)
 	}
 	return res, nil
@@ -809,24 +858,35 @@ func buildGroundedContext(custom []CustomKnowledgeItem, facts StructuredContext,
 			b.WriteString(fmt.Sprintf("- Q: %s | A: %s\n", cleanSnippetText(f.Question), truncateRunes(cleanSnippetText(f.Answer), 180)))
 		}
 	}
+	seenURL := make(map[string]struct{})
 	if len(vec) > 0 {
-		b.WriteString("\n[MATERI PGVECTOR]\n")
+		b.WriteString("\n[MATERI PGVECTOR OTOMATIS]\n")
 		for i, v := range vec {
-			if i >= 3 {
+			if i >= 4 {
 				break
 			}
+			seenURL[v.URL] = struct{}{}
 			b.WriteString(fmt.Sprintf("- [%s] %s (%s): %s\n", v.SourceType, v.Title, v.URL, truncateRunes(cleanSnippetText(v.ChunkText), 220)))
 		}
-	} else if len(lex) > 0 {
-		b.WriteString("\n[MATERI PENCARIAN]\n")
-		for i, l := range lex {
-			if i >= 3 {
-				break
+	}
+	if len(lex) > 0 {
+		addedLex := 0
+		for _, l := range lex {
+			if _, dup := seenURL[l.URL]; dup {
+				continue
+			}
+			if addedLex == 0 {
+				b.WriteString("\n[MATERI PENCARIAN PORTAL]\n")
 			}
 			b.WriteString(fmt.Sprintf("- [%s] %s (%s): %s\n", l.ContentType, l.Title, l.URL, truncateRunes(cleanSnippetText(l.Snippet), 180)))
+			seenURL[l.URL] = struct{}{}
+			addedLex++
+			if addedLex >= 2 {
+				break
+			}
 		}
 	}
-	return truncateRunes(b.String(), 2400)
+	return truncateRunes(b.String(), 2600)
 }
 
 func synthesizeStructuredAnswer(question string, custom []CustomKnowledgeItem, facts StructuredContext, vec []RetrievedChunk, lex []LexicalHit) string {
