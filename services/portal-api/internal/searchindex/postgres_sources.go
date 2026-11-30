@@ -25,6 +25,7 @@ type LearningPathSource struct{ db queryer }
 type LearningJourneySource struct{ db queryer }
 type WebinarSource struct{ db queryer }
 type MediaCollectionSource struct{ db queryer }
+type CommunitySource struct{ db queryer }
 
 func NewNewsSource(db queryer) *NewsSource                       { return &NewsSource{db: db} }
 func NewKnowledgeSource(db queryer) *KnowledgeSource             { return &KnowledgeSource{db: db} }
@@ -36,6 +37,7 @@ func NewLearningPathSource(db queryer) *LearningPathSource       { return &Learn
 func NewLearningJourneySource(db queryer) *LearningJourneySource { return &LearningJourneySource{db: db} }
 func NewWebinarSource(db queryer) *WebinarSource                 { return &WebinarSource{db: db} }
 func NewMediaCollectionSource(db queryer) *MediaCollectionSource { return &MediaCollectionSource{db: db} }
+func NewCommunitySource(db queryer) *CommunitySource             { return &CommunitySource{db: db} }
 
 func (*NewsSource) Type() string            { return string(domainsearch.ContentTypeNews) }
 func (*KnowledgeSource) Type() string       { return string(domainsearch.ContentTypeKnowledge) }
@@ -47,6 +49,7 @@ func (*LearningPathSource) Type() string    { return string(domainsearch.Content
 func (*LearningJourneySource) Type() string { return string(domainsearch.ContentTypeLearningJourney) }
 func (*WebinarSource) Type() string         { return string(domainsearch.ContentTypeWebinar) }
 func (*MediaCollectionSource) Type() string { return string(domainsearch.ContentTypeMediaCollection) }
+func (*CommunitySource) Type() string       { return string(domainsearch.ContentTypeCommunity) }
 
 func (s *MicrolearningSource) Fetch(ctx context.Context) ([]domainsearch.IndexDocument, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id::text,title,summary,body,slug,format,duration_minutes,published_at,updated_at FROM microlearning_items WHERE status='published' AND published_at IS NOT NULL AND published_at<=NOW() AND indexable ORDER BY id`)
@@ -433,6 +436,48 @@ func (s *MediaCollectionSource) Fetch(ctx context.Context) ([]domainsearch.Index
 			Title: plainText(title), Summary: plainText(summary), BodyText: plainText(summary),
 			Tags: tags, URL: "/media-gallery/" + slug,
 			PublishedAt: &publishedAt, UpdatedAt: updatedAt,
+		})
+	}
+	return documents, rows.Err()
+}
+
+func (s *CommunitySource) Fetch(ctx context.Context) ([]domainsearch.IndexDocument, error) {
+	const query = `
+		SELECT t.id::text, t.slug, t.title, t.body, t.category,
+		       COALESCE((
+		           SELECT string_agg('Jawaban Terverifikasi (' || r.author_name || '): ' || r.body, E'\n\n' ORDER BY r.helpful_count DESC, r.created_at ASC)
+		           FROM community_replies r
+		           WHERE r.topic_id = t.id AND r.status = 'published' AND r.is_verified_answer = true
+		       ), ''),
+		       t.created_at, t.updated_at
+		FROM community_topics t
+		WHERE t.status IN ('published', 'pinned', 'locked')
+		ORDER BY t.id`
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("fetch public community topics: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	documents := make([]domainsearch.IndexDocument, 0)
+	for rows.Next() {
+		var id, slug, title, body, category, verifiedReplies string
+		var createdAt, updatedAt time.Time
+		if err := rows.Scan(&id, &slug, &title, &body, &category, &verifiedReplies, &createdAt, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan community topic: %w", err)
+		}
+		combined := plainText(body)
+		if verifiedReplies != "" {
+			combined += "\n\n" + plainText(verifiedReplies)
+		}
+		tags := []string{"komunitas"}
+		if category != "" {
+			tags = append(tags, category)
+		}
+		documents = append(documents, domainsearch.IndexDocument{
+			DocumentID: "community_" + id, SourceType: s.Type(), SourceID: id,
+			Title: plainText(title), Summary: plainText(body), BodyText: combined,
+			Tags: tags, URL: "/community/" + slug,
+			PublishedAt: &createdAt, UpdatedAt: updatedAt,
 		})
 	}
 	return documents, rows.Err()

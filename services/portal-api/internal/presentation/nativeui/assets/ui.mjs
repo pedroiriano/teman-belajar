@@ -1071,7 +1071,7 @@ function initTelemetry() {
 initTelemetry();
 
 if (document.getElementById("ai-assistant-modal")) {
-  import("./assistant.mjs?v=20261128f")
+  import("./assistant.mjs?v=20261130b")
     .then((m) => m.initAssistantModal(toast))
     .catch(() => {});
 }

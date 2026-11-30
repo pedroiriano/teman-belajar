@@ -27,10 +27,11 @@ func (h *AssistantHandler) Status(w http.ResponseWriter, r *http.Request) {
 
 func (h *AssistantHandler) Chat(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Question string `json:"question"`
-		Stream   bool   `json:"stream"`
+		Question string                  `json:"question"`
+		Stream   bool                    `json:"stream"`
+		History  []assistant.ChatMessage `json:"history,omitempty"`
 	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
 		respondProblem(w, http.StatusUnprocessableEntity, "Validation Error", "Format permintaan asisten AI tidak valid.")
@@ -40,6 +41,7 @@ func (h *AssistantHandler) Chat(w http.ResponseWriter, r *http.Request) {
 	clientKey := extractClientIP(r)
 	req := assistant.ChatRequest{
 		Question:  body.Question,
+		History:   body.History,
 		ClientKey: clientKey,
 	}
 
@@ -92,6 +94,9 @@ func (h *AssistantHandler) Chat(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 		return nil
 	}
+
+	// Immediately open the SSE stream so browser & proxy receive headers without blocking on cold LLM inference.
+	_ = sendEvent("status", map[string]string{"text": "Menyusun jawaban dari seluruh konten Teman Belajar…"})
 
 	res, err := h.svc.Ask(r.Context(), req, func(delta string) error {
 		return sendEvent("delta", map[string]string{"text": delta})

@@ -111,7 +111,8 @@ func knownContentType(value domainsearch.ContentType) bool {
 		domainsearch.ContentTypeLearningPath,
 		domainsearch.ContentTypeLearningJourney,
 		domainsearch.ContentTypeWebinar,
-		domainsearch.ContentTypeMediaCollection:
+		domainsearch.ContentTypeMediaCollection,
+		domainsearch.ContentTypeCommunity:
 		return true
 	default:
 		return false

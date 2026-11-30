@@ -200,3 +200,107 @@ func TestAdminStudioSettingsAndCustomKnowledge(t *testing.T) {
 		t.Fatalf("expected custom knowledge match in playground, got %+v", pg)
 	}
 }
+
+type stubLexical struct {
+	lastQuery string
+	hits      []LexicalHit
+}
+
+func (s *stubLexical) SearchPublic(_ context.Context, query string, _ int) ([]LexicalHit, error) {
+	s.lastQuery = query
+	return s.hits, nil
+}
+
+func TestMultiTurnHistoryAndHybridRAGContext(t *testing.T) {
+	ctx := context.Background()
+	var capturedUserPrompt string
+	mockOllama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"models": []map[string]string{
+					{"name": "qwen2.5:3b-instruct"},
+					{"name": "bge-m3:latest"},
+				},
+			})
+		case "/api/chat":
+			var req struct {
+				Messages []struct {
+					Role    string `json:"role"`
+					Content string `json:"content"`
+				} `json:"messages"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			for _, m := range req.Messages {
+				if m.Role == "user" {
+					capturedUserPrompt = m.Content
+				}
+			}
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			_, _ = w.Write([]byte(`{"message":{"content":"Jika kuota penuh, peserta otomatis masuk waiting list."},"done":true}` + "\n"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer mockOllama.Close()
+
+	lex := &stubLexical{
+		hits: []LexicalHit{
+			{
+				Title:       "Diskusi Komunitas: Tips Lolos Seleksi Gelombang",
+				URL:         "/community/tips-lolos-seleksi",
+				ContentType: "community",
+				Snippet:     "Pastikan berkas surat tugas diunggah sebelum batas waktu.",
+			},
+		},
+	}
+
+	svc := NewService(
+		Config{Enabled: true, ChatModel: "qwen2.5:3b-instruct", EmbedModel: "bge-m3"},
+		NewOllamaClient(mockOllama.URL, 0),
+		nil,
+		stubFacts{},
+		lex,
+		nil,
+	)
+
+	res, err := svc.Ask(ctx, ChatRequest{
+		Question: "Kalau kuota penuh?",
+		History: []ChatMessage{
+			{Role: "user", Content: "Alur pendaftaran pelatihan SPBE (NIP 199001012020121001)?"},
+			{Role: "assistant", Content: "Pilih gelombang berstatus Buka dan unggah berkas."},
+		},
+		ClientKey: "127.0.0.9",
+	}, nil)
+	if err != nil {
+		t.Fatalf("multi-turn Ask failed: %v", err)
+	}
+	if res.Mode != "llm_rag" || !strings.Contains(res.Answer, "waiting list") {
+		t.Fatalf("unexpected multi-turn answer: %+v", res)
+	}
+	if !strings.Contains(lex.lastQuery, "Alur pendaftaran") {
+		t.Fatalf("expected short follow-up retrieval query to include prior user question, got %q", lex.lastQuery)
+	}
+	if !strings.Contains(capturedUserPrompt, "RIWAYAT PERCAKAPAN SEBELUMNYA") || strings.Contains(capturedUserPrompt, "199001012020121001") {
+		t.Fatalf("expected scrubbed history in user prompt, got: %q", capturedUserPrompt)
+	}
+
+	// Verify hybrid buildGroundedContext merges vector + unique lexical hits without dropping lexical results
+	ctxText := buildGroundedContext(
+		nil,
+		StructuredContext{},
+		[]RetrievedChunk{
+			{SourceType: "knowledge", Title: "Panduan SPBE", URL: "/knowledge/panduan-spbe", ChunkText: "Isi panduan semantik."},
+		},
+		[]LexicalHit{
+			{ContentType: "knowledge", Title: "Panduan SPBE", URL: "/knowledge/panduan-spbe", Snippet: "Duplikat URL harus dilewati."},
+			{ContentType: "community", Title: "Forum SPBE ASN", URL: "/community/forum-spbe", Snippet: "Jawaban terverifikasi dari komunitas."},
+		},
+	)
+	if !strings.Contains(ctxText, "Panduan SPBE") || !strings.Contains(ctxText, "Forum SPBE ASN") {
+		t.Fatalf("expected hybrid context to merge both vector and non-duplicate lexical hits, got:\n%s", ctxText)
+	}
+	if strings.Contains(ctxText, "Duplikat URL harus dilewati") {
+		t.Fatalf("expected duplicate URL lexical hit to be deduplicated, got:\n%s", ctxText)
+	}
+}

@@ -704,6 +704,7 @@
         <small class="subtle" data-ai-mode-badge>RAG Lokal &amp; Pencarian Real-Time</small>
       </div>
       <div class="tb-modal-actions">
+        <button type="button" class="button button-quiet" data-ai-reset>Obrolan Baru</button>
         <a class="button button-quiet" href="/assistant">Halaman Penuh</a>
         <button type="button" class="button button-quiet" data-modal-close aria-label="Tutup Asisten AI">Tutup (Esc)</button>
       </div>
@@ -723,6 +724,7 @@
       <form class="ai-chat-form" action="/assistant" method="get" data-ai-form>
         <label class="sr-only" for="ai-modal-input">Ketik pertanyaan Anda untuk Asisten Belajar AI</label>
         <input id="ai-modal-input" name="q" type="text" required minlength="2" maxlength="600" data-ai-input placeholder="Tanyakan syarat pelatihan, jadwal gelombang, JP, atau topik materi…" autocomplete="off">
+        <button type="button" class="button button-quiet" data-ai-stop hidden>Hentikan</button>
         <button type="submit" class="button button-primary" data-ai-submit>Kirim</button>
       </form>
     </div>

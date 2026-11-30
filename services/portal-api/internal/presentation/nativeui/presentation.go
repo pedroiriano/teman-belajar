@@ -224,7 +224,7 @@ var categories = []option{
 	{"learning_journey", "Learning Journey"}, {"learning_path", "Jalur belajar"}, {"microlearning", "Pembelajaran singkat"},
 	{"webinar", "Webinar & Live"}, {"knowledge", "Pengetahuan"},
 	{"news", "Berita"}, {"announcement", "Pengumuman"}, {"faq", "FAQ"},
-	{"media_collection", "Galeri media"},
+	{"media_collection", "Galeri media"}, {"community", "Komunitas Belajar"},
 }
 
 // New creates a preview server. The optional API origin is used for public GET requests.

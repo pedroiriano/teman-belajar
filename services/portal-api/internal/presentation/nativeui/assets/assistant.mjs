@@ -1,4 +1,4 @@
-// Asisten Belajar AI Native UI Module (Strict CSP, Zero External Dependencies, Safe DOM Markdown & SSE)
+// Asisten Belajar AI Native UI Module (Strict CSP, Zero External Dependencies, Multi-Turn Safe DOM Markdown & SSE)
 function appendInlineFormatted(parent, text) {
   const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
   let lastIdx = 0;
@@ -47,14 +47,16 @@ function renderFormattedMarkdown(container, markdown) {
       container.append(h);
       continue;
     }
-    if (line.startsWith("- ") || line.startsWith("* ")) {
-      if (!listEl) {
-        listEl = document.createElement("ul");
+    if (line.startsWith("- ") || line.startsWith("* ") || /^\d+\.\s+/.test(line)) {
+      const isOrdered = /^\d+\.\s+/.test(line);
+      const wantTag = isOrdered ? "OL" : "UL";
+      if (!listEl || listEl.tagName !== wantTag) {
+        listEl = document.createElement(isOrdered ? "ol" : "ul");
         listEl.className = "ai-md-list";
         container.append(listEl);
       }
       const li = document.createElement("li");
-      appendInlineFormatted(li, line.slice(2).trim());
+      appendInlineFormatted(li, line.replace(/^(?:[-*]|\d+\.)\s+/, "").trim());
       listEl.append(li);
       continue;
     }
@@ -72,13 +74,39 @@ export function initAssistantModal(toast) {
   const form = modal.querySelector("[data-ai-form]");
   const input = modal.querySelector("[data-ai-input]");
   const submitBtn = modal.querySelector("[data-ai-submit]");
+  const stopBtn = modal.querySelector("[data-ai-stop]");
+  const resetBtn = modal.querySelector("[data-ai-reset]");
   const logEl = modal.querySelector("[data-ai-log]");
   const modeBadge = modal.querySelector("[data-ai-mode-badge]");
+  const defaultGreeting = logEl?.querySelector(".ai-msg-bot .ai-msg-text")?.textContent
+    || "Halo! Saya Asisten Belajar AI Teman Belajar. Tanyakan syarat pendaftaran, prasyarat berjenjang, kuota gelombang, bobot JP ASN, hingga ringkasan materi pembelajaran.";
+
   let statusLoaded = false;
+  let greetingText = defaultGreeting;
   let activeCtrl = null;
+  let activeReqId = 0;
+  let history = [];
 
   const syncBodyLock = () => {
     document.body.classList.toggle("modal-open", Boolean(document.querySelector("dialog[open]")));
+  };
+
+  const setBusy = (busy) => {
+    if (submitBtn) {
+      submitBtn.disabled = busy;
+      submitBtn.hidden = busy;
+      submitBtn.textContent = "Kirim";
+    }
+    if (stopBtn) stopBtn.hidden = !busy;
+  };
+
+  const stopActiveRequest = () => {
+    if (activeCtrl) {
+      activeCtrl.abort();
+      activeCtrl = null;
+    }
+    activeReqId += 1;
+    setBusy(false);
   };
 
   const loadStatus = () => {
@@ -90,14 +118,17 @@ export function initAssistantModal(toast) {
         if (!st) return;
         const titleEl = document.getElementById("ai-modal-title");
         if (titleEl && st.assistant_name) titleEl.textContent = st.assistant_name;
-        const firstGreeting = logEl?.querySelector(".ai-msg-bot .ai-msg-text");
-        if (firstGreeting && st.greeting_message && logEl.children.length === 1) {
-          firstGreeting.textContent = st.greeting_message;
+        if (st.greeting_message) {
+          greetingText = st.greeting_message;
+          const firstGreeting = logEl?.querySelector(".ai-msg-bot .ai-msg-text");
+          if (firstGreeting && logEl.children.length === 1) {
+            firstGreeting.textContent = greetingText;
+          }
         }
         if (modeBadge) {
           modeBadge.textContent = st.active_mode === "llm_rag"
-            ? `RAG Lokal (${st.chat_model})`
-            : "Pencarian Terstruktur Real-Time";
+            ? `RAG Lokal (${st.chat_model}) · ${st.indexed_documents || 0} dokumen`
+            : `Pencarian Terstruktur · ${st.indexed_documents || 0} dokumen`;
         }
       })
       .catch(() => {});
@@ -120,11 +151,32 @@ export function initAssistantModal(toast) {
   };
 
   modal.addEventListener("close", () => {
-    if (activeCtrl) {
-      activeCtrl.abort();
-      activeCtrl = null;
-    }
+    stopActiveRequest();
     syncBodyLock();
+  });
+
+  stopBtn?.addEventListener("click", () => {
+    stopActiveRequest();
+    input?.focus();
+  });
+
+  resetBtn?.addEventListener("click", () => {
+    stopActiveRequest();
+    history = [];
+    if (logEl) {
+      logEl.replaceChildren();
+      const row = document.createElement("div");
+      row.className = "ai-msg ai-msg-bot";
+      const body = document.createElement("div");
+      body.className = "ai-msg-text";
+      body.textContent = greetingText;
+      row.append(body);
+      logEl.append(row);
+    }
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
   });
 
   for (const btn of modal.querySelectorAll("[data-modal-close]")) {
@@ -169,7 +221,7 @@ export function initAssistantModal(toast) {
     row.className = "ai-msg ai-msg-bot";
     const body = document.createElement("div");
     body.className = "ai-msg-text";
-    body.textContent = "Menelusuri katalog, syarat pelatihan, dan pusat pengetahuan…";
+    body.textContent = "Menelusuri seluruh konten Teman Belajar…";
     const citsWrap = document.createElement("div");
     citsWrap.className = "ai-msg-citations";
     citsWrap.hidden = true;
@@ -199,41 +251,101 @@ export function initAssistantModal(toast) {
     container.hidden = false;
   };
 
+  const processSSEBlock = (block, state) => {
+    const cleanBlock = block.replace(/\r/g, "").trim();
+    if (!cleanBlock) return;
+    let eventName = "message";
+    let dataLines = [];
+    for (const line of cleanBlock.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+    }
+    const dataStr = dataLines.join("\n");
+    if (!dataStr) return;
+    try {
+      const parsed = JSON.parse(dataStr);
+      if (eventName === "status" && parsed.text && !state.fullText) {
+        state.bubble.body.textContent = parsed.text;
+        logEl.scrollTop = logEl.scrollHeight;
+      } else if (eventName === "delta" && parsed.text) {
+        state.fullText += parsed.text;
+        renderFormattedMarkdown(state.bubble.body, state.fullText);
+        logEl.scrollTop = logEl.scrollHeight;
+      } else if (eventName === "error") {
+        state.errored = true;
+        state.bubble.body.textContent = parsed.message || "Asisten Belajar tidak dapat menyelesaikan jawaban. Silakan coba lagi.";
+        logEl.scrollTop = logEl.scrollHeight;
+      } else if (eventName === "done") {
+        state.doneReceived = true;
+        if (!state.fullText && parsed.answer) {
+          state.fullText = parsed.answer;
+        }
+        if (state.fullText) {
+          renderFormattedMarkdown(state.bubble.body, state.fullText);
+        }
+        if (modeBadge && parsed.mode) {
+          modeBadge.textContent = parsed.mode === "llm_rag"
+            ? `RAG Lokal (${parsed.model || "Ollama"})`
+            : "Pencarian Terstruktur Real-Time";
+        }
+        renderCitations(state.bubble.citsWrap, parsed.citations);
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    } catch {}
+  };
+
   const askQuestion = async (question) => {
     const q = question.trim();
     if (q.length < 2) {
-      toast?.("Masukkan pertanyaan minimal 2 karakter.");
+      toast?.("Masukkan pertanyaan minimal 2 karakter.", "warning");
       return;
     }
-    if (activeCtrl) activeCtrl.abort();
-    activeCtrl = new AbortController();
 
+    // Safely cancel any previous in-flight request without corrupting the new request state
+    if (activeCtrl) {
+      activeCtrl.abort();
+      activeCtrl = null;
+    }
+    const reqId = ++activeReqId;
+    const ctrl = new AbortController();
+    activeCtrl = ctrl;
+
+    const priorHistory = history.slice(-6);
     appendUserBubble(q);
-    input.value = "";
-    submitBtn.disabled = true;
+    if (input) input.value = "";
+    setBusy(true);
+
     const bubble = createAssistantBubble();
-    let fullText = "";
+    const state = {bubble, fullText: "", doneReceived: false, errored: false};
 
     try {
       const resp = await fetch("/api/public/assistant/chat", {
         method: "POST",
         headers: {"Content-Type": "application/json", Accept: "text/event-stream, application/json"},
-        body: JSON.stringify({question: q, stream: true}),
-        signal: activeCtrl.signal,
+        body: JSON.stringify({question: q, stream: true, history: priorHistory}),
+        signal: ctrl.signal,
       });
 
+      if (activeReqId !== reqId) return;
+
       if (!resp.ok) {
-        bubble.body.textContent = "Maaf, Asisten Belajar sedang sibuk atau pertanyaan di luar batas. Silakan coba lagi.";
-        submitBtn.disabled = false;
+        let errMsg = "Maaf, Asisten Belajar sedang sibuk atau pertanyaan di luar batas. Silakan coba lagi.";
+        try {
+          const errObj = await resp.json();
+          if (errObj?.detail) errMsg = errObj.detail;
+        } catch {}
+        bubble.body.textContent = errMsg;
         return;
       }
 
       const contentType = resp.headers.get("Content-Type") || "";
       if (!contentType.includes("text/event-stream") || !resp.body) {
         const data = await resp.json();
-        renderFormattedMarkdown(bubble.body, data.answer || "Tidak ada jawaban.");
+        state.fullText = data.answer || "Tidak ada jawaban.";
+        renderFormattedMarkdown(bubble.body, state.fullText);
         renderCitations(bubble.citsWrap, data.citations);
-        submitBtn.disabled = false;
+        history.push({role: "user", content: q}, {role: "assistant", content: state.fullText});
+        if (history.length > 12) history = history.slice(-12);
         return;
       }
 
@@ -243,48 +355,48 @@ export function initAssistantModal(toast) {
 
       while (true) {
         const {value, done} = await reader.read();
+        if (activeReqId !== reqId) {
+          try { await reader.cancel(); } catch {}
+          return;
+        }
         if (done) break;
-        buffer += decoder.decode(value, {stream: true});
+        buffer += decoder.decode(value, {stream: true}).replace(/\r\n/g, "\n");
         const blocks = buffer.split("\n\n");
         buffer = blocks.pop() || "";
-
         for (const block of blocks) {
-          let eventName = "message";
-          let dataLine = "";
-          for (const line of block.split("\n")) {
-            if (line.startsWith("event:")) eventName = line.slice(6).trim();
-            else if (line.startsWith("data:")) dataLine += line.slice(5).trim();
-          }
-          if (!dataLine) continue;
-          try {
-            const parsed = JSON.parse(dataLine);
-            if (eventName === "delta" && parsed.text) {
-              fullText += parsed.text;
-              renderFormattedMarkdown(bubble.body, fullText);
-              logEl.scrollTop = logEl.scrollHeight;
-            } else if (eventName === "done") {
-              if (!fullText && parsed.answer) {
-                fullText = parsed.answer;
-              }
-              renderFormattedMarkdown(bubble.body, fullText);
-              if (modeBadge && parsed.mode) {
-                modeBadge.textContent = parsed.mode === "llm_rag"
-                  ? `RAG Lokal (${parsed.model || "Ollama"})`
-                  : "Pencarian Terstruktur Real-Time";
-              }
-              renderCitations(bubble.citsWrap, parsed.citations);
-              logEl.scrollTop = logEl.scrollHeight;
-            }
-          } catch {}
+          processSSEBlock(block, state);
         }
       }
+
+      // Flush any trailing UTF-8 bytes and SSE block when stream closes
+      buffer += decoder.decode().replace(/\r\n/g, "\n");
+      if (buffer.trim()) {
+        for (const block of buffer.split("\n\n")) {
+          if (block.trim()) processSSEBlock(block, state);
+        }
+      }
+
+      if (state.fullText) {
+        history.push({role: "user", content: q}, {role: "assistant", content: state.fullText});
+        if (history.length > 12) history = history.slice(-12);
+      } else if (!state.errored) {
+        bubble.body.textContent = "Maaf, respons tidak diterima lengkap. Silakan kirim ulang pertanyaan Anda.";
+      }
     } catch (err) {
-      if (err?.name !== "AbortError") {
-        bubble.body.textContent = "Koneksi ke Asisten Belajar terputus. Silakan coba kembali.";
+      if (err?.name === "AbortError") {
+        if (!state.fullText) {
+          bubble.body.textContent = "Permintaan sebelumnya dihentikan.";
+        }
+      } else {
+        bubble.body.textContent = "Koneksi ke Asisten Belajar terputus. Silakan coba kirim pertanyaan kembali.";
       }
     } finally {
-      submitBtn.disabled = false;
-      activeCtrl = null;
+      // Only unlock controls if this request is still the latest active request
+      if (activeReqId === reqId) {
+        activeCtrl = null;
+        setBusy(false);
+        if (modal.open) input?.focus();
+      }
     }
   };
 
