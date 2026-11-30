@@ -161,6 +161,8 @@ export function applyAppearance({mode, mood, compact} = {}, announce = true) {
   if (mode && ["system", "light", "dark"].includes(mode)) root.dataset.mode = mode;
   if (mood && ["pagi", "teduh", "senja"].includes(mood)) root.dataset.mood = mood;
   if (typeof compact === "boolean") root.dataset.compact = String(compact);
+  const currentMode = root.dataset.mode || "system";
+  root.dataset.resolvedMode = currentMode === "dark" || (currentMode === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   syncMoodLabel();
   if (appearance) {
     for (const key of ["mode", "mood"]) {

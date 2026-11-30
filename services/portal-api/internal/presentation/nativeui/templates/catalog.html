@@ -94,6 +94,20 @@
           </select>
         </label>
       </div>
+      {{if $tf.HasActiveFilters}}
+      <div class="active-filter-chips" aria-label="Filter aktif">
+        <span class="subtle">Filter aktif:</span>
+        {{if $.Query}}<span class="status-pill accent-pill">Kata kunci: {{$.Query}}</span>{{end}}
+        {{if $.Category}}<span class="status-pill accent-pill">Tingkat: {{$.Category}}</span>{{end}}
+        {{if $tf.Academy}}<span class="status-pill accent-pill">Akademi: {{$tf.Academy}}</span>{{end}}
+        {{if $tf.Organizer}}<span class="status-pill accent-pill">Penyelenggara: {{$tf.Organizer}}</span>{{end}}
+        {{if $tf.Year}}<span class="status-pill accent-pill">Tahun: {{$tf.Year}}</span>{{end}}
+        {{if $tf.Location}}<span class="status-pill accent-pill">Lokasi: {{$tf.Location}}</span>{{end}}
+        {{if $tf.DeliveryMode}}<span class="status-pill accent-pill">Metode: {{if eq $tf.DeliveryMode "online"}}Online{{else if eq $tf.DeliveryMode "offline"}}Offline{{else}}Online &amp; Offline{{end}}</span>{{end}}
+        {{if $tf.RegistrationStatus}}<span class="status-pill accent-pill">Status: {{if eq $tf.RegistrationStatus "open"}}Buka{{else}}Tutup{{end}}</span>{{end}}
+        <a class="button button-quiet active-filter-clear" href="{{$.SectionPath}}">Hapus semua filter ×</a>
+      </div>
+      {{end}}
       {{end}}
     </form>
     {{if .Items}}
